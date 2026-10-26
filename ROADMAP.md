@@ -2,6 +2,61 @@
 
 The first continuity/value research arc (Stages 1–18) is complete.
 
+## Research status update — 2026-10-26
+
+The subsequent frozen NPC machine product-value program is now **closed with
+`NO_GO_MACHINE_EVIDENCE`**.
+
+Terminal authorities:
+
+```text
+RESULT_SHA256=18997b773443519198fafa04d4cc95e00b67095d77be51a9de619fa235d5ab8a
+EVIDENCE_SHA256=b75c22f5015f0b281b74d3701e2cf8c4246a620a397ec49311b5b3e1b9b8a92b
+MEASURED_CALLS=288/288
+T_OBS=-3
+EXACT_SIGN_FLIP_P_VALUE=1
+SOL_NET_SCORE=-3
+TERRA_NET_SCORE=0
+CLASSIFICATION=NO_GO_MACHINE_EVIDENCE
+```
+
+The tested claim that thin structured continuity state provides enough
+machine-detectable/preferred NPC behavioral advantage over the frozen simpler
+baseline to justify human blind replication is therefore **retired**.
+
+This result does not erase independently supported engineering work, but it
+removes the assumption that the roadmap below should continue simply because
+CMI already exists. Production source, public API, and project version are
+unchanged by this closure.
+
+The terminal record is:
+
+`ghost_research/checkpoints/final_npc_product_value_20261026/TERMINAL_POSTMORTEM.md`
+
+### Roadmap disposition
+
+The remaining phases in this document are now **archived/conditional engineering
+directions**, not an authorized execution queue.
+
+No further CMI product-value rescue experiments, Core/schema expansion,
+persistence hardening, migration work, benchmarking expansion, or product
+hardening should be started merely to preserve the previous roadmap.
+
+Before substantial new implementation resumes, the project must first define a
+successor hypothesis with:
+
+1. a causal mechanism materially distinct from the failed thin-continuity
+   intervention;
+2. an independently falsifiable prediction;
+3. an ablation that separates the new mechanism from inherited Ghost/CMI
+   infrastructure;
+4. a fresh preregistered evaluation and stopping rule.
+
+Reusing validated deterministic state, persistence, compact representation,
+testing, or evidence infrastructure is allowed. Reusing those components does
+not transfer positive product-value evidence to a successor hypothesis.
+
+
 This roadmap starts from what survived that program rather than from the size of
 the current codebase or the original product story.
 
@@ -639,7 +694,7 @@ continuity substrate.
 
 # Execution Order
 
-The current execution order is:
+The previous execution order was:
 
 ```text
 1. State-minimization audit
@@ -654,7 +709,16 @@ The current execution order is:
 10. Operational / enterprise hardening
 ```
 
-The ordering is deliberate.
+**Status after the 2026-10-26 terminal product-value run: PAUSED / NOT AUTHORIZED AS AN EXECUTION QUEUE.**
+
+The only authorized next research step is to define and adjudicate whether a
+successor hypothesis is genuinely distinct from the closed CMI NPC
+product-value claim. If no such hypothesis is justified, the roadmap remains an
+archive of possible engineering directions rather than a commitment to continue
+development.
+
+The original ordering remains useful only if a future, independently justified
+hypothesis creates a real need for these capabilities.
 
 Do not optimize persistence before deciding what belongs in Core.
 
