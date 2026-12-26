@@ -1,0 +1,281 @@
+{
+  "repo": "GhoCentric/GhoCentric-CMI",
+  "commit": "6c51245d3b94d2b2489f92d9e0894cca1467a7fd",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64",
+      "size": 11357
+    },
+    {
+      "path": "ghost/__init__.py",
+      "sha": "8639c4cb3065e05110b6f65bff436581553e67d6",
+      "size": 1515
+    },
+    {
+      "path": "ghost/_emotion_compact.py",
+      "sha": "4f646fb4550b4dad87376deae5edc7366b92b020",
+      "size": 9571
+    },
+    {
+      "path": "ghost/_persistence_codec.py",
+      "sha": "beee69f72a9b0e62186ff2529a6d4a864db11dbf",
+      "size": 13663
+    },
+    {
+      "path": "ghost/_persistence_runtime.py",
+      "sha": "6bf8ac66951144b91b71980c203b9cd3b5f693c5",
+      "size": 7072
+    },
+    {
+      "path": "ghost/_persistence_shadow.py",
+      "sha": "dcbb9349149dd95681dac556fd88764f4d9adc06",
+      "size": 13640
+    },
+    {
+      "path": "ghost/actions.py",
+      "sha": "770fc8282ffd95ce88cdb8436286829ea5050906",
+      "size": 18242
+    },
+    {
+      "path": "ghost/affordances.py",
+      "sha": "62837d0c2af333fcdc8c5997f18acafa28a689f1",
+      "size": 13664
+    },
+    {
+      "path": "ghost/agent.py",
+      "sha": "27722b87109d5585b044d2d8ca59bb1cea1b5205",
+      "size": 28863
+    },
+    {
+      "path": "ghost/agents.py",
+      "sha": "567f08d81553edd78974da5b4843af9d6bf795c1",
+      "size": 1251
+    },
+    {
+      "path": "ghost/api.py",
+      "sha": "e3394d361cc0992307d46c0f035058f0b8684e68",
+      "size": 85751
+    },
+    {
+      "path": "ghost/attention.py",
+      "sha": "a2d40730e0c4f4bb0ed0afbb696f27e0ef116cdb",
+      "size": 28555
+    },
+    {
+      "path": "ghost/combat.py",
+      "sha": "9fbb4b4a66a6b2150411d75b4af58a38f037b7db",
+      "size": 8937
+    },
+    {
+      "path": "ghost/continuity.py",
+      "sha": "7639619d61152d5f798726995d4f8921ee53a5b5",
+      "size": 14789
+    },
+    {
+      "path": "ghost/continuity_history.py",
+      "sha": "cd5eecebe0ed50c73cdad77d9f1065800778bbd2",
+      "size": 12003
+    },
+    {
+      "path": "ghost/continuity_optimization.py",
+      "sha": "26f1b5d1b4dc5a5c3961932bf53659c202242054",
+      "size": 13115
+    },
+    {
+      "path": "ghost/emotions.py",
+      "sha": "09810e02112201e3fea4fda709e2443f9d1d6217",
+      "size": 27907
+    },
+    {
+      "path": "ghost/engine.py",
+      "sha": "badf18604e80ac903cf000b44b49ef463f637c85",
+      "size": 25478
+    },
+    {
+      "path": "ghost/episode_store.py",
+      "sha": "26318f511f1c3ef372f0ebc327918f14933fd435",
+      "size": 18494
+    },
+    {
+      "path": "ghost/epistemic.py",
+      "sha": "18c42b63aa07540caaec015c2f55bf2285b8268a",
+      "size": 49936
+    },
+    {
+      "path": "ghost/events.py",
+      "sha": "b158dbf1c1462f70e0d8ca1620cae3ae9fec1680",
+      "size": 3093
+    },
+    {
+      "path": "ghost/examples/__init__.py",
+      "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "size": 0
+    },
+    {
+      "path": "ghost/examples/ghost_revolution/__init__.py",
+      "sha": "ef15b92e277868cc1a6754bf0bc657d39a9f21a6",
+      "size": 143
+    },
+    {
+      "path": "ghost/examples/ghost_revolution/__main__.py",
+      "sha": "c021ee89dc75748fe09429013669eb1a9ce26917",
+      "size": 110
+    },
+    {
+      "path": "ghost/examples/ghost_revolution/config.py",
+      "sha": "d06891c72e6bfc04b4b667643b36b4ddb098f9ad",
+      "size": 6098
+    },
+    {
+      "path": "ghost/examples/ghost_revolution/demo.py",
+      "sha": "a4c2eee049bd7952ec2e79181ac83f18e5fddbdb",
+      "size": 260167
+    },
+    {
+      "path": "ghost/examples/ghost_revolution/dev_shortcuts.py",
+      "sha": "56089e32948dc1b77d81c2b0256bb232c4bf1eb1",
+      "size": 28723
+    },
+    {
+      "path": "ghost/examples/ghost_revolution/guard.py",
+      "sha": "a685a85d8013138e19d0d84fb932f42ac42408ee",
+      "size": 28407
+    },
+    {
+      "path": "ghost/examples/ghost_revolution/live_llm_dev.py",
+      "sha": "569488a26462653808678d7706c953a55c8201dc",
+      "size": 3173
+    },
+    {
+      "path": "ghost/examples/ghost_revolution/llm_bridge.py",
+      "sha": "f949e8ee39410e0cc583832732bcad710825f38d",
+      "size": 80541
+    },
+    {
+      "path": "ghost/examples/ghost_revolution/opponent_ai.py",
+      "sha": "665efb7b2ed69e2b4d02f1ad6b9cc4268dfbc605",
+      "size": 76253
+    },
+    {
+      "path": "ghost/examples/ghost_revolution/presentation.py",
+      "sha": "4d3755d8510041f655ffef0b43db74917bad147e",
+      "size": 119614
+    },
+    {
+      "path": "ghost/examples/ghost_revolution/raid.py",
+      "sha": "2d50938f86df01f8e646e2a6f6fb17058e26d528",
+      "size": 20227
+    },
+    {
+      "path": "ghost/examples/ghost_revolution/scripted_playthroughs.py",
+      "sha": "4ce084132306b15888335e6f32efe4d7d77deeb6",
+      "size": 5781
+    },
+    {
+      "path": "ghost/examples/ghost_revolution/social.py",
+      "sha": "f9266d44020503b23e411aaaf39dc51a3d1770d0",
+      "size": 19941
+    },
+    {
+      "path": "ghost/examples/ghost_revolution/symmetric_combat.py",
+      "sha": "4422170c85eddc74673c1bf7e7b396c82e7ab280",
+      "size": 36382
+    },
+    {
+      "path": "ghost/examples/ghost_revolution/town_memory.py",
+      "sha": "bab3da4c15af2d4da9613f6d4aa83818cd5e3eda",
+      "size": 5329
+    },
+    {
+      "path": "ghost/governance.py",
+      "sha": "29a9cc82f73be9d112d1f85ffdc309126406de6f",
+      "size": 46102
+    },
+    {
+      "path": "ghost/ids.py",
+      "sha": "e5d8457e66466e76e976e352e7affa14a1f37e74",
+      "size": 1250
+    },
+    {
+      "path": "ghost/input.py",
+      "sha": "1fad847c54874a9bb1c7303d6269d6dca87309fb",
+      "size": 3288
+    },
+    {
+      "path": "ghost/interpretation.py",
+      "sha": "63756c382d30a29af34a01236aa4846e765ae8a1",
+      "size": 32187
+    },
+    {
+      "path": "ghost/llm_adapter.py",
+      "sha": "45633b54286b5b7edceb6483f73ba7e2a67f5b4c",
+      "size": 8755
+    },
+    {
+      "path": "ghost/motives.py",
+      "sha": "00270522ddd52542e05af8f96f837597e91c4a89",
+      "size": 31396
+    },
+    {
+      "path": "ghost/objectives.py",
+      "sha": "6b5b00e351967e6d22a7d08655aa33e71d91b0f4",
+      "size": 8899
+    },
+    {
+      "path": "ghost/perception.py",
+      "sha": "9b00715156302f71f640c9a6af53ec82d060e8d2",
+      "size": 12396
+    },
+    {
+      "path": "ghost/policies.py",
+      "sha": "1de3673891244208472e063c70fe6874515e410e",
+      "size": 9627
+    },
+    {
+      "path": "ghost/relationships.py",
+      "sha": "29389cc0d4730bbb060b162ef035529646faa7d4",
+      "size": 51575
+    },
+    {
+      "path": "ghost/salience_bridge.py",
+      "sha": "799b9deeca7b9be849980658aece845c0d6bc31a",
+      "size": 8052
+    },
+    {
+      "path": "ghost/scenario.py",
+      "sha": "df8f426ea7e0a0fc4f1fc628e2719c882f275c5d",
+      "size": 10761
+    },
+    {
+      "path": "ghost/scenario_runtime.py",
+      "sha": "dee45629e825b3e68b5db46cb5f6458525600ef9",
+      "size": 16055
+    },
+    {
+      "path": "ghost/step.py",
+      "sha": "be79e9a58671e08c928bd2185935e1c8b829b3b0",
+      "size": 211
+    },
+    {
+      "path": "ghost/temperament.py",
+      "sha": "10b7a3d434100654c1fcebdf5e504fb1484058b9",
+      "size": 12498
+    },
+    {
+      "path": "ghost/threat_response.py",
+      "sha": "dac7fd0ff35dd10c93c63930a767fb9fe293b6b9",
+      "size": 7431
+    },
+    {
+      "path": "ghost/validation.py",
+      "sha": "3affc841e966c8441c11583a2d6e8b73c79ea872",
+      "size": 1605
+    },
+    {
+      "path": "ghost/world.py",
+      "sha": "5721e71bf5859bfcbfd6355cc95bbe891942a5f6",
+      "size": 13375
+    }
+  ]
+}

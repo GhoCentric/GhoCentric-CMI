@@ -1,0 +1,9 @@
+<resources>
+  <style name="GameTheme" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:statusBarColor">#171D18</item>
+    <item name="android:navigationBarColor">#171D18</item>
+    <item name="android:windowBackground">#171D18</item>
+    <item name="android:colorAccent">#DAB975</item>
+  </style>
+</resources>

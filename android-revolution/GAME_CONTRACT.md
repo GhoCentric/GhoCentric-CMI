@@ -1,0 +1,9 @@
+# Ghost Revolution — game-first direction
+- This is an original playable medieval rebellion strategy game, not an engine benchmark or dashboard.
+- Preserve the existing Revolution simulation and its actual outcomes. Build the presentation around it. Engine changes require a specific gameplay justification and separate approval.
+- Mobile-first. Keep the map, turn controls and immediate consequences readable. Prefer lightweight pixel art and small, purposeful animations.
+- The present build uses the pinned CMI snapshot recorded in SOURCE_MANIFEST.json, not unpublished phone files.
+- No analytics, tracking, provider or LLM calls, Knowledge Core integration, repository modifications or publishing in this build.
+- Current playable scope: map, travel, town work, recruitment, public gatherings, food, equipment, goods, local guards, roles, camp, basic siege/king duel route. Raid planning, full crown governance, scout reports presentation, terminal-specific narrative and LLM extensions are not yet exposed. The final siege/king route is wired but not fully playtested. Build 02 restores siege access from any rebellion location, as in the terminal game. The siege preparation dialog is free; campaign readiness and outcomes remain original. The explicitly labeled standalone rehearsal initializes a prepared battle fixture and never carries rewards into a campaign.
+- Do not claim commercial readiness, full feature parity, performance measurements, a human playtest, or successful browser verification without direct evidence. Build 02 animations are locally rasterized and controller-tested with genuine engine-state fixtures; mobile browser verification is still pending.
+- Prioritize enjoyable play, then critique and improve the actual game. Do not turn this into another comparative research project.

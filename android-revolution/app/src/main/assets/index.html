@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#161b16"><title>Ghost Revolution</title><link rel="stylesheet" href="style.css"></head><body>
+<main id="shell">
+<header><span class="brand">GHOST <b>REVOLUTION</b></span><div class="headerButtons"><button id="devTools" class="quiet devButton" hidden>DEV</button><button id="menu" class="quiet" aria-label="New game menu">☰</button></div></header>
+<section id="titleScreen" class="titleScreen">
+<canvas id="titleArt" width="480" height="300" aria-hidden="true"></canvas><div class="titleShade"></div>
+<div class="titleContent"><span class="kicker">THE KINGDOM IS RESTLESS</span><h1>GHOST<br><em>REVOLUTION</em></h1><p>A crown built on fear.<br>A rebellion built on trust.</p><button id="start" class="gold">Begin rebellion <span>→</span></button><button id="rehearsal" class="secondary">Siege rehearsal <span>⚔</span></button><button id="devStart" class="secondary devButton" hidden>Developer sandbox <span>⚙</span></button><div class="startnote" id="startnote">A turn-based medieval strategy game</div></div>
+</section>
+<section id="play" hidden>
+<div id="devBanner" hidden><strong>DEVELOPER SANDBOX</strong><button id="devResume" hidden>Resume campaign</button></div><div id="hud"><div class="day"><span id="phase"></span><strong id="day"></strong></div><div id="resources"></div></div>
+<div class="world"><canvas id="map" width="480" height="275" aria-label="Illustrated kingdom map"></canvas><div id="mapButtons"></div><div class="mapHint" id="mapHint">Tap a settlement to travel</div><div class="locationLabel"><span id="region"></span><span id="danger"></span></div></div>
+<section class="controlDeck">
+<div class="turnline"><span id="pips"></span><div class="turnbuttons"><button id="siegeButton" class="small">⚔ Siege</button><button id="endDay" class="gold small">End day ☾</button></div></div>
+<div id="message" role="status" aria-live="polite"></div>
+<div id="combat" hidden><div id="battleNames"><span>You</span><span id="enemyName"></span></div><div class="healthPair"><div class="healthTrack"><div id="yourHp"></div><span id="yourHpText"></span></div><div class="healthTrack enemy"><div id="enemyHp"></div><span id="enemyHpText"></span></div></div><div class="battleTell" id="battleTell"></div><div id="battleTimer"></div></div>
+<div id="actionHint" hidden></div>
+<nav id="tabs" aria-label="Actions"></nav><div id="actions"></div>
+</section>
+<div class="bottom"><span>GHOST REVOLUTION · ANDROID · BUILD 03</span><button id="help" class="quiet">How to play</button></div>
+</section>
+<dialog id="siegePlan"><div class="siegeEmblem">⚔</div><h2>March on the crown</h2><div class="siegeMeter"><div id="siegeFill"></div><i></i></div><div class="siegeNumbers"><strong id="siegeScore"></strong><span>35 to breach · 48 for full health</span></div><p id="siegeReadiness"></p><div class="siegeFacts" id="siegeFacts"></div><p class="siegeAdvice">Recruit more followers, gather weapons and win town support to strengthen your assault. The siege itself does not spend a daily action.</p><div class="dialogbuttons"><button id="siegeCancel">Keep preparing</button><button id="siegeLaunch" class="gold">Begin assault</button></div></dialog>
+<dialog id="devPanel"><div class="devHeading"><h2>Developer console</h2><button id="devClose" aria-label="Close">×</button></div><p id="devStatus">Sandbox only. Your campaign stays separate.</p><h3>Jump to a scenario</h3><div id="devPresets" class="devGrid"></div><h3>Set resources and world state</h3><div id="devFields" class="devFields"></div><div id="devWarpRow"><label for="devWarp">Location</label><select id="devWarp"><option value="base">Hidden Base</option><option value="ashfield">Ashfield</option><option value="millcross">Millcross</option><option value="crownmarket">Crownmarket</option><option value="castle">Royal Castle</option></select></div><div id="devCombat" hidden><h3>Active fight</h3><div id="devCombatFields" class="devFields"></div></div><div class="devFooter"><button id="devApply" class="gold">Apply changes</button><button id="devReturn" hidden>Resume campaign</button></div></dialog>
+<dialog id="modal"><h2 id="modalTitle"></h2><p id="modalText"></p><div class="dialogbuttons"><button id="cancel">Cancel</button><button id="confirm" class="gold">Continue</button></div></dialog>
+</main><script src="cinematic.js"></script><script src="game.js"></script><script src="developer.js"></script></body></html>
