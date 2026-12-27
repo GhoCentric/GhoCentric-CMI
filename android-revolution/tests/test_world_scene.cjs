@@ -11,7 +11,7 @@ function harness(dev,initialTroops){
  const frames=[];let nav=[];let clock=1000;
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"revscene-")), save=path.join(dir,"world.json");
  const python=path.join(__dirname,"../app/src/main/python");
- if(initialTroops!==undefined){const initial=cp.spawnSync("python",["-c","import sys;from world_game import World;w=World(sys.argv[1]);w.state['troops']=int(sys.argv[2]);w.save(w.state)",save,String(initialTroops)],{encoding:"utf8",env:{...process.env,PYTHONPATH:python,PYTHONDONTWRITEBYTECODE:"1"}});assert.equal(initial.status,0,initial.stderr)}
+ if(initialTroops!==undefined){const initial=cp.spawnSync("python",["-c","import sys;from world_game import World;w=World(sys.argv[1]);w.state['troops']=int(sys.argv[2]);w.state['roster']=w.state['roster'][:w.state['troops']];w.save(w.state)",save,String(initialTroops)],{encoding:"utf8",env:{...process.env,PYTHONPATH:python,PYTHONDONTWRITEBYTECODE:"1"}});assert.equal(initial.status,0,initial.stderr)}
  global.performance={now:()=>clock};
  global.window=global;global.document={getElementById:get};global.devicePixelRatio=1;global.addEventListener=()=>{};
  global.RevolutionNative={developerBuild:()=>dev,openCampaign:v=>nav.push(v),submitWorld:(id,request)=>{
@@ -61,20 +61,20 @@ dev.get("zoomIn").onclick();assert.ok(dev.w().zoom>1);dev.get("center").onclick(
 dev.get("quality").onclick();assert.equal(dev.get("quality").textContent,"Shadows: off");
 dev.tap(...keep.screen);
 dev.get("upgrade").onclick();assert.equal(dev.w().state.levels.keep,2);
-dev.tap(...barracks.screen);dev.get("train").onclick();assert.equal(dev.w().state.troops,8);
+dev.tap(...barracks.screen);dev.get("trainArcher").onclick();assert.equal(dev.w().state.troops,8);assert.equal(dev.w().state.roster.at(-1),"archer");
 dev.get("collect").onclick();assert.equal(dev.w().state.day,2);
 dev.get("raidQuick").onclick();assert.equal(dev.w().raidActive,true);
 assert.equal(dev.get("battle").hidden,false);
 const original=dev.w().formation;
 const slot=dev.w().slots.find(s=>s.slot[0]===0&&s.slot[1]===0);
-dev.tap(...slot.screen);dev.get("archer").onclick();assert.equal(dev.w().formation[0][0],"archer");
+dev.tap(...slot.screen);assert.equal(dev.w().formation[0][0],original[0][0]);assert.equal(dev.get("archer").onclick,undefined);
 const empty=dev.w().slots.find(s=>s.slot[0]===0&&s.slot[1]===3);
 dev.tap(...empty.screen);assert.deepEqual(dev.w().formation[0].slice(1),[0,3]);
 dev.get("beginBattle").onclick();assert.equal(dev.w().state.raid.stage,"report");
 assert.equal(dev.get("skipBattle").hidden,false);
 const report=dev.w().state.raid.report;
 dev.advance(160);assert.equal(dev.w().replayDone,false);
-dev.advance(Math.ceil(report.frames.length*650/16));assert.equal(dev.w().replayDone,true);
+dev.advance(Math.ceil(report.frames.length*1050/16));assert.equal(dev.w().replayDone,true);
 assert.equal(dev.get("fault").hidden,true);
 dev.get("returnBase").onclick();assert.equal(dev.w().raidActive,false);
 assert.equal(dev.w().state.victories,report.outcome==="victory"?1:0);

@@ -41,7 +41,7 @@ class WorldTests(unittest.TestCase):
         while self.w.state["troops"]<3:self.ok("train")
         self.ok("raid:start"); self.ok("raid:retreat")
     def test_loss_retreat(self):
-        for _ in range(4):self.w.state["troops"]-=1
+        self.w.state["troops"]=3;self.w.state["roster"]=self.w.state["roster"][:3]
         r=self.ok("raid:start")
         with patch("world_game.randbits",return_value=1):
             r=self.ok("raid:battle",formation=r["formation"])
@@ -52,7 +52,7 @@ class WorldTests(unittest.TestCase):
         before=self.w.state["food"];self.ok("raid:start");self.ok("raid:retreat")
         self.assertEqual(self.w.state["food"],before)
     def test_old_active_migration(self):
-        original=self.w.state.copy();original["raid"]={"tier":1,"round":2,"enemy":8,"max_enemy":16,"last":"brace"};original["food"]=25
+        original=self.w.state.copy();original.pop("roster");original["version"]=1;original["raid"]={"tier":1,"round":2,"enemy":8,"max_enemy":16,"last":"brace"};original["food"]=25
         self.w.save(original);reloaded=World(self.path)
         self.assertIsNone(reloaded.state["raid"]);self.assertEqual(reloaded.state["food"],30)
         self.assertEqual(reloaded.state["troops"],original["troops"])
@@ -77,6 +77,40 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(self.ok("dev:close")["state"],json.loads(original))
         other=World(self.path)
         self.assertFalse(other.dispatch({"action":"dev:open"})["ok"])
+    def test_roster_training_and_immutable_deployment(self):
+        for role in ("archer","shield","cavalry","infantry"):
+            self.ok("train",role=role)
+        self.assertEqual(self.w.state["roster"][-4:],["archer","shield","cavalry","infantry"])
+        before=self.path.read_bytes()
+        self.assertFalse(self.call("train",role="wizard")["ok"])
+        self.assertEqual(self.path.read_bytes(),before)
+        f=self.ok("raid:start")["formation"]
+        self.assertEqual([u[0] for u in f],self.w.state["roster"])
+        before=self.path.read_bytes()
+        changed=[u[:] for u in f];changed[0][0]="archer"
+        self.assertFalse(self.call("raid:battle",formation=changed)["ok"])
+        self.assertFalse(self.call("train",role="shield")["ok"])
+        self.assertEqual(self.path.read_bytes(),before)
+        f[0][1:]=[7,3]
+        with patch("world_game.randbits",return_value=3):
+            result=self.ok("raid:battle",formation=f)["state"]
+        from world_game import surviving_roster
+        self.assertEqual(result["roster"],surviving_roster(result["raid"]["report"]))
+        self.assertEqual(World(self.path).state,result)
+        self.ok("raid:return")
+        self.assertEqual(self.w.state["roster"],result["roster"])
+    def test_old_report_migration(self):
+        from world_game import surviving_roster
+        r=simulate(default_formation(7),1,1,12345)
+        self.assertLessEqual(len(r["frames"]),37)
+        s=self.w.state.copy();s.pop("roster");s["version"]=1
+        s["troops"]=r["survivors"];s["raid"]={"tier":1,"stage":"report","report":r}
+        self.w.save(s)
+        migrated=World(self.path).state
+        self.assertEqual(migrated["roster"],surviving_roster(r))
+        self.assertEqual(migrated["raid"]["report"],r)
+        self.assertEqual(migrated["gold"],s["gold"])
+        self.assertEqual(World(self.path).state,migrated)
     def test_bad_save_preserved(self):
         self.path.write_text('{"version":1}')
         with self.assertRaises(ValueError): World(self.path)

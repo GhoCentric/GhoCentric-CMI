@@ -37,7 +37,7 @@ def simulate(formation, tier, forge, seed):
         return [ [[round(u["x"],2),round(u["z"],2),u["hp"]] for u in units], hits ]
     frames=[frame([])]
     outcome=None
-    for turn in range(36):
+    for turn in range(60):
         # All attacks in a round resolve together; no ordering advantage.
         living=[i for i,u in enumerate(units) if u["hp"]>0]
         if not alive(0) or not alive(1):break
@@ -56,14 +56,27 @@ def simulate(formation, tier, forge, seed):
                 hit=max(1,u["attack"]+bonus-v["defense"]-int(guard)+rng.randint(-2,2))
                 damage[j]=damage.get(j,0)+hit;hits.append([i,j,hit])
             else:
-                step=min(u["speed"],max(.1,dist-u["reach"]*.8))
+                step=min(u["speed"]*.68,max(.1,dist-u["reach"]*.86))
                 # Small deterministic separation to prevent all sprites stacking.
                 sx=sz=0
                 for k in living:
-                    if k==i or units[k]["side"]!=u["side"]:continue
+                    if k==i:continue
                     ax,az=positions[k];dd=hypot(x-ax,z-az)
-                    if .001<dd<.9:sx+=(x-ax)/dd*(.9-dd)*.45;sz+=(z-az)/dd*(.9-dd)*.45
+                    if .001<dd<1.15:sx+=(x-ax)/dd*(1.15-dd)*.65;sz+=(z-az)/dd*(1.15-dd)*.65
                 moves[i]=(max(-10,min(10,x+dx/dist*step+sx)),max(-10,min(10,z+dz/dist*step+sz)))
+        # Resolve crowd pressure on endpoints; stationary attackers retain their footing.
+        for _ in range(5):
+            for ii,i in enumerate(living):
+                for k in living[ii+1:]:
+                    if i not in moves and k not in moves:continue
+                    x,z=moves.get(i,positions[i]);ax,az=moves.get(k,positions[k])
+                    dx,dz=x-ax,z-az;d=hypot(dx,dz)
+                    gap=.82 if "cavalry" not in (units[i]["role"],units[k]["role"]) else 1.05
+                    if d>=gap:continue
+                    nx,nz=(dx/d,dz/d) if d>.0001 else (1,0)
+                    shift=(gap-d)/(2 if i in moves and k in moves else 1)
+                    if i in moves:moves[i]=(max(-10,min(10,x+nx*shift)),max(-10,min(10,z+nz*shift)))
+                    if k in moves:moves[k]=(max(-10,min(10,ax-nx*shift)),max(-10,min(10,az-nz*shift)))
         for i,(x,z) in moves.items():units[i]["x"],units[i]["z"]=x,z
         for j,hit in damage.items():units[j]["hp"]=max(0,units[j]["hp"]-hit)
         frames.append(frame(hits))

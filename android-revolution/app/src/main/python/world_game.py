@@ -10,8 +10,14 @@ BUILDINGS = ("keep", "barracks", "forge", "farm", "store", "mine", "camp")
 MAX_LEVEL = 5
 RESOURCES = ("gold", "food", "arms")
 
+def roster_for(n):
+    return [u[0] for u in default_formation(n)]
+
+def surviving_roster(report):
+    return [u[1] for u, pos in zip(report["units"][:report["deployed"]], report["frames"][-1][0]) if pos[2]>0]
+
 def initial():
-    return dict(version=1, day=1, gold=90, food=30, arms=12, troops=7,
+    return dict(version=2, roster=roster_for(7), day=1, gold=90, food=30, arms=12, troops=7,
                 victories=0, levels=dict.fromkeys(BUILDINGS, 1), raid=None)
 
 def cap(s):
@@ -22,7 +28,10 @@ def upgrade_cost(s, b):
 
 
 def valid(s):
-    if type(s) is not dict or set(s) != set(initial()) or s["version"] != 1:
+    if type(s) is not dict or type(s.get("version")) is not int or s["version"] not in (1,2):
+        return False
+    old=s["version"]==1
+    if set(s) != set(initial())-({"roster"} if old else set()):
         return False
     if any(type(s[k]) is not int or not 0 <= s[k] <= 1000000
            for k in ("day", *RESOURCES, "troops", "victories")):
@@ -31,13 +40,15 @@ def valid(s):
         return False
     if s["day"] < 1 or s["troops"] > 7 + 5*s["levels"]["barracks"] or any(s[k] > cap(s) for k in RESOURCES):
         return False
+    if not old and (type(s["roster"]) is not list or len(s["roster"])!=s["troops"] or any(type(r) is not str or r not in STATS for r in s["roster"])):
+        return False
     r = s["raid"]
     if r is None:
         return True
     if type(r) is not dict or type(r.get("tier")) is not int or not 1<=r["tier"]<=5:
         return False
     if set(r)=={"tier","round","enemy","max_enemy","last"}: # Build 03, migration only
-        return all(type(r[k]) is int for k in ("round","enemy","max_enemy")) and 0<=r["round"]<=100 and 1<=r["enemy"]<=r["max_enemy"]==12+r["tier"]*4 and r["last"] in ("","brace","flank","strike") and s["troops"]>0
+        return old and all(type(r[k]) is int for k in ("round","enemy","max_enemy")) and 0<=r["round"]<=100 and 1<=r["enemy"]<=r["max_enemy"]==12+r["tier"]*4 and r["last"] in ("","brace","flank","strike") and s["troops"]>0
     if r.get("stage")=="deploy":
         return set(r)=={"tier","stage"} and s["troops"]>=3
     if r.get("stage")!="report" or set(r)!={"tier","stage","report"}:return False
@@ -47,7 +58,7 @@ def valid(s):
     n,m=report["deployed"],report["enemy_count"]
     if not 3<=n<=32 or not 6<=m<=16 or not 0<=report["survivors"]<=n or not 0<=report["enemies"]<=m or report["survivors"]!=s["troops"] or report["outcome"] not in ("victory","defeat"):return False
     units,frames=report["units"],report["frames"]
-    if type(units) is not list or len(units)!=n+m or type(frames) is not list or not 2<=len(frames)<=37:return False
+    if type(units) is not list or len(units)!=n+m or type(frames) is not list or not 2<=len(frames)<=(37 if old else 61):return False
     if any(type(u) is not list or len(u)!=3 or u[0]!=(0 if i<n else 1) or not isinstance(u[1],str) or u[1] not in STATS or u[2]!=STATS[u[1]][0] for i,u in enumerate(units)):return False
     for frame in frames:
         if type(frame) is not list or len(frame)!=2:return False
@@ -55,7 +66,7 @@ def valid(s):
         if type(positions) is not list or len(positions)!=n+m or type(hits) is not list or len(hits)>n+m:return False
         if any(type(p) is not list or len(p)!=3 or any(type(v) not in (int,float) or not -12<=v<=12 for v in p[:2]) or type(p[2]) is not int or not 0<=p[2]<=units[i][2] for i,p in enumerate(positions)):return False
         if any(type(h) is not list or len(h)!=3 or any(type(v) is not int for v in h) or not 0<=h[0]<n+m or not 0<=h[1]<n+m or not 1<=h[2]<=30 or units[h[0]][0]==units[h[1]][0] for h in hits):return False
-    return sum(p[2]>0 for p in frames[-1][0][:n])==report["survivors"] and sum(p[2]>0 for p in frames[-1][0][n:])==report["enemies"]
+    return (old or surviving_roster(report)==s["roster"]) and sum(p[2]>0 for p in frames[-1][0][:n])==report["survivors"] and sum(p[2]>0 for p in frames[-1][0][n:])==report["enemies"]
 
 class World:
     def __init__(self, path, developer=False):
@@ -68,9 +79,16 @@ class World:
                 state = json.loads(self.path.read_text())
                 if not valid(state):
                     raise ValueError("Invalid world save")
+                migrated=state["version"]==1
+                if migrated:
+                    state["version"]=2
+                    r=state["raid"]
+                    state["roster"]=surviving_roster(r["report"]) if r and r.get("stage")=="report" else roster_for(state["troops"])
                 if state["raid"] and "stage" not in state["raid"]:
                     state["raid"]=None
                     state["food"]=min(cap(state),state["food"]+5)
+                if migrated:
+                    if not valid(state):raise ValueError("Migration failed")
                     self.save(state)
                 self.state = state
             except (ValueError, TypeError, KeyError, OSError) as exc:
@@ -90,7 +108,7 @@ class World:
                     production=dict(gold=18*s["levels"]["mine"], food=8*s["levels"]["farm"], arms=3*s["levels"]["forge"]),
                     capacity=cap(s), troop_cap=7+5*s["levels"]["barracks"],
                     upgrade_costs={b:upgrade_cost(s,b) for b in BUILDINGS},
-                    formation=default_formation(s["troops"]) if s["raid"] and s["raid"].get("stage")=="deploy" else None)
+                    formation=[[role,i%8,i//8] for i,role in enumerate(s["roster"])] if s["raid"] and s["raid"].get("stage")=="deploy" else None)
 
     def dispatch(self, req):
         if type(req) is not dict:
@@ -108,6 +126,7 @@ class World:
             elif self.sandbox is not None and self.sandbox["raid"] is None:
                 self.sandbox.update(gold=cap(self.sandbox),food=cap(self.sandbox),arms=cap(self.sandbox),
                                     troops=7+5*self.sandbox["levels"]["barracks"])
+                self.sandbox["roster"] += roster_for(self.sandbox["troops"]-len(self.sandbox["roster"]))
             else:
                 return self.view(False,"Open sandbox first")
             return self.view()
@@ -130,10 +149,13 @@ class World:
             s["gold"]-=cost; s["levels"][b]+=1
             note="Upgraded"; effect="upgrade"
         elif action=="train":
+            role=req.get("role","infantry")
+            if type(role) is not str or role not in STATS:return self.view(False,"Unknown troop type")
             if s["troops"]>=7+5*s["levels"]["barracks"]: return self.view(False,"Barracks full")
             if s["food"]<3 or s["arms"]<2: return self.view(False,"Requires 3 food and 2 arms")
             s["food"]-=3; s["arms"]-=2; s["troops"]+=1
-            note="Rebel recruited"; effect="train"
+            s["roster"].append(role)
+            note=role.capitalize()+" trained"; effect="train"
         elif action=="raid:start":
             if s["troops"]<3 or s["food"]<5: return self.view(False,"Requires 3 rebels and 5 food")
             tier=min(5,1+s["victories"]//2)
@@ -147,9 +169,9 @@ class World:
         elif action=="raid:battle":
             if not s["raid"] or s["raid"]["stage"]!="deploy":return self.view(False,"Battle already resolved or not deployed")
             formation=req.get("formation")
-            if not valid_formation(formation,s["troops"]):return self.view(False,"Invalid formation")
+            if not valid_formation(formation,s["troops"]) or [u[0] for u in formation]!=s["roster"]:return self.view(False,"Use your trained roster; only positions may change")
             report=simulate(formation,s["raid"]["tier"],s["levels"]["forge"],randbits(32))
-            s["troops"]=report["survivors"]
+            s["troops"]=report["survivors"];s["roster"]=surviving_roster(report)
             if report["outcome"]=="victory":
                 s["victories"]+=1
                 s["gold"]=min(cap(s),s["gold"]+45+10*s["raid"]["tier"])

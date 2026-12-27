@@ -147,7 +147,7 @@ workers[1].route=[[3.4,3.1],[5,-.7],[5,2],[1.6,3.6]];
 workers[2].route=[[8.8,2.2],[10.5,3.8],[8.1,3.6],[7.5,2.1]];
 workers[3].route=[[-9,-4.9],[-11.6,-4.9],[-10,-2.3],[-8.5,0]];
 workers[4].route=[[-4.5,7],[-5.7,10.8],[-3,10.2],[-3,5]];
-function trainingUnit(i){const s=actor(-10+(i%4)*.9,5.5+Math.floor(i/4)*.88,teal,"soldier");s.g.rotation.y=.1;return s}
+function trainingUnit(i){const s=battleActor(0,"infantry",-10+(i%4)*1.2,5.5+Math.floor(i/4)*1.15);scene.add(s.g);s.g.rotation.y=.1;return s}
 const army=[];
 const marker=new T.Mesh(new T.RingGeometry(.32,.42,36),new T.MeshBasicMaterial({color:0xf9d66c,depthWrite:false,transparent:true,opacity:.95,side:T.DoubleSide}));marker.rotation.x=-Math.PI/2;marker.position.set(0,.10,4.7);scene.add(marker);
 const selectionRing=new T.Mesh(new T.RingGeometry(.91,1,40),new T.MeshBasicMaterial({color:0xffd47c,depthWrite:false,transparent:true,opacity:.85,side:T.DoubleSide}));selectionRing.rotation.x=-Math.PI/2;selectionRing.visible=false;scene.add(selectionRing);
@@ -165,15 +165,15 @@ function refreshPanel(){
  if(!selected||!snapshot)return;
  const b=selected.id,s=snapshot.state,l=s.levels[b],p=snapshot.production;
  $("name").textContent=selected.name+" · "+l;
- $("description").textContent=({mine:"+"+p.gold+" gold / day",farm:"+"+p.food+" food / day",forge:"+"+p.arms+" arms / day",barracks:s.troops+" / "+snapshot.troop_cap+" rebels",store:snapshot.capacity+" storage",camp:"Deploy your rebels",keep:"Unlock building upgrades"})[b];
+ $("description").textContent=({mine:"+"+p.gold+" gold / day",farm:"+"+p.food+" food / day",forge:"+"+p.arms+" arms / day",barracks:s.troops+"/"+snapshot.troop_cap+" · "+roles.map(r=>r[0].toUpperCase()+":"+s.roster.filter(u=>u===r).length).join(" ")+" · 3 food / 2 arms",store:snapshot.capacity+" storage",camp:"Deploy your rebels",keep:"Unlock building upgrades"})[b];
  $("upgrade").textContent=l===5?"Max level":"Upgrade · "+snapshot.upgrade_costs[b]+" ◆";
  $("upgrade").disabled=l===5||(b!=="keep"&&l>=s.levels.keep)||s.gold<snapshot.upgrade_costs[b];
- $("train").hidden=b!=="barracks";$("train").disabled=s.troops>=snapshot.troop_cap||s.food<3||s.arms<2;
+ $("training").hidden=b!=="barracks";for(const id of ["train","trainShield","trainArcher","trainCavalry"])$(id).disabled=s.troops>=snapshot.troop_cap||s.food<3||s.arms<2;
  $("raidStart").hidden=b!=="camp"&&b!=="keep";
 }
 $("close").onclick=clearSelection;
 $("upgrade").onclick=()=>{if(selected)command("upgrade",{building:selected.id})};
-$("train").onclick=()=>command("train");
+for(const [id,role] of Object.entries({train:"infantry",trainShield:"shield",trainArcher:"archer",trainCavalry:"cavalry"}))$(id).onclick=()=>command("train",{role});
 $("collect").onclick=()=>command("day");
 $("raidStart").onclick=$("raidQuick").onclick=()=>{
  if(snapshot.state.troops<3){select(buildings.find(b=>b.id==="barracks"));$("objective").textContent="Recruit "+(3-snapshot.state.troops)+" more rebel(s)";return}
@@ -184,7 +184,6 @@ $("retreat").onclick=()=>command("raid:retreat");
 $("beginBattle").onclick=()=>{if(formation)command("raid:battle",{formation})};
 $("returnBase").onclick=()=>{if(replayDone)command("raid:return")};
 $("skipBattle").onclick=()=>{if(replay)finishReplay()};
-for(const role of ["infantry","shield","archer","cavalry"])$(role).onclick=()=>{if(formation&&picked>=0&&!busy){formation[picked][0]=role;refreshFormation()}};
 
 const ray=new T.Raycaster(),mouse=new T.Vector2(),plane=new T.Plane(new T.Vector3(0,1,0),0),worldPoint=new T.Vector3();
 function cast(x,y){const r=canvas.getBoundingClientRect();mouse.set((x-r.left)/r.width*2-1,-(y-r.top)/r.height*2+1);ray.setFromCamera(mouse,camera);return ray}
@@ -227,6 +226,7 @@ for(let row=0;row<4;row++)for(let col=0;col<8;col++){
 }
 const selectUnitRing=new T.Mesh(new T.RingGeometry(.46,.6,24),new T.MeshBasicMaterial({color:0xffd67a,side:T.DoubleSide}));selectUnitRing.rotation.x=-Math.PI/2;selectUnitRing.position.y=.13;raidTerrain.add(selectUnitRing);selectUnitRing.visible=false;
 let formation=null,picked=-1,replay=null,replayStart=0,replayDone=false;
+const ROUND_MS=1050;
 const bolts=[],sparks=[];
 for(let i=0;i<12;i++){const bolt=box(raidTerrain,0xf4d38c,0,0,0,.045,.045,.85,false);bolt.visible=false;bolts.push(bolt);const spark=mesh(raidTerrain,rockGeo,0xffd988,0,0,0,.09,.09,.09,false);spark.visible=false;sparks.push(spark)}
 function battleActor(side,role,x,z){
@@ -235,15 +235,15 @@ function battleActor(side,role,x,z){
  // Different equipment silhouettes. Unit actors share material and geometry pools.
  a.gear={};
  for(const key of roles){const g=new T.Group();a.body.add(g);a.gear[key]=g;g.visible=false;
-   if(key==="shield"){box(g,0x394f5d,-.24,.47,.25,.43,.56,.12);box(g,gold,-.24,.47,.32,.1,.14,.035)}
-   if(key==="archer"){const bow=group(.28,.14,g);bow.position.y=.48;box(bow,wood,0,0,0,.055,.74,.08);box(bow,wood,0,.37,.1,.045,.16,.18);box(bow,wood,0,-.37,.1,.045,.16,.18);box(g,0x654f39,0,.58,-.21,.24,.46,.25)}
-   if(key==="cavalry"){box(g,0x806041,0,.19,-.12,.47,.43,.83);box(g,0xa68359,0,.46,.44,.25,.48,.38);for(let x of [-.17,.17])for(let z of [-.36,.19])box(g,0x5a4533,x,.05,z,.13,.36,.14)}
+   if(key==="shield"){a.armL.add(g);box(g,0x394f5d,0,-.15,.22,.46,.58,.09);box(g,gold,0,-.15,.28,.08,.24,.035)}
+   if(key==="archer"){a.armL.add(g);const bow=group(0,.12,g);bow.position.y=-.24;box(bow,wood,0,0,.09,.045,.46,.06);for(let dir of [-1,1]){const limb=box(bow,wood,0,dir*.29,.035,.045,.22,.055);limb.rotation.x=dir*-.55;}box(bow,0xd8c6a0,0,0,-.04,.012,.65,.012)}
+   if(key==="cavalry"){a.g.add(g);mesh(g,sphereGeo,0x806041,0,.57,-.10,.31,.34,.63);box(g,0x604232,0,.85,-.12,.38,.12,.41);const neck=box(g,0x806041,0,.79,.31,.25,.56,.27);neck.rotation.x=.45;mesh(g,sphereGeo,0x9b7752,0,1.08,.46,.16,.22,.30);box(g,0x4b3525,0,1.06,.66,.22,.15,.19);for(let x of [-.09,.09])box(g,0x604232,x,1.29,.40,.07,.19,.07);a.horseLegs=[];for(let x of [-.19,.19])for(let z of [-.43,.26]){const leg=group(x,z,g);leg.position.y=.44;box(leg,0x806041,0,-.18,0,.105,.36,.12);box(leg,0x4b3525,0,-.40,.025,.13,.12,.18);a.horseLegs.push(leg)}box(g,0x4b3525,0,.45,-.72,.09,.42,.12).rotation.x=.5}
    if(key==="infantry"){box(g,0x89928a,0,.59,.13,.32,.19,.06)}
  }
- a.body.traverse(m=>{if(m.isMesh)m.castShadow=false});
+ a.g.traverse(m=>{if(m.isMesh)m.castShadow=false});
  a.g.visible=false;return a;
 }
-function unitRole(a,role){a.role=role;for(const r of roles)a.gear[r].visible=r===role;for(const m of a.armR.children.slice(2))m.visible=role!=="archer";for(const m of a.armL.children.slice(2))m.visible=role!=="archer";a.body.scale.setScalar(role==="cavalry"?1.18:1)}
+function unitRole(a,role){a.role=role;for(const r of roles)a.gear[r].visible=r===role;for(const m of a.armR.children.slice(2,4))m.visible=role!=="archer";for(const m of a.armL.children.slice(2,4))m.visible=role==="infantry"||role==="cavalry";a.body.scale.setScalar(1);a.body.position.y=role==="cavalry"?.66:0;for(const l of [a.legL,a.legR])l.rotation.x=role==="cavalry"?-.65:0}
 function ensureUnits(n,m){
  while(friends.length<n){const a=battleActor(0,"infantry",0,0);friends.push(a)}
  while(enemies.length<m){const a=battleActor(1,"infantry",0,0);enemies.push(a)}
@@ -258,8 +258,7 @@ function refreshFormation(){
  for(const tile of slots){const [x,z]=tile.userData.slot;tile.material.color.set(formation.some(u=>u[1]===x&&u[2]===z)?0xb7a66b:0x83a36d)}
  selectUnitRing.visible=picked>=0;if(picked>=0){const a=friends[picked];selectUnitRing.position.set(a.g.position.x,.13,a.g.position.z)}
  const r=picked>=0?formation[picked][0]:null;
- $("unitInfo").textContent=r?("Rebel "+(picked+1)+" · "+r+" · HP "+roleStats[r][0]+" / ATK "+(roleStats[r][1]+snapshot.state.levels.forge-1)+" / DEF "+roleStats[r][2]):"Tap a rebel, then a tile or role";
- for(const role of roles){$(role).disabled=picked<0;if($(role).classList)$(role).classList.toggle("roleSelected",role===r)}
+ $("unitInfo").textContent=r?("Rebel "+(picked+1)+" · "+r+" · HP "+roleStats[r][0]+" / ATK "+(roleStats[r][1]+snapshot.state.levels.forge-1)+" / DEF "+roleStats[r][2]):"Tap a rebel, then an empty tile";
  $("enemyHP").max=m;$("enemyHP").value=m;$("tell").textContent=n+" rebels vs "+m+" defenders";
 }
 function tapFormation(x,y){
@@ -275,45 +274,64 @@ function startReplay(report){
  ensureUnits(report.deployed,report.enemy_count);report.units.forEach((u,i)=>unitRole(battleUnits[i],u[1]));
  $("formationTools").hidden=true;$("beginBattle").hidden=true;$("retreat").hidden=true;$("skipBattle").hidden=false;$("returnBase").hidden=true;
  $("objective").textContent="Battle underway";$("gold").textContent="—";$("day").textContent="FIELD BATTLE";$("enemyName").textContent="Royal defenders";$("enemyHP").max=report.enemy_count;
- drawReplay(0);
+ focus.set(0,0,0);setZoom(1.65);drawReplay(0);
 }
 function drawReplay(elapsed){
  if(!replay)return;
- const f=replay.frames,idx=Math.min(f.length-2,Math.floor(elapsed/650)),v=Math.min(1,(elapsed-idx*650)/650),p=f[idx][0],q=f[idx+1][0],hits=f[idx+1][1];
- const impact=v>.52, swing=Math.sin(Math.PI*v), shooters=[];
+ const f=replay.frames,idx=Math.min(f.length-2,Math.floor(elapsed/ROUND_MS)),v=Math.min(1,(elapsed-idx*ROUND_MS)/ROUND_MS),p=f[idx][0],q=f[idx+1][0],hits=f[idx+1][1];
+ const shooters=[],impact=v>=.64;
+ const ease=x=>x*x*(3-2*x);
  for(let i=0;i<battleUnits.length;i++){
-   const a=battleUnits[i],before=p[i],after=q[i],attack=hits.find(h=>h[0]===i),dead=before[2]===0;
-   if(dead){a.g.visible=false;continue}
-   a.g.visible=true;a.g.position.set(T.MathUtils.lerp(before[0],after[0],v),0,T.MathUtils.lerp(before[1],after[1],v));
-   const dx=after[0]-before[0],dz=after[1]-before[1],moving=Math.hypot(dx,dz)>.1;
+   const a=battleUnits[i],before=p[i],after=q[i],attack=hits.find(h=>h[0]===i),dead=before[2]===0, mounted=a.role==="cavalry";
+   a.g.visible=true;
+   const dx=after[0]-before[0],dz=after[1]-before[1],moving=Math.hypot(dx,dz)>.08;
+   const travel=ease(Math.min(1,v*1.25));
+   a.g.position.set(T.MathUtils.lerp(before[0],after[0],travel),0,T.MathUtils.lerp(before[1],after[1],travel));
    if(moving)a.g.rotation.y=Math.atan2(dx,dz);
-   if(attack){const target=q[attack[1]];a.g.rotation.y=Math.atan2(target[0]-a.g.position.x,target[1]-a.g.position.z);
-     if(a.role==="archer")shooters.push([a,target]);}
-   a.legL.rotation.x=moving?Math.sin(elapsed/75+i)*.7:0;a.legR.rotation.x=-a.legL.rotation.x;
-   a.armR.rotation.x=attack?-swing*2.25:moving?.25*Math.sin(elapsed/75+i):0;
-   a.armL.rotation.x=attack&&a.role==="shield"?-swing*1.3:0;
-   a.body.position.y=moving?Math.abs(Math.sin(elapsed/75+i))*.09:0;
+   const phase=Math.max(0,Math.min(1,(v-(i%4)*.035)/(.86-(i%4)*.035)));
+   const wind=phase<.36?ease(phase/.36):phase<.64?1-ease((phase-.36)/.28):0;
+   const slash=phase<.36?0:phase<.64?ease((phase-.36)/.28):1-ease((phase-.64)/.36);
+   const stride=moving?Math.sin(elapsed/105+i*1.7)*.56:0;
+   a.g.rotation.z=0;a.body.rotation.set(0,0,0);
+   a.legL.rotation.x=mounted?-.65:stride;a.legR.rotation.x=mounted?-.65:-stride;
+   a.armR.rotation.set(-.22+stride*.6,0,0);a.armL.rotation.set(-.24-stride*.5,0,0);
+   a.body.position.y=(mounted?.66:0)+(moving?Math.abs(stride)*.10:Math.sin(elapsed/300+i)*.012);
+   if(mounted)a.horseLegs.forEach((l,k)=>l.rotation.x=(k===0||k===3?1:-1)*stride);
+   if(attack&&!dead){
+     const target=p[attack[1]];a.g.rotation.y=Math.atan2(target[0]-before[0],target[1]-before[1]);
+     if(a.role==="archer"){
+       a.armL.rotation.x=-1.45;a.armR.rotation.x=-1.15;a.armR.rotation.z=-.6*wind;a.body.rotation.y=-.28*wind;shooters.push([a,target]);
+     }else{
+       const side=(i+idx)%2?1:-1;
+       a.armR.rotation.x=-.28-wind*2.6-slash*1.1;
+       a.armR.rotation.z=side*(wind*.85-slash*.9);
+       a.armL.rotation.x=a.role==="shield"?-1.25-slash*.38:-.45;
+       a.body.rotation.y=side*(-wind*.35+slash*.42);
+       const lunge=.24*Math.sin(Math.PI*slash);
+       a.g.position.x+=Math.sin(a.g.rotation.y)*lunge;a.g.position.z+=Math.cos(a.g.rotation.y)*lunge;
+     }
+   }
    const struck=hits.some(h=>h[1]===i);
-   a.body.rotation.z=after[2]===0&&impact?Math.min(1,(v-.52)/.48)*1.55:struck&&impact?.18*swing:0;
-   a.body.position.y=after[2]===0&&impact?-.22*(v-.52):a.body.position.y;
+   if(struck&&impact&&!dead){const recoil=Math.sin(Math.PI*Math.min(1,(v-.64)/.36));a.body.rotation.x=-.26*recoil;a.body.rotation.z=.26*recoil;a.armL.rotation.x-=.4*recoil;}
+   if(dead||after[2]===0&&impact){const fall=dead?1:ease(Math.min(1,(v-.64)/.36));a.g.rotation.z=1.48*fall;a.body.position.y=(mounted?.66:0)*(1-fall)+.13*fall;a.armL.rotation.x=-.35;a.armR.rotation.x=-.15;}
  }
  for(let i=0;i<bolts.length;i++){
-   const bolt=bolts[i],s=shooters[i];bolt.visible=!!s&&v>.18&&v<.62;
-   if(bolt.visible){const [a,target]=s,phase=(v-.18)/.44;bolt.position.set(T.MathUtils.lerp(a.g.position.x,target[0],phase),.65+Math.sin(phase*Math.PI)*.9,T.MathUtils.lerp(a.g.position.z,target[1],phase));bolt.rotation.y=Math.atan2(target[0]-a.g.position.x,target[1]-a.g.position.z)}
+   const bolt=bolts[i],s=shooters[i];bolt.visible=!!s&&v>.34&&v<.64;
+   if(bolt.visible){const [a,target]=s,phase=(v-.34)/.30;bolt.position.set(T.MathUtils.lerp(a.g.position.x,target[0],phase),.69+Math.sin(phase*Math.PI)*.65,T.MathUtils.lerp(a.g.position.z,target[1],phase));bolt.rotation.y=Math.atan2(target[0]-a.g.position.x,target[1]-a.g.position.z);bolt.rotation.x=(phase-.5)*.6}
  }
  const current=impact?q:p;
- for(let i=0;i<sparks.length;i++){const spark=sparks[i],hit=hits[i];spark.visible=!!hit&&v>.48&&v<.78;if(spark.visible){const target=q[hit[1]];spark.position.set(target[0]+Math.sin(i*3.2)*.36*(v-.48)*4,.7+Math.sin((v-.48)/.30*Math.PI)*.36,target[1]+Math.cos(i*3.2)*.36);spark.rotation.set(v*9,i,v*4)}}
+ for(let i=0;i<sparks.length;i++){const spark=sparks[i],hit=hits[i];spark.visible=!!hit&&v>.64&&v<.82;if(spark.visible){const target=q[hit[1]];spark.position.set(target[0]+Math.sin(i*3.2)*.32,.77+Math.sin((v-.64)/.18*Math.PI)*.21,target[1]+Math.cos(i*3.2)*.32);spark.rotation.set(v*9,i,v*4)}}
  $("enemyHP").value=current.slice(replay.deployed).filter(u=>u[2]>0).length;
  const surviving=current.slice(0,replay.deployed).filter(u=>u[2]>0).length;$("troops").textContent=String(surviving);$("tell").textContent=surviving+" rebels remaining";
 }
 function finishReplay(){
- if(!replay||replayDone)return;drawReplay((replay.frames.length-1)*650);replayDone=true;
- const r=replay;for(let i=0;i<battleUnits.length;i++)battleUnits[i].g.visible=r.frames.at(-1)[0][i][2]>0;
+ if(!replay||replayDone)return;drawReplay((replay.frames.length-1)*ROUND_MS);replayDone=true;
+ const r=replay;
  for(const bolt of [...bolts,...sparks])bolt.visible=false;
  $("skipBattle").hidden=true;$("returnBase").hidden=false;$("gold").textContent=String(snapshot.state.gold);$("troops").textContent=String(r.survivors);$("day").textContent="DAY "+snapshot.state.day+" · "+snapshot.state.victories+" WINS";
  $("enemyName").textContent=r.outcome==="victory"?"Field won":"Army defeated";
  $("tell").textContent=r.survivors+" survived · "+(r.deployed-r.survivors)+" lost";
- $("objective").textContent=r.outcome==="victory"?"Victory · gate breach comes in Build 05":"Defeat · return and rebuild";
+ $("objective").textContent=r.outcome==="victory"?"Victory · field secured":"Defeat · return and rebuild";
 }
 raidTerrain.visible=false;
 function setRaid(active){
@@ -334,7 +352,7 @@ function syncWorld(data){
  for(const id of ["raidQuick","raidStart"]){$(id).disabled=false;$(id).textContent=s.troops<3?"Recruit "+(3-s.troops)+" more":s.food<5?"Need 5 food":"⚔ Raid";}
  const count=Math.min(s.troops,20);
  while(army.length<count){const unit=trainingUnit(army.length);army.push(unit);baseObjects.push(unit.g);unit.g.visible=!raidActive}
- for(let i=0;i<army.length;i++)army[i].g.visible=!raidActive&&i<count;
+ for(let i=0;i<army.length;i++){army[i].g.visible=!raidActive&&i<count;if(i<count)unitRole(army[i],s.roster[i]);}
  for(const b of buildings){
    // Level-dependent banners beside the actual structure (immutable meshes stay batched).
    if(!upgrades.has(b.id)){const g=group(b.x+b.w/2+.65,b.z);baseObjects.push(g);upgrades.set(b.id,g);for(let i=0;i<4;i++){const tier=group(0,0,g);box(tier,stoneDark,0,.11+i*.33,0,.47-i*.05,.24,.43-i*.04);box(tier,gold,0,.25+i*.33,0,.38-i*.04,.1,.37-i*.04)}}
@@ -362,10 +380,10 @@ canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();$("faultText")
 let last=0,frames=0,windowTime=performance.now(),fps=0;
 function animate(t){const dt=Math.min(.05,last?(t-last)/1000:0);last=t;
 for(let a of actors){if(raidActive||friends.includes(a)||enemies.includes(a))continue;let moving=false;if(a.route.length&&a.routeIndex<a.route.length){let [x,z]=a.route[a.routeIndex],dx=x-a.g.position.x,dz=z-a.g.position.z,dist=Math.hypot(dx,dz);if(dist<Math.max(.05,a.speed*dt)){a.g.position.set(x,0,z);a.routeIndex++;if(a.routeIndex===a.route.length&&a.kind!=="player")a.routeIndex=0;else if(a.routeIndex===a.route.length){a.route=[];a.routeIndex=0}}else{a.g.rotation.y=Math.atan2(dx,dz);a.g.position.x+=dx/dist*a.speed*dt;a.g.position.z+=dz/dist*a.speed*dt;moving=true}}
-const swing=moving?Math.sin(t/100+a.offset)*.57:(a.kind==="soldier"?Math.sin(t/420+a.offset)*.12:0);a.legL.rotation.x=swing;a.legR.rotation.x=-swing;a.armL.rotation.x=-swing*.8;a.armR.rotation.x=swing*.8;a.body.position.y=moving?Math.abs(Math.sin(t/100+a.offset))*.045:Math.sin(t/500+a.offset)*.018}
+const swing=moving?Math.sin(t/100+a.offset)*.57:(a.kind==="soldier"?Math.sin(t/420+a.offset)*.12:0);a.legL.rotation.x=a.role==="cavalry"?-.65:swing;a.legR.rotation.x=a.role==="cavalry"?-.65:-swing;a.armL.rotation.x=-swing*.8;a.armR.rotation.x=swing*.8;a.body.position.y=(a.role==="cavalry"?.66:0)+(moving?Math.abs(Math.sin(t/100+a.offset))*.045:Math.sin(t/500+a.offset)*.018)}
 if(raidActive&&replay&&!replayDone){
  const elapsed=performance.now()-replayStart;
- if(elapsed>=(replay.frames.length-1)*650)finishReplay();else drawReplay(elapsed);
+ if(elapsed>=(replay.frames.length-1)*ROUND_MS)finishReplay();else drawReplay(elapsed);
 }
 for(let f of flags)f.rotation.y=Math.sin(t/400+f.position.x)*.13;
 for(let [i,m] of ripples.entries())m.position.z=-14+((i*1.75+t*.001)%28);
