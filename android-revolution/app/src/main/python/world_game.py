@@ -3,11 +3,11 @@ import json
 import os
 from copy import deepcopy
 from pathlib import Path
+from secrets import randbits
+from raid_battle import valid_formation, default_formation, simulate, STATS
 
 BUILDINGS = ("keep", "barracks", "forge", "farm", "store", "mine", "camp")
 MAX_LEVEL = 5
-TELLS = ("charge", "shield", "exposed")
-MOVES = {"charge": "brace", "shield": "flank", "exposed": "strike"}
 RESOURCES = ("gold", "food", "arms")
 
 def initial():
@@ -20,8 +20,6 @@ def cap(s):
 def upgrade_cost(s, b):
     return 30 * s["levels"][b]
 
-def tell(raid):
-    return TELLS[(raid["round"] + raid["tier"] - 1) % 3]
 
 def valid(s):
     if type(s) is not dict or set(s) != set(initial()) or s["version"] != 1:
@@ -36,11 +34,28 @@ def valid(s):
     r = s["raid"]
     if r is None:
         return True
-    if type(r) is not dict or set(r) != {"tier","round","enemy","max_enemy","last"}:
+    if type(r) is not dict or type(r.get("tier")) is not int or not 1<=r["tier"]<=5:
         return False
-    if any(type(r[k]) is not int for k in ("tier","round","enemy","max_enemy")):
-        return False
-    return 1 <= r["tier"] <= 5 and 0 <= r["round"] <= 100 and 1 <= r["enemy"] <= r["max_enemy"] == 12 + r["tier"]*4 and r["last"] in ("", "brace", "flank", "strike") and s["troops"] > 0
+    if set(r)=={"tier","round","enemy","max_enemy","last"}: # Build 03, migration only
+        return all(type(r[k]) is int for k in ("round","enemy","max_enemy")) and 0<=r["round"]<=100 and 1<=r["enemy"]<=r["max_enemy"]==12+r["tier"]*4 and r["last"] in ("","brace","flank","strike") and s["troops"]>0
+    if r.get("stage")=="deploy":
+        return set(r)=={"tier","stage"} and s["troops"]>=3
+    if r.get("stage")!="report" or set(r)!={"tier","stage","report"}:return False
+    report=r["report"]
+    if type(report) is not dict or set(report)!={"seed","units","frames","outcome","survivors","enemies","deployed","enemy_count"}:return False
+    if any(type(report[k]) is not int for k in ("seed","survivors","enemies","deployed","enemy_count")):return False
+    n,m=report["deployed"],report["enemy_count"]
+    if not 3<=n<=32 or not 6<=m<=16 or not 0<=report["survivors"]<=n or not 0<=report["enemies"]<=m or report["survivors"]!=s["troops"] or report["outcome"] not in ("victory","defeat"):return False
+    units,frames=report["units"],report["frames"]
+    if type(units) is not list or len(units)!=n+m or type(frames) is not list or not 2<=len(frames)<=37:return False
+    if any(type(u) is not list or len(u)!=3 or u[0]!=(0 if i<n else 1) or not isinstance(u[1],str) or u[1] not in STATS or u[2]!=STATS[u[1]][0] for i,u in enumerate(units)):return False
+    for frame in frames:
+        if type(frame) is not list or len(frame)!=2:return False
+        positions,hits=frame
+        if type(positions) is not list or len(positions)!=n+m or type(hits) is not list or len(hits)>n+m:return False
+        if any(type(p) is not list or len(p)!=3 or any(type(v) not in (int,float) or not -12<=v<=12 for v in p[:2]) or type(p[2]) is not int or not 0<=p[2]<=units[i][2] for i,p in enumerate(positions)):return False
+        if any(type(h) is not list or len(h)!=3 or any(type(v) is not int for v in h) or not 0<=h[0]<n+m or not 0<=h[1]<n+m or not 1<=h[2]<=30 or units[h[0]][0]==units[h[1]][0] for h in hits):return False
+    return sum(p[2]>0 for p in frames[-1][0][:n])==report["survivors"] and sum(p[2]>0 for p in frames[-1][0][n:])==report["enemies"]
 
 class World:
     def __init__(self, path, developer=False):
@@ -53,6 +68,10 @@ class World:
                 state = json.loads(self.path.read_text())
                 if not valid(state):
                     raise ValueError("Invalid world save")
+                if state["raid"] and "stage" not in state["raid"]:
+                    state["raid"]=None
+                    state["food"]=min(cap(state),state["food"]+5)
+                    self.save(state)
                 self.state = state
             except (ValueError, TypeError, KeyError, OSError) as exc:
                 raise ValueError("World save unreadable; original preserved") from exc
@@ -71,7 +90,7 @@ class World:
                     production=dict(gold=18*s["levels"]["mine"], food=8*s["levels"]["farm"], arms=3*s["levels"]["forge"]),
                     capacity=cap(s), troop_cap=7+5*s["levels"]["barracks"],
                     upgrade_costs={b:upgrade_cost(s,b) for b in BUILDINGS},
-                    raid_tell=tell(s["raid"]) if s["raid"] else None)
+                    formation=default_formation(s["troops"]) if s["raid"] and s["raid"].get("stage")=="deploy" else None)
 
     def dispatch(self, req):
         if type(req) is not dict:
@@ -86,7 +105,7 @@ class World:
                 if self.sandbox is None: self.sandbox=deepcopy(self.state)
             elif action=="dev:close":
                 self.sandbox=None
-            elif self.sandbox is not None:
+            elif self.sandbox is not None and self.sandbox["raid"] is None:
                 self.sandbox.update(gold=cap(self.sandbox),food=cap(self.sandbox),arms=cap(self.sandbox),
                                     troops=7+5*self.sandbox["levels"]["barracks"])
             else:
@@ -94,7 +113,7 @@ class World:
             return self.view()
         s=deepcopy(self.sandbox if self.sandbox is not None else self.state)
         note, effect = "", None
-        if s["raid"] and action not in ("raid:move","raid:retreat"):
+        if s["raid"] and action not in ("raid:battle","raid:retreat","raid:return"):
             return self.view(False,"Finish or retreat from the raid")
         if action=="day":
             s["day"]+=1
@@ -118,27 +137,27 @@ class World:
         elif action=="raid:start":
             if s["troops"]<3 or s["food"]<5: return self.view(False,"Requires 3 rebels and 5 food")
             tier=min(5,1+s["victories"]//2)
-            enemy=12+4*tier
             s["food"]-=5
-            s["raid"]=dict(tier=tier,round=0,enemy=enemy,max_enemy=enemy,last="")
-            note="Royal outpost"; effect="deploy"
+            s["raid"]=dict(tier=tier,stage="deploy")
+            note="Organize your army"; effect="deploy"
         elif action=="raid:retreat":
-            if s["raid"] is None: return self.view(False,"No active raid")
-            s["raid"]=None; note="Retreated"; effect="retreat"
-        elif action=="raid:move":
-            r=s["raid"]; move=req.get("move")
-            if not r or move not in ("brace","flank","strike"): return self.view(False,"Invalid raid action")
-            good=move==MOVES[tell(r)]
-            damage=(4+s["levels"]["forge"]+s["troops"]//5) if good else 1
-            r["enemy"]=max(0,r["enemy"]-damage)
-            r["last"]=move; r["round"]+=1
-            if not good: s["troops"]=max(0,s["troops"]-1)
-            note="Counter successful" if good else "One rebel lost"; effect=move
-            if r["enemy"]==0:
-                s["gold"]=min(cap(s),s["gold"]+45+10*r["tier"]); s["victories"]+=1;s["raid"]=None
-                note="Outpost captured! Gold recovered"; effect="victory"
-            elif s["troops"]==0:
-                s["raid"]=None;note="Raid defeated";effect="defeat"
+            if not s["raid"] or s["raid"]["stage"]!="deploy":return self.view(False,"No deployment to cancel")
+            s["food"]=min(cap(s),s["food"]+5)
+            s["raid"]=None;note="Deployment cancelled";effect="retreat"
+        elif action=="raid:battle":
+            if not s["raid"] or s["raid"]["stage"]!="deploy":return self.view(False,"Battle already resolved or not deployed")
+            formation=req.get("formation")
+            if not valid_formation(formation,s["troops"]):return self.view(False,"Invalid formation")
+            report=simulate(formation,s["raid"]["tier"],s["levels"]["forge"],randbits(32))
+            s["troops"]=report["survivors"]
+            if report["outcome"]=="victory":
+                s["victories"]+=1
+                s["gold"]=min(cap(s),s["gold"]+45+10*s["raid"]["tier"])
+            s["raid"]={"tier":s["raid"]["tier"],"stage":"report","report":report}
+            note="Battle resolved";effect="battle"
+        elif action=="raid:return":
+            if not s["raid"] or s["raid"]["stage"]!="report":return self.view(False,"No completed battle")
+            s["raid"]=None;note="Returned to stronghold";effect="return"
         else:
             return self.view(False,"Unknown command")
         if not valid(s): return self.view(False,"World limit reached")

@@ -6,15 +6,16 @@ const THREE=require(path.join(root,"vendor/three.min.js"));
 let renderCount=0;
 const os=require("node:os"),cp=require("node:child_process");
 class Element {constructor(id){this.id=id;this.hidden=true;this.clientWidth=960;this.clientHeight=540;this.textContent="";this.events={}}addEventListener(n,fn){this.events[n]=fn}setPointerCapture(){}getBoundingClientRect(){return {left:0,top:0,width:this.clientWidth,height:this.clientHeight}}}
-function harness(dev){
+function harness(dev,initialTroops){
  const elements=new Map();const get=id=>{if(!elements.has(id))elements.set(id,new Element(id));return elements.get(id)};
  const frames=[];let nav=[];let clock=1000;
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"revscene-")), save=path.join(dir,"world.json");
  const python=path.join(__dirname,"../app/src/main/python");
+ if(initialTroops!==undefined){const initial=cp.spawnSync("python",["-c","import sys;from world_game import World;w=World(sys.argv[1]);w.state['troops']=int(sys.argv[2]);w.save(w.state)",save,String(initialTroops)],{encoding:"utf8",env:{...process.env,PYTHONPATH:python,PYTHONDONTWRITEBYTECODE:"1"}});assert.equal(initial.status,0,initial.stderr)}
  global.performance={now:()=>clock};
  global.window=global;global.document={getElementById:get};global.devicePixelRatio=1;global.addEventListener=()=>{};
  global.RevolutionNative={developerBuild:()=>dev,openCampaign:v=>nav.push(v),submitWorld:(id,request)=>{
- const result=cp.spawnSync("python",["-c","import sys,json; from world_game import World; print(json.dumps(World(sys.argv[1],sys.argv[2]=='1').dispatch(json.loads(sys.argv[3]))))",save,dev?"1":"0",request],{encoding:"utf8",env:{...process.env,PYTHONPATH:python,PYTHONDONTWRITEBYTECODE:"1"}});
+ const result=cp.spawnSync("python",["-c","import sys,json,world_game; world_game.randbits=lambda n:12345; print(json.dumps(world_game.World(sys.argv[1],sys.argv[2]=='1').dispatch(json.loads(sys.argv[3]))))",save,dev?"1":"0",request],{encoding:"utf8",env:{...process.env,PYTHONPATH:python,PYTHONDONTWRITEBYTECODE:"1"}});
  assert.equal(result.status,0,result.stderr);global.resolveWorld(id,result.stdout,null);
  }};
  global.requestAnimationFrame=fn=>frames.push(fn);
@@ -64,14 +65,24 @@ dev.tap(...barracks.screen);dev.get("train").onclick();assert.equal(dev.w().stat
 dev.get("collect").onclick();assert.equal(dev.w().state.day,2);
 dev.get("raidQuick").onclick();assert.equal(dev.w().raidActive,true);
 assert.equal(dev.get("battle").hidden,false);
-for(let i=0;i<10&&dev.w().raidActive;i++){
- const move=({"Charging":"brace","Shield wall":"flank","Exposed":"strike"})[dev.get("tell").textContent];
- assert.ok(move);dev.get(move).onclick();dev.advance(65);
-}
-assert.equal(dev.w().raidActive,false);assert.equal(dev.w().state.victories,1);
-assert.equal(dev.w().state.levels.keep,2);assert.equal(dev.w().state.troops,8);
+const original=dev.w().formation;
+const slot=dev.w().slots.find(s=>s.slot[0]===0&&s.slot[1]===0);
+dev.tap(...slot.screen);dev.get("archer").onclick();assert.equal(dev.w().formation[0][0],"archer");
+const empty=dev.w().slots.find(s=>s.slot[0]===0&&s.slot[1]===3);
+dev.tap(...empty.screen);assert.deepEqual(dev.w().formation[0].slice(1),[0,3]);
+dev.get("beginBattle").onclick();assert.equal(dev.w().state.raid.stage,"report");
+assert.equal(dev.get("skipBattle").hidden,false);
+const report=dev.w().state.raid.report;
+dev.advance(160);assert.equal(dev.w().replayDone,false);
+dev.advance(Math.ceil(report.frames.length*650/16));assert.equal(dev.w().replayDone,true);
+assert.equal(dev.get("fault").hidden,true);
+dev.get("returnBase").onclick();assert.equal(dev.w().raidActive,false);
+assert.equal(dev.w().state.victories,report.outcome==="victory"?1:0);
+assert.equal(dev.w().state.levels.keep,2);assert.equal(dev.w().state.troops,report.survivors);
+if(report.survivors>=3){dev.get("raidQuick").onclick();assert.equal(dev.w().state.raid.stage,"deploy");dev.get("retreat").onclick();assert.equal(dev.w().raidActive,false)}
 assert.deepEqual(dev.nav,[]);
-const rest=harness(false);assert.equal(rest.get("dev").hidden,true);
+const rest=harness(false,2);assert.equal(rest.get("dev").hidden,true);
+assert.equal(rest.get("raidQuick").textContent,"Recruit 1 more");rest.get("raidQuick").onclick();assert.equal(rest.w().selected,"barracks");rest.get("train").onclick();assert.equal(rest.w().state.troops,3);rest.get("raidQuick").onclick();assert.equal(rest.w().raidActive,true);rest.get("retreat").onclick();assert.equal(rest.w().raidActive,false);
 assert.ok(renderCount>800);
 dev.cleanup();rest.cleanup();
 console.log("WORLD_SCENE_LOGIC=PASS (real scene graph, picking, movement, Python-backed progression and raid; mocked renderer)");

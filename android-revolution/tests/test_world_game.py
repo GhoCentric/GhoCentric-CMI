@@ -1,7 +1,9 @@
 import json, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"app/src/main/python"))
-from world_game import World, MOVES
+from world_game import World
+from raid_battle import default_formation, simulate, valid_formation
+from unittest.mock import patch
 
 class WorldTests(unittest.TestCase):
     def setUp(self):
@@ -22,25 +24,51 @@ class WorldTests(unittest.TestCase):
     def test_raid_and_rewards(self):
         r=self.ok("raid:start")
         self.assertFalse(self.call("day")["ok"])
-        for i in range(10):
-            self.assertEqual(World(self.path).state,r["state"])
-            r=self.ok("raid:move",move=MOVES[r["raid_tell"]])
-            if not r["state"]["raid"]: break
-        self.assertEqual(r["effect"],"victory")
-        self.assertEqual(r["state"]["troops"],7)
+        self.assertFalse(self.call("raid:battle",formation=[] )["ok"])
+        form=r["formation"]; self.assertEqual(len(form),7)
+        with patch("world_game.randbits",return_value=12345):
+            r=self.ok("raid:battle",formation=form)
+        report=r["state"]["raid"]["report"]
+        self.assertEqual(report["outcome"],"victory")
+        self.assertEqual(r["state"]["troops"],report["survivors"])
         self.assertEqual(r["state"]["victories"],1)
         self.assertEqual(r["state"]["gold"],145)
-        self.assertFalse(self.call("raid:move",move="strike")["ok"])
+        self.assertEqual(World(self.path).state,r["state"])
+        original=self.path.read_bytes()
+        self.assertFalse(self.call("raid:battle",formation=form)["ok"])
+        self.assertEqual(self.path.read_bytes(),original)
+        self.ok("raid:return")
+        while self.w.state["troops"]<3:self.ok("train")
+        self.ok("raid:start"); self.ok("raid:retreat")
     def test_loss_retreat(self):
+        for _ in range(4):self.w.state["troops"]-=1
         r=self.ok("raid:start")
-        while r["state"]["raid"]:
-            wrong=next(m for m in MOVES.values() if m!=MOVES[r["raid_tell"]])
-            r=self.ok("raid:move",move=wrong)
-        self.assertEqual(r["effect"],"defeat")
-        self.assertEqual(r["state"]["troops"],0)
-        self.assertFalse(self.call("raid:start")["ok"])
-        for _ in range(3):self.ok("train")
-        self.ok("raid:start");self.assertEqual(self.ok("raid:retreat")["state"]["raid"],None)
+        with patch("world_game.randbits",return_value=1):
+            r=self.ok("raid:battle",formation=r["formation"])
+        self.assertEqual(r["state"]["raid"]["report"]["outcome"],"defeat")
+        self.assertEqual(r["state"]["victories"],0)
+        self.ok("raid:return")
+        while self.w.state["troops"]<3:self.ok("train")
+        before=self.w.state["food"];self.ok("raid:start");self.ok("raid:retreat")
+        self.assertEqual(self.w.state["food"],before)
+    def test_old_active_migration(self):
+        original=self.w.state.copy();original["raid"]={"tier":1,"round":2,"enemy":8,"max_enemy":16,"last":"brace"};original["food"]=25
+        self.w.save(original);reloaded=World(self.path)
+        self.assertIsNone(reloaded.state["raid"]);self.assertEqual(reloaded.state["food"],30)
+        self.assertEqual(reloaded.state["troops"],original["troops"])
+    def test_formation_and_seed(self):
+        f=default_formation(7)
+        self.assertTrue(valid_formation(f,7))
+        self.assertFalse(valid_formation(f[:-1]+[f[0]],7))
+        self.assertFalse(valid_formation([["shield",True,0]]+f[1:],7))
+        r=simulate(f,1,1,6)
+        self.assertEqual(r,simulate(f,1,1,6))
+        self.assertNotEqual(r,simulate(f,1,1,7))
+        self.assertNotEqual(r,simulate(f,1,4,6))
+        changed=[u[:] for u in f];changed[0][0]="archer"
+        self.assertNotEqual(r["frames"],simulate(changed,1,1,6)["frames"])
+        self.assertGreater(len(r["frames"]),2)
+        self.assertTrue(any(frame[1] for frame in r["frames"]))
     def test_sandbox(self):
         self.ok("day"); original=self.path.read_bytes()
         self.ok("dev:open"); self.ok("dev:supplies"); self.ok("upgrade",building="keep")
