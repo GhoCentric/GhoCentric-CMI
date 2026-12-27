@@ -4,7 +4,7 @@ import os
 from copy import deepcopy
 from pathlib import Path
 from secrets import randbits
-from raid_battle import valid_formation, default_formation, simulate, STATS
+from raid_battle import valid_formation, default_formation, simulate, STATS, defender_count
 
 BUILDINGS = ("keep", "barracks", "forge", "farm", "store", "mine", "camp")
 MAX_LEVEL = 5
@@ -53,19 +53,26 @@ def valid(s):
         return set(r)=={"tier","stage"} and s["troops"]>=3
     if r.get("stage")!="report" or set(r)!={"tier","stage","report"}:return False
     report=r["report"]
-    if type(report) is not dict or set(report)!={"seed","units","frames","outcome","survivors","enemies","deployed","enemy_count"}:return False
+    if type(report) is not dict:return False
+    legacy_fields={"seed","units","frames","outcome","survivors","enemies","deployed","enemy_count"}
+    siege=report.get("rules")=="siege_v1"
+    if set(report)!=(legacy_fields|{"rules"} if siege else legacy_fields) or (old and siege):return False
     if any(type(report[k]) is not int for k in ("seed","survivors","enemies","deployed","enemy_count")):return False
     n,m=report["deployed"],report["enemy_count"]
-    if not 3<=n<=32 or not 6<=m<=16 or not 0<=report["survivors"]<=n or not 0<=report["enemies"]<=m or report["survivors"]!=s["troops"] or report["outcome"] not in ("victory","defeat"):return False
+    if not 3<=n<=32 or not 6<=m<=(30 if siege else 16) or not 0<=report["survivors"]<=n or not 0<=report["enemies"]<=m or report["survivors"]!=s["troops"] or report["outcome"] not in ("victory","defeat"):return False
+    if siege and (m!=defender_count(n,r["tier"]) or report["outcome"]=="victory" and (report["enemies"]!=0 or report["survivors"]==0)):return False
     units,frames=report["units"],report["frames"]
-    if type(units) is not list or len(units)!=n+m or type(frames) is not list or not 2<=len(frames)<=(37 if old else 61):return False
+    if type(units) is not list or len(units)!=n+m or type(frames) is not list or not 2<=len(frames)<=(91 if siege else 37 if old else 61):return False
     if any(type(u) is not list or len(u)!=3 or u[0]!=(0 if i<n else 1) or not isinstance(u[1],str) or u[1] not in STATS or u[2]!=STATS[u[1]][0] for i,u in enumerate(units)):return False
     for frame in frames:
         if type(frame) is not list or len(frame)!=2:return False
         positions,hits=frame
         if type(positions) is not list or len(positions)!=n+m or type(hits) is not list or len(hits)>n+m:return False
         if any(type(p) is not list or len(p)!=3 or any(type(v) not in (int,float) or not -12<=v<=12 for v in p[:2]) or type(p[2]) is not int or not 0<=p[2]<=units[i][2] for i,p in enumerate(positions)):return False
-        if any(type(h) is not list or len(h)!=3 or any(type(v) is not int for v in h) or not 0<=h[0]<n+m or not 0<=h[1]<n+m or not 1<=h[2]<=30 or units[h[0]][0]==units[h[1]][0] for h in hits):return False
+        if any(type(h) is not list or len(h)!=3 or any(type(v) is not int for v in h) or not 0<=h[0]<n+m or not 0<=h[1]<n+m or not (0 if siege else 1)<=h[2]<=30 or units[h[0]][0]==units[h[1]][0] for h in hits):return False
+        if siege:
+            for a,b,d in hits:
+                if d==0 and (units[a][1] not in ("infantry","shield") or units[b][1] not in ("infantry","shield") or [b,a,0] not in hits):return False
     return (old or surviving_roster(report)==s["roster"]) and sum(p[2]>0 for p in frames[-1][0][:n])==report["survivors"] and sum(p[2]>0 for p in frames[-1][0][n:])==report["enemies"]
 
 class World:
@@ -106,6 +113,7 @@ class World:
         s = deepcopy(self.sandbox if self.sandbox is not None else self.state)
         return dict(ok=ok, note=note, effect=effect, state=s, sandbox=self.sandbox is not None,
                     production=dict(gold=18*s["levels"]["mine"], food=8*s["levels"]["farm"], arms=3*s["levels"]["forge"]),
+                    enemy_count=defender_count(s["troops"],s["raid"]["tier"]) if s["raid"] and s["raid"].get("stage")=="deploy" else None,
                     capacity=cap(s), troop_cap=7+5*s["levels"]["barracks"],
                     upgrade_costs={b:upgrade_cost(s,b) for b in BUILDINGS},
                     formation=[[role,i%8,i//8] for i,role in enumerate(s["roster"])] if s["raid"] and s["raid"].get("stage")=="deploy" else None)

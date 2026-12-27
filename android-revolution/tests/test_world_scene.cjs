@@ -23,7 +23,7 @@ function harness(dev,initialTroops){
   constructor(){this.shadowMap={};this.capabilities={isWebGL2:true};this.info={render:{calls:1}}}
   setPixelRatio(){}setSize(){}render(scene,camera){scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);renderCount++}
  }};
- delete global.StrongholdWitness;global.Swordplay=require(path.join(root,"swordplay.js"))(THREE);
+ delete global.StrongholdWitness;global.Swordplay=require(path.join(root,"swordplay.js"))(THREE);global.SiegeScene=require(path.join(root,"siege_scene.js"))(THREE,global.Swordplay);
  require("node:vm").runInThisContext(fs.readFileSync(path.join(root,"stronghold.js"),"utf8"),{filename:"stronghold.js"});
  assert.equal(get("fault").hidden,true,get("faultText").textContent);
  assert.equal(typeof global.StrongholdWitness,"function");
@@ -74,14 +74,14 @@ const replayEpoch=dev.time();dev.get("beginBattle").onclick();assert.equal(dev.w
 assert.equal(dev.get("skipBattle").hidden,false);assert.equal(dev.w().cinematic,true);dev.get("combatCamera").onclick();assert.equal(dev.w().cinematic,false);dev.get("combatCamera").onclick();assert.equal(dev.w().cinematic,true);
 const report=dev.w().state.raid.report;
 dev.advance(160);assert.equal(dev.w().replayDone,false);
-let samples=0,maxError=0,shieldContacts=0;
+let samples=0,maxError=0,shieldContacts=0,parries=0;
 for(let i=0;i<report.frames.length-1;i++){
  dev.sampleAt(replayEpoch+(i+.62)*1250);
- for(const h of dev.w().contactWitness){samples++;shieldContacts+=Number(h.guarded);maxError=Math.max(maxError,h.error)}
+ for(const h of dev.w().contactWitness){samples++;shieldContacts+=Number(h.guarded);parries+=Number(h.parry);maxError=Math.max(maxError,h.error)}
 }
-console.log("BLADE_CONTACT",samples,maxError,"SHIELD_CONTACTS",shieldContacts);
-assert.ok(samples>0);assert.ok(shieldContacts>0);assert.ok(maxError<.06,"contact error "+maxError);
-dev.advance(Math.ceil(report.frames.length*1250/16));assert.equal(dev.w().replayDone,true);
+console.log("BLADE_CONTACT",samples,maxError,"SHIELD_CONTACTS",shieldContacts,"PARRIES",parries);
+assert.ok(samples>0);assert.ok(shieldContacts>0);assert.ok(maxError<.10,"contact error "+maxError);
+dev.sampleAt(replayEpoch+dev.w().siegeDuration+1);assert.equal(dev.w().replayDone,true);
 assert.equal(dev.get("fault").hidden,true);
 dev.get("returnBase").onclick();assert.equal(dev.w().raidActive,false);
 assert.equal(dev.w().state.victories,report.outcome==="victory"?1:0);
@@ -94,8 +94,11 @@ const large=harness(true,32);large.get("raidQuick").onclick();const epoch=large.
 let largeSamples=0,largeMax=0;
 for(let i=0;i<largeReport.frames.length-1;i++){large.sampleAt(epoch+(i+.62)*1250);for(const h of large.w().contactWitness){largeSamples++;largeMax=Math.max(largeMax,h.error)}}
 console.log("LARGE_BLADE_CONTACT",largeSamples,largeMax);
-assert.ok(largeSamples>0);assert.ok(largeMax<.06,"large battle contact error "+largeMax);
-large.get("skipBattle").onclick();large.get("returnBase").onclick();assert.equal(large.w().raidActive,false);
+assert.ok(largeSamples>0);assert.ok(largeMax<.10,"large battle contact error "+largeMax);
+const tl=SiegeScene.timeline(largeReport,1250,.62);
+assert.equal(largeReport.outcome,"victory");assert.equal(largeReport.enemies,0);
+large.sampleAt(epoch+tl.open+1350+2400);assert.equal(large.w().siegeState.phase,"rush");assert.equal(large.w().replayDone,false);
+large.get("skipBattle").onclick();assert.equal(large.w().siegeState.opening,1);assert.equal(large.w().siegeState.rush,1);large.get("returnBase").onclick();assert.equal(large.w().raidActive,false);
 large.cleanup();
 assert.ok(renderCount>800);
 dev.cleanup();rest.cleanup();

@@ -1,0 +1,118 @@
+/* Offline siege presentation: threshold timeline, original masonry, gate and moving ram. */
+(function(root,factory){if(typeof module==="object"&&module.exports)module.exports=factory;else root.SiegeScene=factory(root.THREE,root.Swordplay)})(globalThis,function(T,Motion){
+"use strict";
+const clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>{x=clamp(x);return x*x*(3-2*x)};
+const GATE_Z=-11.5,RAM_START=11,RAM_END=-8.75;
+function timeline(report,roundMs,impact){
+ const fieldEnd=(report.frames.length-1)*roundMs;
+ const first=predicate=>{for(let i=1;i<report.frames.length;i++){const n=report.frames[i][0].slice(report.deployed).filter(u=>u[2]>0).length;if(predicate(n))return (i-1+impact)*roundMs;}return Infinity};
+ const n=report.enemy_count,legacy=report.rules!=="siege_v1";
+ const start=legacy?Infinity:first(a=>4*a<=3*n);
+ const half=legacy?Infinity:first(a=>2*a<=n);
+ const below=legacy?Infinity:first(a=>2*a<n);
+ const hit=Number.isFinite(half)?Math.max(half,start+1750):Infinity;
+ const cleared=!legacy&&report.outcome==="victory"&&report.enemies===0&&report.survivors>0;
+ const open=cleared?Math.max(fieldEnd,hit+1500):Infinity;
+ return {start,half,below,hit,open,fieldEnd,cleared,duration:cleared?open+6500:fieldEnd};
+}
+function sample(tl,elapsed){
+ const t=Math.max(0,elapsed);let phase="ready",route=0,stroke=0,opening=0,rush=0;
+ if(t>=tl.start){phase="approach";route=Number.isFinite(tl.hit)?ease((t-tl.start)/Math.max(1,tl.hit-tl.start)):ease((t-tl.start)/3500)*.62;}
+ if(t>=tl.hit){phase="strike";route=1;const since=t-tl.hit;stroke=Math.max(0,1-since/430);
+  if(t>=tl.below){const cycle=((since%1250)+1250)%1250;stroke=cycle<750?ease(1-cycle/750):ease((cycle-750)/500);}
+ }
+ if(t>=tl.open){phase="opening";stroke=0;opening=ease((t-tl.open)/1350);
+   if(t>=tl.open+1350){phase="rush";rush=clamp((t-tl.open-1350)/5150);}
+ }
+ if(!tl.cleared&&t>=tl.fieldEnd){phase="held";stroke=0;}
+ return {phase,route,stroke,opening,rush};
+}
+const matCache=new Map(),boxGeo=new T.BoxGeometry(1,1,1),cylGeo=new T.CylinderGeometry(1,1,1,12),rockGeo=new T.DodecahedronGeometry(1,0),wheelGeo=new T.CylinderGeometry(1,1,1,16);
+function mat(color,metal=0){let k=color+":"+metal;if(!matCache.has(k))matCache.set(k,new T.MeshStandardMaterial({color,roughness:metal?.46:.91,metalness:metal,flatShading:true}));return matCache.get(k)}
+function group(p,x=0,y=0,z=0){const g=new T.Group();g.position.set(x,y,z);p.add(g);return g}
+function mesh(p,geo,c,x,y,z,w,h,d,metal=0){const m=new T.Mesh(geo,mat(c,metal));m.position.set(x,y,z);m.scale.set(w,h,d);m.receiveShadow=true;p.add(m);return m}
+const box=(p,c,x,y,z,w,h,d,m=0)=>mesh(p,boxGeo,c,x,y,z,w,h,d,m);
+function batched(p,records,geo){const byColor=new Map();for(const r of records){if(!byColor.has(r[0]))byColor.set(r[0],[]);byColor.get(r[0]).push(r)}for(const [c,rows] of byColor){const m=new T.InstancedMesh(geo,mat(c),rows.length),o=new T.Object3D();rows.forEach((r,i)=>{const [,x,y,z,w,h,d,rot=0]=r;o.position.set(x,y,z);o.scale.set(w,h,d);o.rotation.set(0,0,rot);o.updateMatrix();m.setMatrixAt(i,o.matrix)});m.instanceMatrix.needsUpdate=true;m.receiveShadow=true;m.castShadow=true;m.computeBoundingSphere();p.add(m)}}
+function create(parent){
+ const site=group(parent),fort=group(site,0,0,GATE_Z-1),records=[],ground=[],stone=[0x8d8d7d,0x9d9a86,0xa09d8a,0x777e75,0xb2ad99],wood=0x61432e,iron=0x41494a,gold=0xb5a071;
+ let rng=0x3175;const rand=()=>{rng=(Math.imul(rng,1664525)+1013904223)>>>0;return rng/4294967296};
+ const rock=(x,y,z,w,h,d)=>records.push([stone[Math.floor(rand()*stone.length)],x,y,z,w,h,d]);
+ // Curtain wall, foundations, offset courses, parapets, corner returns.
+ for(let sign of [-1,1]){
+   box(fort,0x777b70,sign*9.35,1.98,0,14.8,3.96,1.72);
+   for(let row=0;row<9;row++)for(let j=0;j<16;j++){const x=sign*(2.07+j*.90+(row%2)*.27);rock(x,.22+row*.44,.89,.86,.41,.16);}
+   for(let j=0;j<15;j++){rock(sign*(2.35+j*.98),4.23,.70,.65,.70,.68);rock(sign*(2.35+j*.98),4.60,.70,.78,.13,.78)}
+   box(fort,0x8d9180,sign*9.35,.20,.93,14.8,.32,.25);
+   box(fort,0xa4a18e,sign*9.35,3.99,.92,14.8,.21,.25);
+   box(fort,0x7b8073,sign*16.6,1.8,-4.5,1.55,3.6,9);
+   for(let j=0;j<8;j++)rock(sign*16.6,3.94,-j*1.1,.72,.65,.65);
+   // Tower with coursed masonry, slit windows, corbels, capstones and banners.
+   const x=sign*4.8;box(fort,0x929182,x,2.8,.13,2.9,5.6,3.0);
+   box(fort,0x777e73,x,.26,.13,3.19,.52,3.25);
+   for(let row=0;row<12;row++)for(let j=0;j<4;j++){rock(x-1.05+j*.70+(row%2)*.12,.25+row*.44,1.68,.66,.41,.13);rock(x+sign*1.49,.25+row*.44,-.92+j*.70,.15,.41,.66)}
+   box(fort,0xaaa591,x,5.52,.13,3.25,.23,3.3);
+   for(let j=0;j<4;j++){rock(x-1.14+j*.76,5.99,1.55,.50,.7,.57);rock(x-1.14+j*.76,5.99,-1.27,.50,.7,.57);rock(x+sign*1.35,5.99,-1.05+j*.70,.55,.7,.49)}
+   box(fort,0x333a38,x,3.87,1.79,.22,.91,.08);box(fort,0xaaa591,x,3.39,1.83,.47,.13,.19);
+   box(fort,wood,x+sign*.58,4.68,1.83,.09,1.46,.09);
+   box(fort,0x8e3534,x+sign*.58,4.48,1.90,.65,1.0,.04);
+   box(fort,gold,x+sign*.58,4.52,1.93,.15,.48,.025);
+ }
+ // Real opening: vertical piers and individual arch stones surrounding the passage.
+ for(let s of [-1,1])for(let j=0;j<5;j++)rock(s*1.95,.23+j*.44,1.01,.55,.43,.50);
+ for(let j=0;j<=12;j++){const a=j*Math.PI/12;records.push([stone[j%stone.length],Math.cos(a)*1.88,2.10+Math.sin(a)*1.88,1.03,.50,.53,.56,a-Math.PI/2]);}
+ box(fort,0x8e8f7e,0,4.32,0,4.45,.56,1.9);for(let j=0;j<6;j++)rock((j-2.5)*.78,4.81,.70,.50,.55,.62);
+ // Dark inner corridor and rear courtyard, not a painted door on a solid wall.
+ box(fort,0x9b957f,0,.015,-3.2,3.32,.03,7.6);for(let s of [-1,1])box(fort,0x777c70,s*2.02,1.6,-1.7,.55,3.2,3.7);
+ const doors=[],hinges=[];
+ for(let s of [-1,1]){
+   const pivot=group(fort,s*1.67,0,1.0);hinges.push(pivot);doors.push(pivot);
+   for(let j=0;j<7;j++){const x=-s*(.12+j*.235),worldX=s*1.67+x,h=2.10+Math.sqrt(Math.max(0,1.64*1.64-worldX*worldX));box(pivot,j%2?0x77543a:wood,x,h/2,0,.23,h,.19);box(pivot,0x9d7652,x-.075,h/2,.108,.025,h*.95,.025)}
+   for(let y of [.58,1.44,2.25]){box(pivot,iron,-s*.81,y,.135,1.57,.13,.085,.4);for(let j=0;j<5;j++)mesh(pivot,cylGeo,gold,-s*(.17+j*.32),y,.19,.045,.025,.045,.4).rotation.x=Math.PI/2}
+   box(pivot,iron,-s*1.43,1.13,.23,.14,.18,.12,.4);
+ }
+ batched(fort,records,boxGeo);
+ // Mixed ground patches, ruts, stones and scrub; avoid the repetitive flat strip.
+ const terrain=new T.PlaneGeometry(38,42,64,70);terrain.rotateX(-Math.PI/2);
+ const colors=[],pos=terrain.attributes.position;const low=new T.Color(0x667347),high=new T.Color(0x92945b),dry=new T.Color(0xa29567);
+ for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i),v=clamp(.5+.20*Math.sin(x*.49+z*.24)+.19*Math.sin(z*.78-x*.32)+.13*(rand()-.5));const c=low.clone().lerp(high,v);if(Math.abs(x)<3.0)c.lerp(dry,ease((3-Math.abs(x))/.9));colors.push(c.r,c.g,c.b)}
+ terrain.setAttribute("color",new T.Float32BufferAttribute(colors,3));const surface=new T.Mesh(terrain,new T.MeshStandardMaterial({vertexColors:true,roughness:1}));surface.position.y=.024;surface.receiveShadow=true;site.add(surface);
+ for(let i=0;i<80;i++){const x=(rand()-.5)*4.8,z=-14+rand()*29;ground.push([[0xa18a67,0xb49b74,0x95836d][i%3],x,.043,z,.17+rand()*.24,.025,.12+rand()*.39,0]);}
+ batched(site,ground,boxGeo);
+ const rubble=[];for(let i=0;i<28;i++){const s=i%2?1:-1,x=s*(7.4+rand()*8),z=-8+rand()*21;rubble.push([stone[i%stone.length],x,.12,z,.17+rand()*.3,.13+rand()*.27,.16+rand()*.32]);}batched(site,rubble,rockGeo);
+ const scrub=[];for(let i=0;i<85;i++){const x=(i%2?1:-1)*(6.8+rand()*10),z=-8+rand()*23;scrub.push([[0x546b3b,0x657842,0x727e48][i%3],x,.13,z,.12+rand()*.21,.14+rand()*.21,.14+rand()*.22]);}batched(site,scrub,rockGeo);
+ // Wheeled timber siege frame, suspended battering log and iron head.
+ const ram=group(site,0,0,RAM_START),carriage=group(ram),beam=group(carriage,0,.80,0),wheels=[];
+ for(let x of [-.56,.56]){
+   box(carriage,wood,x,.42,0,.17,.19,3.0);box(carriage,wood,x,1.33,0,.17,.16,2.7);
+   for(let z of [-1.00,1.00]){box(carriage,wood,x,.95,z,.14,1.05,.14);const wheel=group(carriage,x*1.40,.40,z);wheels.push(wheel);
+      const disk=mesh(wheel,wheelGeo,0x785638,0,0,0,.40,.14,.40);disk.rotation.z=Math.PI/2;
+      const hub=mesh(wheel,cylGeo,iron,0,0,0,.13,.20,.13,.3);hub.rotation.z=Math.PI/2;
+      for(let k=0;k<4;k++){const spoke=box(wheel,iron,0,0,0,.14,.07,.74);spoke.rotation.x=k*Math.PI/4;}
+   }
+ }
+ for(let z of [-1.0,1.0]){box(carriage,wood,0,1.46,z,1.36,.18,.16);for(let s of [-1,1])box(carriage,0x9b8053,s*.20,1.09,z,.055,.58,.055)}
+ const log=mesh(beam,cylGeo,0x9c7950,0,0,-.13,.24,3.25,.24);log.rotation.x=Math.PI/2;
+ for(let z of [-1.09,.86]){const ring=mesh(beam,cylGeo,iron,0,0,z,.265,.16,.265,.4);ring.rotation.x=Math.PI/2;}
+ const head=mesh(beam,cylGeo,iron,0,0,-1.83,.32,.49,.32,.4);head.rotation.x=Math.PI/2;
+ box(beam,0x8e9695,0,0,-2.063,.37,.34,.14,.45);
+ const crew=[];for(let i=0;i<4;i++){const a=Motion.create(site,0);Motion.setRole(a,"infantry");a.sword.visible=false;crew.push(a)}
+ const dust=[];for(let i=0;i<10;i++){let m=mesh(site,rockGeo,0xa8a08a,0,0,0,.12,.12,.12);m.visible=false;dust.push(m)}
+ function update(state,elapsed){
+   let {phase,route,stroke,opening,rush}=state;
+   ram.position.z=T.MathUtils.lerp(RAM_START,RAM_END,route);ram.position.x=Math.sin(Math.PI*route)*2.35;
+   ram.rotation.y=0;beam.position.z=-stroke*.62;
+   for(const w of wheels)w.rotation.x=-route*24;
+   const moving=phase==="approach",working=phase==="strike";
+   for(let i=0;i<crew.length;i++){const a=crew[i],s=i%2?1:-1,z=(i<2?-1:1)*.72;let x=ram.position.x+s*.93,zz=ram.position.z+z;
+     if(phase==="rush"){const v=ease((rush-i*.035)/.85);x=T.MathUtils.lerp(x,s*.50,v);zz=T.MathUtils.lerp(zz,GATE_Z-5.2,v);}
+     a.g.position.set(x,0,zz);a.g.rotation.y=Math.PI;
+     Motion.pose(a,{step:moving||phase==="rush"?Math.sin(elapsed/110+i)*.9:0,carry:phase!=="rush",work:working?stroke:0});a.sword.visible=false;
+   }
+   hinges[0].rotation.y=opening*1.43;hinges[1].rotation.y=-opening*1.43;
+   for(let i=0;i<dust.length;i++){const m=dust[i],active=working&&stroke>.84;m.visible=active;if(active){const d=(1-stroke)*2;m.position.set(Math.sin(i*3.3)*(.18+d),.72+i%3*.19+d,GATE_Z+.17+d);m.scale.setScalar(.085+d*.08)}}
+ }
+ update({phase:"ready",route:0,stroke:0,opening:0,rush:0},0);
+ return {site,ram,beam,doors,crew,update};
+}
+return {timeline,sample,create,GATE_Z,RAM_START,RAM_END};
+});

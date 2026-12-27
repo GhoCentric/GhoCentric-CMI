@@ -22,14 +22,15 @@ class WorldTests(unittest.TestCase):
         self.assertEqual((state["gold"],state["troops"],state["day"]),(66,8,2))
         self.assertEqual(World(self.path).state,state)
     def test_raid_and_rewards(self):
+        self.ok("train")
         r=self.ok("raid:start")
         self.assertFalse(self.call("day")["ok"])
         self.assertFalse(self.call("raid:battle",formation=[] )["ok"])
-        form=r["formation"]; self.assertEqual(len(form),7)
+        form=r["formation"]; self.assertEqual(len(form),8)
         with patch("world_game.randbits",return_value=12345):
             r=self.ok("raid:battle",formation=form)
         report=r["state"]["raid"]["report"]
-        self.assertEqual(report["outcome"],"victory")
+        self.assertEqual(report["outcome"],"victory");self.assertEqual(report["enemies"],0)
         self.assertEqual(r["state"]["troops"],report["survivors"])
         self.assertEqual(r["state"]["victories"],1)
         self.assertEqual(r["state"]["gold"],145)
@@ -101,7 +102,7 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(self.w.state["roster"],result["roster"])
     def test_old_report_migration(self):
         from world_game import surviving_roster
-        r=simulate(default_formation(7),1,1,12345)
+        r=json.loads((Path(__file__).parent/"legacy_battle_report.json").read_text())
         self.assertLessEqual(len(r["frames"]),37)
         s=self.w.state.copy();s.pop("roster");s["version"]=1
         s["troops"]=r["survivors"];s["raid"]={"tier":1,"stage":"report","report":r}
@@ -111,6 +112,20 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(migrated["raid"]["report"],r)
         self.assertEqual(migrated["gold"],s["gold"])
         self.assertEqual(World(self.path).state,migrated)
+    def test_siege_rules_and_legacy_report(self):
+        from raid_battle import defender_count
+        from world_game import valid
+        self.assertEqual(defender_count(32,4),25)
+        r=simulate(default_formation(32),4,5,12345)
+        self.assertEqual(r["outcome"],"victory");self.assertEqual(r["enemies"],0)
+        self.assertTrue(any(h[2]==0 for f in r["frames"] for h in f[1]))
+        for a,b in zip(r["frames"],r["frames"][1:]):
+            for i,p in enumerate(b[0]):
+                self.assertEqual(p[2],max(0,a[0][i][2]-sum(h[2] for h in b[1] if h[1]==i)))
+        legacy=json.loads((Path(__file__).parent/"legacy_battle_report.json").read_text())
+        from world_game import surviving_roster
+        s=self.w.state.copy();s["roster"]=surviving_roster(legacy);s["troops"]=legacy["survivors"];s["raid"]={"tier":1,"stage":"report","report":legacy}
+        self.assertTrue(valid(s));self.w.save(s);self.assertEqual(World(self.path).state,s)
     def test_bad_save_preserved(self):
         self.path.write_text('{"version":1}')
         with self.assertRaises(ValueError): World(self.path)

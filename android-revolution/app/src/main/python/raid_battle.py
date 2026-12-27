@@ -19,10 +19,13 @@ def valid_formation(value, n):
                 type(u[2]) is int and 0<=u[2]<ROWS for u in value) and
             len({(u[1],u[2]) for u in value})==n)
 
+def defender_count(n,tier):
+    return min(30,5+2*tier+max(0,n-7)//2)
+
 def simulate(formation, tier, forge, seed):
     rng=Random(seed)
     # Terrain positions in world coordinates; friendly front starts at z=4.
-    count=len(formation); enemy_count=min(16, 4+2*tier)
+    count=len(formation); enemy_count=defender_count(count,tier)
     enemy_formation=default_formation(enemy_count)
     units=[]
     for side, squad in enumerate((formation,enemy_formation)):
@@ -37,24 +40,26 @@ def simulate(formation, tier, forge, seed):
         return [ [[round(u["x"],2),round(u["z"],2),u["hp"]] for u in units], hits ]
     frames=[frame([])]
     outcome=None
-    for turn in range(60):
+    for turn in range(90):
         # All attacks in a round resolve together; no ordering advantage.
         living=[i for i,u in enumerate(units) if u["hp"]>0]
         if not alive(0) or not alive(1):break
         positions={i:(units[i]["x"],units[i]["z"]) for i in living}
-        moves={};hits=[];damage={}
+        moves={};hits=[];damage={}; pressure={}
         for i in living:
             u=units[i]; x,z=positions[i]
             opponents=alive(1-u["side"])
             # Prefer reachable nearest foes, stable ID tie break.
-            j=min(opponents,key=lambda q:(hypot(x-positions[q][0],z-positions[q][1]),q))
+            # Prefer reachable foes and distribute pressure instead of piling onto one target.
+            j=min(opponents,key=lambda q:(hypot(x-positions[q][0],z-positions[q][1])>u["reach"],hypot(x-positions[q][0],z-positions[q][1])+.24*pressure.get(q,0),q))
+            pressure[j]=pressure.get(j,0)+1
             v=units[j];dx,dz=v["x"]-x,v["z"]-z;dist=hypot(dx,dz)
             if dist<=u["reach"]:
                 # Nearby living shields protect archers and other allies.
                 guard=any(k!=j and units[k]["role"]=="shield" and hypot(positions[k][0]-v["x"],positions[k][1]-v["z"])<2.5 for k in opponents)
                 bonus=2 if u["role"]=="cavalry" and v["role"]=="archer" else 0
                 hit=max(1,u["attack"]+bonus-v["defense"]-int(guard)+rng.randint(-2,2))
-                damage[j]=damage.get(j,0)+hit;hits.append([i,j,hit])
+                hits.append([i,j,hit])
             else:
                 step=min(u["speed"]*.68,max(.1,dist-u["reach"]*.86))
                 # Small deterministic separation to prevent all sprites stacking.
@@ -78,6 +83,14 @@ def simulate(formation, tier, forge, seed):
                     if i in moves:moves[i]=(max(-10,min(10,x+nx*shift)),max(-10,min(10,z+nz*shift)))
                     if k in moves:moves[k]=(max(-10,min(10,ax-nx*shift)),max(-10,min(10,az-nz*shift)))
         for i,(x,z) in moves.items():units[i]["x"],units[i]["z"]=x,z
+        # A mutual foot-sword exchange can resolve as a genuine zero-damage parry.
+        attacks={h[0]:h for h in hits}
+        for h in hits:
+            i,j,_=h
+            other=attacks.get(j)
+            if i<j and other and other[1]==i and all(units[k]["role"] in ("infantry","shield") for k in (i,j)) and rng.randrange(4)==0:
+                h[2]=other[2]=0
+        for _,j,hit in hits:damage[j]=damage.get(j,0)+hit
         for j,hit in damage.items():units[j]["hp"]=max(0,units[j]["hp"]-hit)
         frames.append(frame(hits))
         # A broken army retreats once it loses most of its original roster.
@@ -85,11 +98,11 @@ def simulate(formation, tier, forge, seed):
         if a==0:outcome="defeat";break
         if b==0:outcome="victory";break
         if a*4<=count and b*4>enemy_count:outcome="defeat";break
-        if b*4<=enemy_count and a*4>count:outcome="victory";break
+
     survivors=len(alive(0)); remaining=len(alive(1))
     if outcome is None:
         # At the round limit, defenders hold unless driven off.
         outcome="defeat"
-    return dict(seed=seed, units=[[u["side"],u["role"],u["maxhp"]] for u in units],
+    return dict(rules="siege_v1",seed=seed, units=[[u["side"],u["role"],u["maxhp"]] for u in units],
                 frames=frames, outcome=outcome, survivors=survivors, enemies=remaining,
                 deployed=count, enemy_count=enemy_count)

@@ -47,6 +47,7 @@ function melee(style,t,shoulder,contact){
  const rest=shoulder.clone().add(V(.07,-.25,.24));
  let wind,windAxis,follow,followAxis;
  if(style==="diagonal"){wind=shoulder.clone().add(V(.12,.28,-.14));windAxis=V(.38,.92,-.18);follow=shoulder.clone().add(V(-.24,-.30,.24));followAxis=V(-.86,-.46,.30)}
+ else if(style==="parry"){wind=shoulder.clone().add(V(.22,.05,-.08));windAxis=V(.64,.74,.06);follow=shoulder.clone().add(V(-.04,-.10,.26));followAxis=V(-.35,.85,.37)}
  else if(style==="horizontal"){wind=shoulder.clone().add(V(.30,-.10,-.20));windAxis=V(.98,.05,-.18);follow=shoulder.clone().add(V(-.29,-.17,.24));followAxis=V(-.98,.07,.16)}
  else {wind=shoulder.clone().add(V(.10,-.28,-.23));windAxis=V(0,.10,1);follow=shoulder.clone().add(V(.04,-.10,.36));followAxis=V(.02,.03,1)}
  const handGoal=curve([[0,rest],[.29,wind],[.40,wind],[IMPACT,hand],[.80,follow],[1,rest]],t);
@@ -128,6 +129,7 @@ function pose(r,o){
  let left=ls.clone().add(V(-.06,-.32,.20+step*.08)),right=rs.clone().add(V(.07,-.25,.24-step*.08)),axis=V(-.13,.66,.75).normalize();
  if(role==="archer"&&attacking){left=ls.clone().add(V(.02,-.08,.52));right=rs.clone().add(V(-.19,-.09,.17-.22*Math.sin(Math.PI*t)));axis=V(0,0,1)}
  else if(attacking){const m=melee(style,t,rs,o.contact);right=m.hand;axis=m.axis;left=ls.clone().add(V(-.10,-.19,.27+strike*.08))}
+ if(o.carry){r.sword.visible=false;left=ls.clone().add(V(.03,-.13,.30+(o.work??0)*.13));right=rs.clone().add(V(-.03,-.13,.30+(o.work??0)*.13));}
  if(role==="shield")left=ls.clone().add(V(-.025,-.13,.35+(o.guard??0)*.10));
  else if(o.guard&&!attacking&&role!=="archer"){right=rs.clone().add(V(-.09,-.13,.36));axis=V(-.80,.53,.16).normalize()}
  const goals=[left,right];
@@ -138,6 +140,14 @@ function pose(r,o){
  r.sword.position.copy(actualRight);r.sword.quaternion.setFromUnitVectors(UP,axis);
  r.shield.position.copy(r.arms[0].hand.position).add(V(0,0,.04));r.shield.rotation.set(-.12,0,0);
  r.bow.position.copy(r.arms[0].hand.position);
+ // Wounded units are cosmetic casualties; no additional body can enter the combat simulation.
+ const severed=o.casualty==="crawl"&&fall>.78&&!mounted;
+ for(const [i,l] of r.legs.entries())for(const part of [l.upper,l.lower,l.knee,l.boot])part.visible=!(severed&&i===1);
+ if(severed){r.body.rotation.set(Math.PI/2,0,0);r.body.position.set(0,.17,0);
+   const cycle=Math.sin((o.crawlTime??0)*.009);
+   for(let i=0;i<2;i++){const shoulderPos=i?rs:ls,a=r.arms[i],arm=solve(shoulderPos,shoulderPos.clone().add(V(i?.08:-.08,.23+(i?cycle:-cycle)*.12,.16)),V(i?1:-1,-.5,0),ARM1,ARM2);link(a.upper,arm.origin,arm.joint);link(a.lower,arm.joint,arm.end);a.joint.position.copy(arm.joint);a.hand.position.copy(arm.end);}
+   r.sword.visible=false;r.shield.visible=false;r.bow.visible=false;
+ }else if(!o.carry){r.sword.visible=role!=="archer";r.shield.visible=role==="shield";r.bow.visible=role==="archer"}
  r.lastContact=attacking&&role!=="archer"?bladeDistance(o.contact,actualRight,axis):null;
  return {hilt:actualRight,axis,contactError:r.lastContact,shoulder:rs};
 }
