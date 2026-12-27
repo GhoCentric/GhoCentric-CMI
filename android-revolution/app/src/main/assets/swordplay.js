@@ -7,7 +7,7 @@
 "use strict";
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const UP=V(0,1,0), clamp=T.MathUtils.clamp, smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
-const BLADE=.93, ARM1=.285, ARM2=.29, IMPACT=.62;
+const BLADE=.93, ARM1=.285, ARM2=.29, IMPACT=.62, BIND=.27;
 const styles=["diagonal","horizontal","thrust"];
 const geo={box:new T.BoxGeometry(1,1,1),sphere:new T.IcosahedronGeometry(1,1),cyl:new T.CylinderGeometry(1,1,1,8)};
 const materials=new Map();
@@ -34,7 +34,7 @@ function bladeDistance(point,hilt,axis){
  return point.distanceTo(hilt.clone().addScaledVector(axis,along));
 }
 function curve(keys,t){let j=1;while(j<keys.length-1&&t>keys[j][0])j++;const a=keys[j-1],b=keys[j];return a[1].clone().lerp(b[1],smooth((t-a[0])/(b[0]-a[0])))}
-function melee(style,t,shoulder,contact){
+function melee(style,t,shoulder,contact,bind=null){
  // A contact pose moves the hilt toward the target while retaining rigid blade length.
  const to=contact.clone().sub(shoulder),d=to.length(),forward=to.clone().normalize();
  if(d<.001)forward.set(0,0,1);
@@ -50,8 +50,12 @@ function melee(style,t,shoulder,contact){
  else if(style==="parry"){wind=shoulder.clone().add(V(.22,.05,-.08));windAxis=V(.64,.74,.06);follow=shoulder.clone().add(V(-.04,-.10,.26));followAxis=V(-.35,.85,.37)}
  else if(style==="horizontal"){wind=shoulder.clone().add(V(.30,-.10,-.20));windAxis=V(.98,.05,-.18);follow=shoulder.clone().add(V(-.29,-.17,.24));followAxis=V(-.98,.07,.16)}
  else {wind=shoulder.clone().add(V(.10,-.28,-.23));windAxis=V(0,.10,1);follow=shoulder.clone().add(V(.04,-.10,.36));followAxis=V(.02,.03,1)}
- const handGoal=curve([[0,rest],[.29,wind],[.40,wind],[IMPACT,hand],[.80,follow],[1,rest]],t);
- const swordAxis=curve([[0,V(-.13,.66,.75)],[.29,windAxis],[.40,windAxis],[IMPACT,axis],[.80,followAxis],[1,V(-.13,.66,.75)]],t).normalize();
+ let handKeys=[[0,rest],[.19,wind],[IMPACT,hand],[.77,follow],[1,rest]],axisKeys=[[0,V(-.13,.66,.75)],[.19,windAxis],[IMPACT,axis],[.77,followAxis],[1,V(-.13,.66,.75)]];
+ if(bind){const dir=bind.clone().sub(shoulder).normalize(),bh=solve(shoulder,shoulder.clone().addScaledVector(dir,.22).add(V(.09,-.03,0)),V(.8,-.6,0),ARM1,ARM2).end,ba=bind.clone().sub(bh).normalize();
+   handKeys=[[0,rest],[.10,wind],[BIND,bh],[.41,wind.clone().lerp(rest,.35)],[IMPACT,hand],[.78,follow],[1,rest]];
+   axisKeys=[[0,V(-.13,.66,.75)],[.10,windAxis],[BIND,ba],[.41,windAxis.clone().lerp(V(-.5,.7,.5),.4)],[IMPACT,axis],[.78,followAxis],[1,V(-.13,.66,.75)]];
+ }
+ const handGoal=curve(handKeys,t),swordAxis=curve(axisKeys,t).normalize();
  return {hand:handGoal,axis:swordAxis};
 }
 function makeSword(parent){
@@ -128,7 +132,7 @@ function pose(r,o){
  const ls=shoulder(-1),rs=shoulder(1);
  let left=ls.clone().add(V(-.06,-.32,.20+step*.08)),right=rs.clone().add(V(.07,-.25,.24-step*.08)),axis=V(-.13,.66,.75).normalize();
  if(role==="archer"&&attacking){left=ls.clone().add(V(.02,-.08,.52));right=rs.clone().add(V(-.19,-.09,.17-.22*Math.sin(Math.PI*t)));axis=V(0,0,1)}
- else if(attacking){const m=melee(style,t,rs,o.contact);right=m.hand;axis=m.axis;left=ls.clone().add(V(-.10,-.19,.27+strike*.08))}
+ else if(attacking){const m=melee(style,t,rs,o.contact,o.bind);right=m.hand;axis=m.axis;left=ls.clone().add(V(-.10,-.19,.27+strike*.08))}
  if(o.carry){r.sword.visible=false;left=ls.clone().add(V(.03,-.13,.30+(o.work??0)*.13));right=rs.clone().add(V(-.03,-.13,.30+(o.work??0)*.13));}
  if(role==="shield")left=ls.clone().add(V(-.025,-.13,.35+(o.guard??0)*.10));
  else if(o.guard&&!attacking&&role!=="archer"){right=rs.clone().add(V(-.09,-.13,.36));axis=V(-.80,.53,.16).normalize()}
@@ -137,6 +141,7 @@ function pose(r,o){
  for(let i=0;i<2;i++){const arm=solve(i?rs:ls,goals[i],V(i?.8:-.8,-.65,.02),ARM1,ARM2);const a=r.arms[i];link(a.upper,arm.origin,arm.joint);link(a.lower,arm.joint,arm.end);a.joint.position.copy(arm.joint);a.hand.position.copy(arm.end);if(i)actualRight=arm.end}
  // At the contact keyframe aim the rigid blade along the actual target vector, not an arbitrary rotation.
  if(attacking&&role!=="archer"&&Math.abs(t-IMPACT)<.00001)axis=o.contact.clone().sub(actualRight).normalize();
+ if(o.bind&&Math.abs(t-BIND)<.00001)axis=o.bind.clone().sub(actualRight).normalize();
  r.sword.position.copy(actualRight);r.sword.quaternion.setFromUnitVectors(UP,axis);
  r.shield.position.copy(r.arms[0].hand.position).add(V(0,0,.04));r.shield.rotation.set(-.12,0,0);
  r.bow.position.copy(r.arms[0].hand.position);
@@ -148,8 +153,9 @@ function pose(r,o){
    for(let i=0;i<2;i++){const shoulderPos=i?rs:ls,a=r.arms[i],arm=solve(shoulderPos,shoulderPos.clone().add(V(i?.08:-.08,.23+(i?cycle:-cycle)*.12,.16)),V(i?1:-1,-.5,0),ARM1,ARM2);link(a.upper,arm.origin,arm.joint);link(a.lower,arm.joint,arm.end);a.joint.position.copy(arm.joint);a.hand.position.copy(arm.end);}
    r.sword.visible=false;r.shield.visible=false;r.bow.visible=false;
  }else if(!o.carry){r.sword.visible=role!=="archer";r.shield.visible=role==="shield";r.bow.visible=role==="archer"}
+ if(o.disarmed)r.sword.visible=false;
  r.lastContact=attacking&&role!=="archer"?bladeDistance(o.contact,actualRight,axis):null;
- return {hilt:actualRight,axis,contactError:r.lastContact,shoulder:rs};
+ return {hilt:actualRight,axis,contactError:r.lastContact,bindError:o.bind?bladeDistance(o.bind,actualRight,axis):null,shoulder:rs};
 }
-return {create,setRole,pose,solve,melee,bladeDistance,styles,IMPACT,BLADE};
+return {create,setRole,pose,solve,melee,bladeDistance,styles,IMPACT,BIND,BLADE,makeSword};
 });

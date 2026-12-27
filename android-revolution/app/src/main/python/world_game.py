@@ -116,7 +116,7 @@ class World:
                     enemy_count=defender_count(s["troops"],s["raid"]["tier"]) if s["raid"] and s["raid"].get("stage")=="deploy" else None,
                     capacity=cap(s), troop_cap=7+5*s["levels"]["barracks"],
                     upgrade_costs={b:upgrade_cost(s,b) for b in BUILDINGS},
-                    formation=[[role,i%8,i//8] for i,role in enumerate(s["roster"])] if s["raid"] and s["raid"].get("stage")=="deploy" else None)
+                    formation=[[role,i%8+2,i//8] for i,role in enumerate(s["roster"])] if s["raid"] and s["raid"].get("stage")=="deploy" else None)
 
     def dispatch(self, req):
         if type(req) is not dict:

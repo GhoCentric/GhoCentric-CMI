@@ -21,3 +21,5 @@ const winds=M.styles.map(style=>M.pose(r,{t:.30,contact:V(0,.99,1.15),style}).hi
 assert.equal(new Set(winds).size,3);
 M.pose(r,{fall:1});assert.ok(Math.abs(r.body.rotation.z)>1.4);
 console.log("SWORDPLAY_ASSET=PASS",samples,"poses; fixed bone lengths, distinct clips, rigid blade and impact geometry");
+
+M.pose(r,{fall:1,disarmed:true});assert.equal(r.sword.visible,false);M.pose(r,{});assert.equal(r.sword.visible,true);

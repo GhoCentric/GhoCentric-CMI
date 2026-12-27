@@ -126,6 +126,18 @@ class WorldTests(unittest.TestCase):
         from world_game import surviving_roster
         s=self.w.state.copy();s["roster"]=surviving_roster(legacy);s["troops"]=legacy["survivors"];s["raid"]={"tier":1,"stage":"report","report":legacy}
         self.assertTrue(valid(s));self.w.save(s);self.assertEqual(World(self.path).state,s)
+    def test_extended_deployment(self):
+        f=default_formation(32)
+        self.assertTrue(valid_formation(f,32))
+        f[0][1:]=[11,3]
+        self.assertTrue(valid_formation(f,32))
+        invalid=[u[:] for u in f];invalid[0][1]=12
+        self.assertFalse(valid_formation(invalid,32))
+        invalid[0][1]=-1
+        self.assertFalse(valid_formation(invalid,32))
+        report=simulate(f,4,5,12345)
+        self.assertAlmostEqual(report["frames"][0][0][0][0],8.525,places=2)
+        self.assertEqual([u[1] for u in report["units"][:32]],[u[0] for u in f])
     def test_bad_save_preserved(self):
         self.path.write_text('{"version":1}')
         with self.assertRaises(ValueError): World(self.path)

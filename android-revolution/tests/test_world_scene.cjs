@@ -66,17 +66,25 @@ dev.get("collect").onclick();assert.equal(dev.w().state.day,2);
 dev.get("raidQuick").onclick();assert.equal(dev.w().raidActive,true);
 assert.equal(dev.get("battle").hidden,false);
 const original=dev.w().formation;
-const slot=dev.w().slots.find(s=>s.slot[0]===0&&s.slot[1]===0);
-dev.tap(...slot.screen);assert.equal(dev.w().formation[0][0],original[0][0]);assert.equal(dev.get("archer").onclick,undefined);
-const empty=dev.w().slots.find(s=>s.slot[0]===0&&s.slot[1]===3);
-dev.tap(...empty.screen);assert.deepEqual(dev.w().formation[0].slice(1),[0,3]);
+assert.equal(dev.w().slots.length,48);assert.equal(dev.get("beginBattle").disabled,true);
+dev.get("beginBattle").onclick();assert.equal(dev.w().state.raid.stage,"deploy");
+const slot=dev.w().slots.find(s=>s.slot[0]===5&&s.slot[1]===0);
+dev.tap(...slot.screen);assert.deepEqual(dev.w().formation[0].slice(1),[5,0]);
+assert.equal(dev.w().formation[0][0],original[0][0]);assert.equal(dev.get("archer").onclick,undefined);
+dev.get("autoDeploy").onclick();assert.equal(dev.get("beginBattle").disabled,false);
+const full=dev.w().formation;assert.equal(new Set(full.map(u=>u.slice(1).join(","))).size,full.length);
+const occupied=dev.w().slots.find(s=>s.slot.join(",")===full[0].slice(1).join(","));
+const empty=dev.w().slots.find(s=>s.slot[0]===5&&s.slot[1]===2);
+dev.tap(...occupied.screen);dev.tap(...empty.screen);assert.deepEqual(dev.w().formation[0].slice(1),[5,2]);
+dev.get("clearDeploy").onclick();assert(dev.w().formation.every(u=>u[1]===-1));
+dev.get("autoDeploy").onclick();
 const replayEpoch=dev.time();dev.get("beginBattle").onclick();assert.equal(dev.w().state.raid.stage,"report");
 assert.equal(dev.get("skipBattle").hidden,false);assert.equal(dev.w().cinematic,true);dev.get("combatCamera").onclick();assert.equal(dev.w().cinematic,false);dev.get("combatCamera").onclick();assert.equal(dev.w().cinematic,true);
 const report=dev.w().state.raid.report;
 dev.advance(160);assert.equal(dev.w().replayDone,false);
 let samples=0,maxError=0,shieldContacts=0,parries=0;
 for(let i=0;i<report.frames.length-1;i++){
- dev.sampleAt(replayEpoch+(i+.62)*1250);
+ dev.sampleAt(replayEpoch+(i+.62)*900);
  for(const h of dev.w().contactWitness){samples++;shieldContacts+=Number(h.guarded);parries+=Number(h.parry);maxError=Math.max(maxError,h.error)}
 }
 console.log("BLADE_CONTACT",samples,maxError,"SHIELD_CONTACTS",shieldContacts,"PARRIES",parries);
@@ -90,14 +98,15 @@ if(report.survivors>=3){dev.get("raidQuick").onclick();assert.equal(dev.w().stat
 assert.deepEqual(dev.nav,[]);
 const rest=harness(false,2);assert.equal(rest.get("dev").hidden,true);
 assert.equal(rest.get("raidQuick").textContent,"Recruit 1 more");rest.get("raidQuick").onclick();assert.equal(rest.w().selected,"barracks");rest.get("train").onclick();assert.equal(rest.w().state.troops,3);rest.get("raidQuick").onclick();assert.equal(rest.w().raidActive,true);rest.get("retreat").onclick();assert.equal(rest.w().raidActive,false);
-const large=harness(true,32);large.get("raidQuick").onclick();const epoch=large.time();large.get("beginBattle").onclick();const largeReport=large.w().state.raid.report;
-let largeSamples=0,largeMax=0;
-for(let i=0;i<largeReport.frames.length-1;i++){large.sampleAt(epoch+(i+.62)*1250);for(const h of large.w().contactWitness){largeSamples++;largeMax=Math.max(largeMax,h.error)}}
+const large=harness(true,32);large.get("raidQuick").onclick();large.get("autoDeploy").onclick();assert.equal(new Set(large.w().formation.map(u=>u.slice(1).join(","))).size,32);const epoch=large.time();large.get("beginBattle").onclick();const largeReport=large.w().state.raid.report;
+let largeSamples=0,largeMax=0,bindCount=0,bindMax=0;
+for(let i=0;i<largeReport.frames.length-1;i++){large.sampleAt(epoch+(i+.27)*900);for(const h of large.w().contactWitness.filter(h=>h.bind)){bindCount++;bindMax=Math.max(bindMax,h.bindError)}
+ large.sampleAt(epoch+(i+.62)*900);for(const h of large.w().contactWitness){largeSamples++;largeMax=Math.max(largeMax,h.error)}}
 console.log("LARGE_BLADE_CONTACT",largeSamples,largeMax);
-assert.ok(largeSamples>0);assert.ok(largeMax<.10,"large battle contact error "+largeMax);
-const tl=SiegeScene.timeline(largeReport,1250,.62);
+console.log("EARLY_BIND",bindCount,bindMax);assert.ok(bindCount>0);assert.ok(bindMax<.10);assert.ok(largeSamples>0);assert.ok(largeMax<.10,"large battle contact error "+largeMax);
+const tl=SiegeScene.timeline(largeReport,900,.62);
 assert.equal(largeReport.outcome,"victory");assert.equal(largeReport.enemies,0);
-large.sampleAt(epoch+tl.open+1350+2400);assert.equal(large.w().siegeState.phase,"rush");assert.equal(large.w().replayDone,false);
+large.sampleAt(epoch+tl.open+1350+2400);assert.equal(large.w().siegeState.phase,"rush");assert.ok(large.w().droppedWeapons>0);assert.equal(large.w().ramPosition[0],0);assert.equal(large.w().replayDone,false);
 large.get("skipBattle").onclick();assert.equal(large.w().siegeState.opening,1);assert.equal(large.w().siegeState.rush,1);large.get("returnBase").onclick();assert.equal(large.w().raidActive,false);
 large.cleanup();
 assert.ok(renderCount>800);

@@ -3,21 +3,35 @@
 "use strict";
 const clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>{x=clamp(x);return x*x*(3-2*x)};
 const GATE_Z=-11.5,RAM_START=11,RAM_END=-8.75;
+// Fixed-step path; casualties change target speed, never interpolate the ram to a deadline.
+const STEP_MS=50, MAX_SPEED=1.65, DIST=RAM_START-RAM_END;
 function timeline(report,roundMs,impact){
- const fieldEnd=(report.frames.length-1)*roundMs;
+ const fieldEnd=(report.frames.length-1)*roundMs,n=report.enemy_count,legacy=report.rules!=="siege_v1";
  const first=predicate=>{for(let i=1;i<report.frames.length;i++){const n=report.frames[i][0].slice(report.deployed).filter(u=>u[2]>0).length;if(predicate(n))return (i-1+impact)*roundMs;}return Infinity};
- const n=report.enemy_count,legacy=report.rules!=="siege_v1";
- const start=legacy?Infinity:first(a=>4*a<=3*n);
- const half=legacy?Infinity:first(a=>2*a<=n);
- const below=legacy?Infinity:first(a=>2*a<n);
- const hit=Number.isFinite(half)?Math.max(half,start+1750):Infinity;
+ const start=legacy?Infinity:first(a=>4*a<=3*n),half=legacy?Infinity:first(a=>2*a<=n),below=legacy?Infinity:first(a=>2*a<n);
  const cleared=!legacy&&report.outcome==="victory"&&report.enemies===0&&report.survivors>0;
- const open=cleared?Math.max(fieldEnd,hit+1500):Infinity;
- return {start,half,below,hit,open,fieldEnd,cleared,duration:cleared?open+6500:fieldEnd};
+ const path=[0];let dist=0,speed=0,arrival=Infinity;
+ if(!legacy){
+   const limit=fieldEnd+(cleared?30000:0);
+   for(let t=STEP_MS;t<=limit+STEP_MS;t+=STEP_MS){
+     const f=report.frames[Math.min(report.frames.length-1, Math.max(0,Math.floor(t/roundMs+1-impact)))][0];
+     const z=RAM_START-dist,pressure=f.slice(report.deployed).filter(u=>u[2]>0&&Math.abs(u[0])<1.65&&u[1]<z+.5&&u[1]>z-3.8).length;
+     const target=(t>=half?MAX_SPEED:t>=start?1.02:.47)*Math.max(.30,1-pressure*.23);
+     speed+=Math.max(-.95*STEP_MS/1000,Math.min(.40*STEP_MS/1000,target-speed));
+     // Before half the defenders fall, keep the ram outside striking distance.
+     const cap=t>=half?DIST:DIST-1.35;
+     dist=Math.min(cap,dist+speed*STEP_MS/1000);path.push(dist);
+     if(dist>=DIST){arrival=t;break;}
+   }
+ }
+ const hit=arrival,open=cleared?Math.max(fieldEnd,hit+1500):Infinity;
+ return {start,half,below,hit,open,fieldEnd,cleared,path,duration:cleared?open+6500:fieldEnd};
 }
 function sample(tl,elapsed){
- const t=Math.max(0,elapsed);let phase="ready",route=0,stroke=0,opening=0,rush=0;
- if(t>=tl.start){phase="approach";route=Number.isFinite(tl.hit)?ease((t-tl.start)/Math.max(1,tl.hit-tl.start)):ease((t-tl.start)/3500)*.62;}
+ const t=Math.max(0,elapsed),at=Math.min(t,tl.cleared?t:tl.fieldEnd),i=Math.min(tl.path.length-1,Math.floor(at/STEP_MS));
+ const a=tl.path[i],b=tl.path[Math.min(i+1,tl.path.length-1)],dist=a+(b-a)*clamp(at/STEP_MS-i);
+ let phase=dist>0?"approach":"ready",route=dist/DIST,stroke=0,opening=0,rush=0;
+ const speed=(b-a)*1000/STEP_MS;
  if(t>=tl.hit){phase="strike";route=1;const since=t-tl.hit;stroke=Math.max(0,1-since/430);
   if(t>=tl.below){const cycle=((since%1250)+1250)%1250;stroke=cycle<750?ease(1-cycle/750):ease((cycle-750)/500);}
  }
@@ -25,7 +39,7 @@ function sample(tl,elapsed){
    if(t>=tl.open+1350){phase="rush";rush=clamp((t-tl.open-1350)/5150);}
  }
  if(!tl.cleared&&t>=tl.fieldEnd){phase="held";stroke=0;}
- return {phase,route,stroke,opening,rush};
+ return {phase,route,stroke,opening,rush,speed};
 }
 const matCache=new Map(),boxGeo=new T.BoxGeometry(1,1,1),cylGeo=new T.CylinderGeometry(1,1,1,12),rockGeo=new T.DodecahedronGeometry(1,0),wheelGeo=new T.CylinderGeometry(1,1,1,16);
 function mat(color,metal=0){let k=color+":"+metal;if(!matCache.has(k))matCache.set(k,new T.MeshStandardMaterial({color,roughness:metal?.46:.91,metalness:metal,flatShading:true}));return matCache.get(k)}
@@ -80,6 +94,29 @@ function create(parent){
  batched(site,ground,boxGeo);
  const rubble=[];for(let i=0;i<28;i++){const s=i%2?1:-1,x=s*(7.4+rand()*8),z=-8+rand()*21;rubble.push([stone[i%stone.length],x,.12,z,.17+rand()*.3,.13+rand()*.27,.16+rand()*.32]);}batched(site,rubble,rockGeo);
  const scrub=[];for(let i=0;i<85;i++){const x=(i%2?1:-1)*(6.8+rand()*10),z=-8+rand()*23;scrub.push([[0x546b3b,0x657842,0x727e48][i%3],x,.13,z,.12+rand()*.21,.14+rand()*.21,.14+rand()*.22]);}batched(site,scrub,rockGeo);
+ // Occupied courtyard behind the gate: roofed workshops, houses and a rear keep.
+ const courtyard=group(site,0,0,GATE_Z-6.8);
+ box(courtyard,0x9d9276,0,.041,-2,12,.04,13);
+ const roofGeo=new T.BufferGeometry();
+ const roofVertices=[-.5,0,-.5,.5,0,-.5,0,1,-.5,-.5,0,.5,.5,0,.5,0,1,.5];
+ roofGeo.setAttribute("position",new T.Float32BufferAttribute(roofVertices,3));roofGeo.setIndex([0,2,1,3,4,5,0,3,5,0,5,2,1,2,5,1,5,4,0,1,4,0,4,3]);roofGeo.computeVertexNormals();
+ function house(x,z,w,d,h,color){
+   const g=group(courtyard,x,0,z);box(g,0x777a6f,0,.28,0,w+.15,.55,d+.15);
+   box(g,0xc2b18d,0,.55+h/2,0,w,h,d);
+   for(let side of [-1,1]){box(g,wood,side*(w/2-.10),.55+h/2,d/2+.03,.10,h,.10);
+    box(g,wood,side*w*.28,.55+h*.61,d/2+.055,.42,.53,.11);}
+   box(g,wood,0,.55+h/2,d/2+.07,.62,1.10,.11);
+   mesh(g,roofGeo,color,0,.55+h,0,w+.32,.95,d+.30);
+   for(let k=0;k<3;k++)box(g,0x8b8170,-w*.27,.18+k*.13,d/2+.22,.64,.11,.18);
+   box(g,0x7f7d70,w*.28,.55+h+.56,-d*.24,.31,.95,.31);
+ }
+ house(-4.5,1.8,2.7,3.0,1.8,0x515d61);house(4.5,1.1,3.0,3.2,2.0,0x865d43);
+ house(-4.3,-3,3.1,3.5,2.1,0x786346);house(4.4,-3.5,3.0,3.2,2.1,0x535f60);
+ box(courtyard,0x828477,0,2.3,-7,5.7,4.6,4.2);
+ for(let j=0;j<7;j++)box(courtyard,0xa09d87,(j-3)*.82,4.85,-5,.50,.54,.65);
+ box(courtyard,wood,0,.92,-4.85,1.15,1.84,.14);
+ for(let x of [-1.8,1.8])box(courtyard,0x414946,x,3.35,-4.85,.24,.88,.10);
+ for(let z of [-.7,1.1,3.0])for(let x of [-2.6,2.6])box(courtyard,0x71664e,x,.25,z,.55,.50,.55);
  // Wheeled timber siege frame, suspended battering log and iron head.
  const ram=group(site,0,0,RAM_START),carriage=group(ram),beam=group(carriage,0,.80,0),wheels=[];
  for(let x of [-.56,.56]){
@@ -99,14 +136,14 @@ function create(parent){
  const dust=[];for(let i=0;i<10;i++){let m=mesh(site,rockGeo,0xa8a08a,0,0,0,.12,.12,.12);m.visible=false;dust.push(m)}
  function update(state,elapsed){
    let {phase,route,stroke,opening,rush}=state;
-   ram.position.z=T.MathUtils.lerp(RAM_START,RAM_END,route);ram.position.x=Math.sin(Math.PI*route)*2.35;
+   ram.position.z=T.MathUtils.lerp(RAM_START,RAM_END,route);ram.position.x=0;
    ram.rotation.y=0;beam.position.z=-stroke*.62;
-   for(const w of wheels)w.rotation.x=-route*24;
+   for(const w of wheels)w.rotation.x=-route*DIST/.40;
    const moving=phase==="approach",working=phase==="strike";
    for(let i=0;i<crew.length;i++){const a=crew[i],s=i%2?1:-1,z=(i<2?-1:1)*.72;let x=ram.position.x+s*.93,zz=ram.position.z+z;
      if(phase==="rush"){const v=ease((rush-i*.035)/.85);x=T.MathUtils.lerp(x,s*.50,v);zz=T.MathUtils.lerp(zz,GATE_Z-5.2,v);}
      a.g.position.set(x,0,zz);a.g.rotation.y=Math.PI;
-     Motion.pose(a,{step:moving||phase==="rush"?Math.sin(elapsed/110+i)*.9:0,carry:phase!=="rush",work:working?stroke:0});a.sword.visible=false;
+     Motion.pose(a,{step:moving||phase==="rush"?Math.sin((phase==="rush"?elapsed/100:route*DIST*8)+i)*Math.min(1,phase==="rush"?1:(state.speed??0)/.85):0,carry:phase!=="rush",work:working?stroke:0});a.sword.visible=false;
    }
    hinges[0].rotation.y=opening*1.43;hinges[1].rotation.y=-opening*1.43;
    for(let i=0;i<dust.length;i++){const m=dust[i],active=working&&stroke>.84;m.visible=active;if(active){const d=(1-stroke)*2;m.position.set(Math.sin(i*3.3)*(.18+d),.72+i%3*.19+d,GATE_Z+.17+d);m.scale.setScalar(.085+d*.08)}}

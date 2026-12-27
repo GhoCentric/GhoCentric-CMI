@@ -183,7 +183,7 @@ $("raidStart").onclick=$("raidQuick").onclick=()=>{
  command("raid:start");
 };
 $("retreat").onclick=()=>command("raid:retreat");
-$("beginBattle").onclick=()=>{if(formation){enableBattleAudio();command("raid:battle",{formation})}};
+$("beginBattle").onclick=()=>{if(formation&&formation.every(u=>u[1]>=0)){enableBattleAudio();command("raid:battle",{formation})}};
 $("returnBase").onclick=()=>{if(replayDone)command("raid:return")};
 $("skipBattle").onclick=()=>{if(replay)finishReplay()};
 
@@ -192,7 +192,7 @@ function cast(x,y){const r=canvas.getBoundingClientRect();mouse.set((x-r.left)/r
 function tap(x,y){if(raidActive){tapFormation(x,y);return}cast(x,y);let hit=ray.intersectObjects(buildings.map(b=>b.g),true).find(h=>h.object.userData.building);if(hit){const b=buildings.find(b=>b.id===hit.object.userData.building);select(b);return}if(ray.ray.intersectPlane(plane,worldPoint)){clearSelection();go(worldPoint.x,worldPoint.z)}}
 const pointers=new Map();let drag=false,previous=null;
 function pinchData(){const [a,b]=[...pointers.values()];return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)}}
-function pan(dx,dy){if(cinematic)setCombatCamera(false);let amount=viewH/Math.max(1,canvas.clientHeight)/zoom;const right=new T.Vector3(1,0,0).applyQuaternion(camera.quaternion);right.y=0;right.normalize();const up=new T.Vector3(right.z,0,-right.x);focus.addScaledVector(right,-dx*amount);focus.addScaledVector(up,dy*amount*1.35);focus.x=T.MathUtils.clamp(focus.x,-13,13);focus.z=T.MathUtils.clamp(focus.z,raidActive?-17:-11,11);updateCamera()}
+function pan(dx,dy){if(cinematic)setCombatCamera(false);let amount=viewH/Math.max(1,canvas.clientHeight)/zoom;const right=new T.Vector3(1,0,0).applyQuaternion(camera.quaternion);right.y=0;right.normalize();const up=new T.Vector3(right.z,0,-right.x);focus.addScaledVector(right,-dx*amount);focus.addScaledVector(up,dy*amount*1.35);focus.x=T.MathUtils.clamp(focus.x,-13,13);focus.z=T.MathUtils.clamp(focus.z,raidActive?-24:-11,11);updateCamera()}
 function setZoom(v){zoom=T.MathUtils.clamp(v,.75,cinematic?4.5:1.9);updateCamera()}
 canvas.addEventListener("pointerdown",e=>{canvas.setPointerCapture(e.pointerId);if(!pointers.size)drag=false;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY});if(pointers.size===2){drag=true;previous=pinchData()}});
 canvas.addEventListener("pointermove",e=>{let p=pointers.get(e.pointerId);if(!p)return;let dx=e.clientX-p.x,dy=e.clientY-p.y;if(Math.hypot(e.clientX-p.startX,e.clientY-p.startY)>7)drag=true;p.x=e.clientX;p.y=e.clientY;if(pointers.size===2){let now=pinchData();if(previous&&previous.d>0){setZoom(zoom*now.d/previous.d);pan(now.x-previous.x,now.y-previous.y)}previous=now}else if(drag&&pointers.size===1)pan(dx,dy)});
@@ -209,7 +209,7 @@ const savedVisibility=new Map();
 const raidTerrain=group();
 box(raidTerrain,0x6c7850,0,-.2,0,150,.4,150,false);
 box(raidTerrain,0xb8a179,0,.03,0,5,.04,32,false);
-for(let x of [-12,-8,8,12])for(let z of [-10,-4,4,10]){
+for(let x of [-15,-11,11,15])for(let z of [-10,-4,4,10]){
  const g=group(x,z,raidTerrain);cylinder(g,wood,0,.5,0,.2,1,.2);cone(g,0x3d6547,0,1.8,0,1,2.7,1);cone(g,0x59774a,0,2.65,0,.65,1.8,.65);
 }
 const siege=Siege.create(raidTerrain);
@@ -218,24 +218,24 @@ const friends=[],enemies=[],battleUnits=[],slots=[];
 const roles=["infantry","shield","archer","cavalry"];
 const roleStats={infantry:[15,6,2],shield:[21,4,4],archer:[10,5,1],cavalry:[17,7,2]};
 const board=group(0,0,raidTerrain);
-for(let row=0;row<4;row++)for(let col=0;col<8;col++){
- const tile=box(board,0x8e9d67,(col-3.5)*1.55,.025,4+row*1.45,1.4,.05,1.29,false);
+for(let row=0;row<4;row++)for(let col=0;col<12;col++){
+ const tile=box(board,0x8e9d67,(col-5.5)*1.55,.025,4+row*1.45,1.4,.05,1.29,false);
  tile.material=new T.MeshStandardMaterial({color:0x83a36d,transparent:true,opacity:.55,roughness:1});tile.userData.slot=[col,row];slots.push(tile);
 }
 const selectUnitRing=new T.Mesh(new T.RingGeometry(.46,.6,24),new T.MeshBasicMaterial({color:0xffd67a,side:T.DoubleSide}));selectUnitRing.rotation.x=-Math.PI/2;selectUnitRing.position.y=.13;raidTerrain.add(selectUnitRing);selectUnitRing.visible=false;
 let formation=null,picked=-1,replay=null,replayStart=0,replayDone=false;
-const ROUND_MS=1250;
+const ROUND_MS=900;
 let soundCtx=null,lastSoundRound=-1,lastRamSound=-1;
 function enableBattleAudio(){try{const C=window.AudioContext||window.webkitAudioContext;if(C){soundCtx=soundCtx||new C();soundCtx.resume().catch(()=>{})}}catch(_){}}
 function effectSound(kind){if(!soundCtx||soundCtx.state!=="running")return;try{const t=soundCtx.currentTime,g=soundCtx.createGain();g.connect(soundCtx.destination);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(kind==="ram"?.09:.035,t+.007);g.gain.exponentialRampToValueAtTime(.0001,t+(kind==="ram"?.32:.20));for(const [f,end] of kind==="ram"?[[100,35],[190,60]]:[[730,380],[1540,830],[2450,1300]]){const o=soundCtx.createOscillator();o.type="triangle";o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(end,t+.17);o.connect(g);o.start(t);o.stop(t+.33)}}catch(_){}}
 
 let cameraPair=null,cameraRound=-1,contactWitness=[],siegePlan=null,siegeState=null,casualties=[],effects=true,aftermath=false;
 $("effects").onclick=()=>{effects=!effects;$("effects").textContent=effects?"Effects on":"Effects off";};
-const pools=[],pieces=[],blood=[];
+const pools=[],pieces=[],blood=[],dropped=[];
 function ensureEffects(n){while(pools.length<n){const pool=mesh(raidTerrain,new T.CircleGeometry(1,12),0x7e2726,0,.045,0,.25,.25,.25,false);pool.rotation.x=-Math.PI/2;pool.visible=false;pools.push(pool);
- const piece=group(0,0,raidTerrain);box(piece,0x444847,0,.09,0,.15,.15,.38,false);box(piece,0x60352d,0,.095,.20,.14,.14,.12,false);box(piece,0x3c2d25,0,.085,-.19,.17,.15,.18,false);piece.visible=false;pieces.push(piece)}}
-function resetEffects(){for(const m of [...pools,...pieces,...sparks,...blood])m.visible=false}
-function casualtyPlan(report){return report.units.map((u,i)=>{const frame=report.frames.findIndex(f=>f[0][i][2]===0);if(frame<1)return null;const p=report.frames[frame][0][i];return {time:(frame-1+Motion.IMPACT)*ROUND_MS,x:p[0],z:p[1],crawl:u[1]!=="cavalry"&&((report.seed+i*73)>>>0)%5===0};});}
+ const piece=group(0,0,raidTerrain);box(piece,0x444847,0,.09,0,.15,.15,.38,false);box(piece,0x60352d,0,.095,.20,.14,.14,.12,false);box(piece,0x3c2d25,0,.085,-.19,.17,.15,.18,false);piece.visible=false;pieces.push(piece);const sword=Motion.makeSword(raidTerrain);sword.visible=false;dropped.push(sword)}}
+function resetEffects(){for(const m of [...pools,...pieces,...sparks,...blood,...dropped])m.visible=false}
+function casualtyPlan(report){return report.units.map((u,i)=>{const frame=report.frames.findIndex(f=>f[0][i][2]===0);if(frame<1)return null;const p=report.frames[frame][0][i];return {time:(frame-1+Motion.IMPACT)*ROUND_MS,x:p[0],z:p[1],disarm:u[1]!=="archer"&&report.frames[frame][1].some(h=>h[1]===i&&h[2]>0&&report.units[h[0]][1]!=="archer"),crawl:u[1]!=="cavalry"&&((report.seed+i*73)>>>0)%5===0};});}
 
 function setCombatCamera(on){cinematic=on;cameraPair=null;cameraRound=-1;$("combatCamera").textContent=on?"Wide view":"Sword view";if(!on){focus.set(0,0,-2.4);setZoom(1.35)}}
 $("combatCamera").onclick=()=>{if(replay&&!replayDone)setCombatCamera(!cinematic)};
@@ -263,23 +263,44 @@ function ensureUnits(n,m){
  battleUnits.splice(0,battleUnits.length,...friends.slice(0,n),...enemies.slice(0,m));
  for(const a of [...friends,...enemies]){a.g.visible=battleUnits.includes(a);a.g.rotation.set(0,a.side?0:Math.PI,0);a.body.rotation.set(0,0,0);a.body.position.y=0}
 }
+// Manual placement is a local preview until Begin battle commits a complete roster.
+function autoFormation(){
+ if(!formation||busy)return;
+ const n=formation.length,rows=Math.ceil(n/12);let i=0;
+ for(let row=0;row<rows;row++){
+   const count=Math.ceil((n-i)/(rows-row));
+   for(let col=0;col<count;col++,i++)formation[i]=[formation[i][0],Math.round((col+.5)*12/count-.5),row];
+ }
+ picked=-1;refreshFormation();
+}
+$("autoDeploy").onclick=autoFormation;
+$("clearDeploy").onclick=()=>{if(!formation||busy)return;formation=formation.map(u=>[u[0],-1,-1]);picked=0;refreshFormation()};
 function refreshFormation(){
  if(!formation)return;
  const n=formation.length,m=snapshot.enemy_count;ensureUnits(n,m);siege.update({phase:"ready",route:0,stroke:0,opening:0,rush:0},0);resetEffects();
- for(let i=0;i<n;i++){const [role,col,row]=formation[i],a=friends[i];unitRole(a,role);a.g.position.set((col-3.5)*1.55,0,4+row*1.45)}
+ for(let i=0;i<n;i++){const [role,col,row]=formation[i],a=friends[i];unitRole(a,role);a.g.visible=col>=0;if(col>=0)a.g.position.set((col-5.5)*1.55,0,4+row*1.45)}
  for(let i=0;i<m;i++){const a=enemies[i];unitRole(a,["shield","infantry","infantry","archer","cavalry"][i%5]);a.g.position.set((i%8-3.5)*1.55,0,-4-Math.floor(i/8)*1.45)}
  for(const tile of slots){const [x,z]=tile.userData.slot;tile.material.color.set(formation.some(u=>u[1]===x&&u[2]===z)?0xb7a66b:0x83a36d)}
- selectUnitRing.visible=picked>=0;if(picked>=0){const a=friends[picked];selectUnitRing.position.set(a.g.position.x,.13,a.g.position.z)}
+ selectUnitRing.visible=picked>=0&&formation[picked][1]>=0;if(selectUnitRing.visible){const a=friends[picked];selectUnitRing.position.set(a.g.position.x,.13,a.g.position.z)}
+ const left=formation.filter(u=>u[1]<0).length;
+ $("beginBattle").disabled=left>0;
+ $("deployHint").textContent=left?left+" in reserve · tap a tile":"Tap a rebel, then a tile to move or swap";
  const r=picked>=0?formation[picked][0]:null;
- $("unitInfo").textContent=r?("Rebel "+(picked+1)+" · "+r+" · HP "+roleStats[r][0]+" / ATK "+(roleStats[r][1]+snapshot.state.levels.forge-1)+" / DEF "+roleStats[r][2]):"Tap a rebel, then an empty tile";
+ $("unitInfo").textContent=r?("Rebel "+(picked+1)+" · "+r+" · HP "+roleStats[r][0]+" / ATK "+(roleStats[r][1]+snapshot.state.levels.forge-1)+" / DEF "+roleStats[r][2]):(left?"Choose a tile or auto-fill":"All rebels deployed");
  $("tell").textContent=n+" rebels vs "+m+" defenders";
 }
 function tapFormation(x,y){
  if(!formation||busy)return;
  cast(x,y);const hit=ray.intersectObjects(slots,false)[0];if(!hit)return;
  const [col,row]=hit.object.userData.slot;let index=formation.findIndex(u=>u[1]===col&&u[2]===row);
- if(index>=0){picked=index}
- else if(picked>=0){formation[picked][1]=col;formation[picked][2]=row}
+ if(index>=0){
+   if(picked>=0&&picked!==index&&formation[picked][1]>=0){
+     const a=formation[picked],b=formation[index],old=a.slice(1);a[1]=col;a[2]=row;b[1]=old[0];b[2]=old[1];picked=-1;
+   }else picked=index;
+ } else {
+   const next=formation.findIndex(u=>u[1]<0),who=picked>=0?picked:next;
+   if(who>=0){formation[who][1]=col;formation[who][2]=row;picked=formation.findIndex(u=>u[1]<0)}
+ }
  refreshFormation();
 }
 function startReplay(report){
@@ -301,7 +322,9 @@ function drawReplay(elapsed){
    const a=battleUnits[i],before=p[i],after=q[i],attack=attackBy.get(i),dead=before[2]===0,mounted=a.role==="cavalry";
    const travel=incoming.has(i)?ease((v-.66)/.34):ease(v);
    const x=T.MathUtils.lerp(before[0],after[0],travel),z=T.MathUtils.lerp(before[1],after[1],travel);
-   a.g.visible=true;a.g.position.set(x,0,z);a.g.rotation.set(0,a.g.rotation.y,0);
+   a.g.visible=true;a.g.position.set(x,0,z);
+   const ramState=Siege.sample(siegePlan,elapsed),rz=Siege.RAM_START+(Siege.RAM_END-Siege.RAM_START)*ramState.route;
+   if(!dead&&Math.abs(z-rz)<2.05&&Math.abs(x)<1.24){const edge=Math.min(1,(2.05-Math.abs(z-rz))/.42);a.g.position.x+=(x<0?-1:1)*(1.24-Math.abs(x))*edge;}a.g.rotation.set(0,a.g.rotation.y,0);
    const dx=after[0]-before[0],dz=after[1]-before[1],moving=Math.hypot(dx,dz)>.06;
    if(moving&&!dead)a.g.rotation.y=Math.atan2(dx,dz);
 
@@ -314,7 +337,9 @@ function drawReplay(elapsed){
    if(casualty&&effects&&age>=0){const pool=pools[i];pool.visible=true;pool.position.set(casualty.x,.052,casualty.z);const spread=Math.min(.45,.12+age*.00013);pool.scale.set(spread,spread*.72,1);
      if(crawl){pieces[i].visible=true;pieces[i].position.set(casualty.x+.22,.0,casualty.z-.16);pieces[i].rotation.y=i*2.3;}
    }else{pools[i].visible=false;pieces[i].visible=false;}
-   poses.push({attack,dead,mounted,fall,hit,moving,baseX:x,baseZ:z,crawl,age});
+   const drop=dropped[i];drop.visible=!!casualty?.disarm&&age>=0;
+   if(drop.visible){const t=Math.min(1,age/650),side=i%2?1:-1;drop.position.set(casualty.x+side*(.28+t*.9),.08+(.99+(mounted?.60:0))*(1-t)+Math.sin(Math.PI*t)*.44,casualty.z+.25+t*.38);drop.rotation.set(t*Math.PI/2,side*t*2.3,side*t*1.6);}
+   poses.push({attack,dead,mounted,fall,hit,moving,baseX:x,baseZ:z,crawl,age,disarmed:drop.visible});
  }
  // A short step into striking range is cosmetic; it returns to the saved position by the next round.
  for(let i=0;i<battleUnits.length;i++){const a=battleUnits[i],o=poses[i];if(!o.attack||o.dead||a.role==="archer")continue;
@@ -335,7 +360,7 @@ function drawReplay(elapsed){
      if(a.role==="archer")shooters.push([a,world]);
    }
    const step=o.moving?Math.sin(elapsed/115+i*1.7)*Math.min(1,Math.hypot(q[i][0]-p[i][0],q[i][1]-p[i][1])*1.6):0;
-   o.params={t:v,step,contact:point,style:o.attack?.[2]===0?"parry":Motion.styles[(i+idx)%3],casualty:o.crawl?"crawl":null,crawlTime:o.age,fall:o.fall,fallSide:i%2?1:-1,hit:o.hit,guard:incoming.has(i)?ease(v/.40):0};
+   o.params={t:v,step,contact:point,style:o.attack?.[2]===0?"parry":Motion.styles[(i+idx)%3],casualty:o.crawl?"crawl":null,crawlTime:o.age,disarmed:o.disarmed,fall:o.fall,fallSide:i%2?1:-1,hit:o.hit,guard:incoming.has(i)?ease(v/.40):0};
    Motion.pose(a,o.params);
  }
  // Use the posed opponent's real geometry for the final sword contact, rather than center coordinates.
@@ -350,9 +375,12 @@ function drawReplay(elapsed){
    const world=parry?new T.Vector3((a.g.position.x+target.g.position.x)/2,1.23,(a.g.position.z+target.g.position.z)/2):guarded?target.shield.localToWorld(new T.Vector3(0,.035,.09)):
        target.torso.localToWorld(new T.Vector3(0,.10,0)).addScaledVector(toward,.13);
    const local=a.body.worldToLocal(world.clone());
+   const reciprocal=attackBy.get(o.attack[1])?.[1]===i&&["infantry","shield"].includes(a.role)&&["infantry","shield"].includes(target.role);
+   const bindWorld=new T.Vector3((a.g.position.x+target.g.position.x)/2,1.23,(a.g.position.z+target.g.position.z)/2);
+   const bind=reciprocal?a.body.worldToLocal(bindWorld.clone()):null;
    // Body lean/recoil is already included by worldToLocal. The renderer does not alter damage.
-   const witness=Motion.pose(a,{...o.params,contact:local});
-   contactWitness.push({i,target:o.attack[1],error:witness.contactError,phase:v,guarded,parry,world:world.toArray()});
+   const witness=Motion.pose(a,{...o.params,contact:local,bind});
+   contactWitness.push({i,target:o.attack[1],error:witness.contactError,phase:v,guarded,parry,bind:reciprocal,bindError:witness.bindError,bindWorld:bindWorld.toArray(),world:world.toArray()});
 
  }
  for(let i=0;i<bolts.length;i++){
@@ -363,9 +391,9 @@ function drawReplay(elapsed){
  const bloodContacts=contactWitness.filter(c=>!c.parry&&!c.guarded);
  for(let i=0;i<blood.length;i++){const b=blood[i],c=bloodContacts[Math.floor(i/2)];b.visible=effects&&!!c&&v>=Motion.IMPACT&&v<.89;
    if(b.visible){const age=(v-Motion.IMPACT)/.27;b.position.fromArray(c.world);b.position.x+=Math.sin(i*3.8)*age*.26;b.position.z+=Math.cos(i*3.8)*age*.26;b.position.y+=.19*Math.sin(Math.PI*age)-.45*age*age;b.scale.setScalar(.037*(1-age)+.014)}}
- const metals=contactWitness.filter(c=>c.parry||c.guarded);if(metals.length&&v>=Motion.IMPACT&&v<.83&&idx!==lastSoundRound){lastSoundRound=idx;effectSound("clang")}
- for(let i=0;i<sparks.length;i++){const spark=sparks[i],clash=metals[i];spark.visible=!!clash&&v>=Motion.IMPACT&&v<.78;
-    if(spark.visible){const age=(v-Motion.IMPACT)/.16; spark.position.fromArray(clash.world);spark.position.x+=Math.sin(i*3.1)*age*.30;spark.position.y+=Math.sin(age*Math.PI)*.25;spark.position.z+=Math.cos(i*3.1)*age*.30;spark.scale.setScalar(.09*(1-age)+.02)}}
+ const early=v>=Motion.BIND&&v<Motion.BIND+.10;const metals=early?contactWitness.filter(c=>c.bind).map(c=>({...c,world:c.bindWorld})):contactWitness.filter(c=>c.parry||c.guarded);if(metals.length&&(early||v>=Motion.IMPACT&&v<.83)&&idx*2+Number(!early)!==lastSoundRound){lastSoundRound=idx*2+Number(!early);effectSound("clang")}
+ for(let i=0;i<sparks.length;i++){const spark=sparks[i],clash=metals[i];spark.visible=!!clash&&(early||v>=Motion.IMPACT&&v<.78);
+    if(spark.visible){const age=early?(v-Motion.BIND)/.10:(v-Motion.IMPACT)/.16; spark.position.fromArray(clash.world);spark.position.x+=Math.sin(i*3.1)*age*.30;spark.position.y+=Math.sin(age*Math.PI)*.25;spark.position.z+=Math.cos(i*3.1)*age*.30;spark.scale.setScalar(.09*(1-age)+.02)}}
 
  const surviving=current.slice(0,replay.deployed).filter(u=>u[2]>0).length;$("troops").textContent=String(surviving);$("tell").textContent=surviving+" rebels · "+current.slice(replay.deployed).filter(u=>u[2]>0).length+" defenders";
  // Close camera follows a real melee event (not a separate scripted duel). Wide view can always be restored.
@@ -393,19 +421,24 @@ function drawSiege(elapsed){
     let rank=0;
     for(let i=0;i<replay.deployed;i++){const a=battleUnits[i];if(end[i][2]<=0)continue;
        const j=rank++,delay=Math.min(.24,j*.009),t=Math.max(0,Math.min(1,(rush-delay)/(1-delay)));
-       const lane=(j%5-2)*.26,entry=.47,go=t<entry?t/entry:1;
-       const x=t<entry?T.MathUtils.lerp(end[i][0],lane,go):lane;
+       const lane=(j%5-2)*.26,side=j%2?1:-1,entry=.58,go=t<entry?t/entry:1;
+       if(rush===0){
+         const rz=siege.ram.position.z,dx=end[i][0],dz=end[i][1],near=Math.min(1,Math.max(0,(2.8-Math.abs(dz-rz))/.8)),clear=Math.max(0,1.60-Math.abs(dx))*near;
+         a.g.position.set(dx+(dx<0?-1:1)*clear,0,dz);a.g.rotation.y=Math.PI;Motion.pose(a,{step:clear>0?Math.sin(elapsed/115+i)*.45:0});continue;
+       }
+       const approach=side*1.65;
+       const x=t<entry?T.MathUtils.lerp(end[i][0],approach,go):T.MathUtils.lerp(approach,lane,Math.min(1,(t-entry)/.14));
        const z=t<entry?T.MathUtils.lerp(end[i][1],gate+1.45,go):T.MathUtils.lerp(gate+1.45,gate-5.5-(j%3)*.35,(t-entry)/(1-entry));
        a.g.position.set(x,0,z);a.g.rotation.y=t<entry?Math.atan2(lane-end[i][0],gate+1.45-end[i][1]):Math.PI;
        Motion.pose(a,{step:t>0&&t<1?Math.sin(elapsed/85+i)*1.1:0});
     }
-    focus.lerp(new T.Vector3(0,.65,gate+1.0),.09);zoom+=(2.25-zoom)*.09;updateCamera();
+    focus.lerp(new T.Vector3(0,.65,gate-1.6),.09);zoom+=(2.25-zoom)*.09;updateCamera();
  }
 }
 function finishReplay(){
  if(!replay||replayDone)return;drawReplay(siegePlan.fieldEnd);drawSiege(siegePlan.duration);replayDone=true;
  const r=replay;
- setCombatCamera(false);$("combatCamera").hidden=true;$("effects").hidden=true;if(siegePlan.cleared){focus.set(0,.65,Siege.GATE_Z+1.0);setZoom(1.9)}
+ setCombatCamera(false);$("combatCamera").hidden=true;$("effects").hidden=true;if(siegePlan.cleared){focus.set(0,.65,Siege.GATE_Z-2.8);setZoom(1.6)}
  for(const bolt of [...bolts,...sparks,...blood])bolt.visible=false;
  $("skipBattle").hidden=true;$("returnBase").hidden=false;$("gold").textContent=String(snapshot.state.gold);$("troops").textContent=String(r.survivors);$("day").textContent="DAY "+snapshot.state.day+" · "+snapshot.state.victories+" WINS";
  $("enemyName").textContent=siegePlan.cleared?"Gate breached":r.outcome==="victory"?"Field won":"Army defeated";
@@ -418,9 +451,9 @@ function setRaid(active){
  raidActive=active;cinematic=false;$("combatCamera").hidden=true;$("effects").hidden=true;clearSelection();player.route=[];player.routeIndex=0;
  for(const o of baseObjects){if(active){savedVisibility.set(o,o.visible);o.visible=false}else{o.visible=savedVisibility.get(o)??true}}
  if(!active)savedVisibility.clear();
- raidTerrain.visible=active;$("dev").disabled=active;if(active)$("developer").hidden=true;if(!active){formation=null;replay=null;replayDone=false;picked=-1;for(const bolt of [...bolts,...sparks,...blood])bolt.visible=false;}
+ raidTerrain.visible=active;$("dev").disabled=active;if(active)$("developer").hidden=true;if(!active){formation=null;replay=null;replayDone=false;picked=-1;for(const bolt of [...bolts,...sparks,...blood,...dropped])bolt.visible=false;}
  $("baseActions").hidden=active;$("battle").hidden=!active;
- focus.set(0,0,active?-2.4:0);setZoom(active?1.12:1);
+ focus.set(0,0,active?1.0:0);setZoom(active?1.0:1);
 }
 const upgrades=new Map();
 function syncWorld(data){
@@ -440,7 +473,7 @@ function syncWorld(data){
  if(s.raid){
    setRaid(true);
    if(s.raid.stage==="deploy"){
-      if(!formation){formation=data.formation.map(u=>u.slice());picked=-1}
+      if(!formation){formation=data.formation.map(u=>[u[0],-1,-1]);picked=0}
       replay=null;replayDone=false;board.visible=true;refreshFormation();
       $("enemyName").textContent="Outpost "+s.raid.tier;
       $("formationTools").hidden=false;$("beginBattle").hidden=false;$("retreat").hidden=false;$("skipBattle").hidden=true;$("returnBase").hidden=true;
@@ -462,7 +495,7 @@ for(let a of actors){if(raidActive||friends.includes(a)||enemies.includes(a))con
 const swing=moving?Math.sin(t/100+a.offset)*.57:(a.kind==="soldier"?Math.sin(t/420+a.offset)*.12:0);a.legL.rotation.x=a.role==="cavalry"?-.65:swing;a.legR.rotation.x=a.role==="cavalry"?-.65:-swing;a.armL.rotation.x=-swing*.8;a.armR.rotation.x=swing*.8;a.body.position.y=(a.role==="cavalry"?.66:0)+(moving?Math.abs(Math.sin(t/100+a.offset))*.045:Math.sin(t/500+a.offset)*.018)}
 if(raidActive&&replay&&!replayDone){
  const elapsed=performance.now()-replayStart;
- if(elapsed>=siegePlan.duration)finishReplay();else {drawReplay(elapsed);drawSiege(elapsed)}
+ if(elapsed>=siegePlan.duration)finishReplay();else {if(!aftermath||elapsed<=siegePlan.fieldEnd)drawReplay(elapsed);drawSiege(elapsed)}
 }
 for(let f of flags)f.rotation.y=Math.sin(t/400+f.position.x)*.13;
 for(let [i,m] of ripples.entries())m.position.z=-14+((i*1.75+t*.001)%28);
@@ -472,6 +505,6 @@ renderer.render(scene,camera);frames++;if(t-windowTime>1000){fps=Math.round(fram
 requestAnimationFrame(animate)}
 resize();renderer.render(scene,camera);requestAnimationFrame(animate);rpc("state",{},data=>{syncWorld(data);$("loading").hidden=true});
 // Read-only test witness; no game state mutation and no external API.
-window.StrongholdWitness=()=>({buildings:buildings.map(b=>({id:b.id,door:[b.door.x,b.door.z],screen:(()=>{const v=b.g.position.clone().add(new T.Vector3(0,1.3,0)).project(camera);return [(v.x+1)*canvas.clientWidth/2,(1-v.y)*canvas.clientHeight/2]})()})),player:[player.g.position.x,player.g.position.z],actors:actors.length,selected:selected?.id??null,zoom,route:player.route.length,focus:[focus.x,focus.z],fps,raidActive,replayDone,cinematic,siegeState:siegeState?{...siegeState}:null,siegeDuration:siegePlan?.duration??null,contactWitness:JSON.parse(JSON.stringify(contactWitness)),formation:formation?JSON.parse(JSON.stringify(formation)):null,slots:slots.map(tile=>{const v=tile.position.clone().project(camera);return {slot:tile.userData.slot,screen:[(v.x+1)*canvas.clientWidth/2,(1-v.y)*canvas.clientHeight/2]}}),state:snapshot?JSON.parse(JSON.stringify(snapshot.state)):null,renderer:renderer.capabilities.isWebGL2?"WebGL2":"WebGL1"});
+window.StrongholdWitness=()=>({buildings:buildings.map(b=>({id:b.id,door:[b.door.x,b.door.z],screen:(()=>{const v=b.g.position.clone().add(new T.Vector3(0,1.3,0)).project(camera);return [(v.x+1)*canvas.clientWidth/2,(1-v.y)*canvas.clientHeight/2]})()})),player:[player.g.position.x,player.g.position.z],actors:actors.length,selected:selected?.id??null,zoom,route:player.route.length,focus:[focus.x,focus.z],fps,raidActive,replayDone,cinematic,siegeState:siegeState?{...siegeState}:null,siegeDuration:siegePlan?.duration??null,contactWitness:JSON.parse(JSON.stringify(contactWitness)),droppedWeapons:dropped.filter(x=>x.visible).length,ramPosition:siege.ram.position.toArray(),formation:formation?JSON.parse(JSON.stringify(formation)):null,slots:slots.map(tile=>{const v=tile.position.clone().project(camera);return {slot:tile.userData.slot,screen:[(v.x+1)*canvas.clientWidth/2,(1-v.y)*canvas.clientHeight/2]}}),state:snapshot?JSON.parse(JSON.stringify(snapshot.state)):null,renderer:renderer.capabilities.isWebGL2?"WebGL2":"WebGL1"});
 } catch (err) {$("loading").hidden=true;$("fault").hidden=false;$("faultText").textContent="This device could not start the 3D scene. "+String(err.message||err).slice(0,160);console.error(err)}
 })();

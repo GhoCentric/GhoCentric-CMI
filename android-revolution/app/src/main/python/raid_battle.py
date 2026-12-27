@@ -7,10 +7,10 @@ from math import hypot
 # hp, attack, defense, distance, movement
 STATS = {"infantry": (15, 6, 2, 1.8, 1.15), "shield": (21, 4, 4, 1.6, .85),
          "archer": (10, 5, 1, 6.5, .85), "cavalry": (17, 7, 2, 2.0, 1.75)}
-COLS, ROWS = 8, 4
+COLS, ROWS = 12, 4
 
 def default_formation(n):
-    return [[("shield","infantry","infantry","archer","cavalry")[i%5], i%COLS, i//COLS] for i in range(n)]
+    return [[("shield","infantry","infantry","archer","cavalry")[i%5], i%8+2, i//8] for i in range(n)]
 
 def valid_formation(value, n):
     return (type(value) is list and len(value)==n and
@@ -31,7 +31,7 @@ def simulate(formation, tier, forge, seed):
     for side, squad in enumerate((formation,enemy_formation)):
         for role,col,row in squad:
             hp,attack,defense,reach,speed=STATS[role]
-            units.append(dict(side=side, role=role,x=(col-3.5)*1.55,
+            units.append(dict(side=side, role=role,x=(col-5.5)*1.55,
                               z=(4+row*1.45)*(1 if side==0 else -1),
                               hp=hp,maxhp=hp,attack=attack+(forge-1 if side==0 else (tier-1)//2),
                               defense=defense,reach=reach,speed=speed))
