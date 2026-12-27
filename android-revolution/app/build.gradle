@@ -9,16 +9,27 @@ android {
         applicationId 'com.ghocentric.revolution'
         minSdk 24
         targetSdk 35
-        versionCode 1
-        versionName '0.3.0'
+        versionCode 2
+        versionName '0.4.0'
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
     }
     buildFeatures { buildConfig true }
+    signingConfigs {
+        if (System.getenv('REVOLUTION_DEV_KEYSTORE_FILE')) {
+            worldDev {
+                storeFile file(System.getenv('REVOLUTION_DEV_KEYSTORE_FILE'))
+                storePassword System.getenv('REVOLUTION_DEV_KEYSTORE_PASSWORD')
+                keyAlias 'revolution-dev'
+                keyPassword System.getenv('REVOLUTION_DEV_KEYSTORE_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         debug {
-            applicationIdSuffix '.dev'
+            if (System.getenv('REVOLUTION_DEV_KEYSTORE_FILE')) signingConfig signingConfigs.worldDev
+            applicationIdSuffix '.dev.world'
             versionNameSuffix '-dev'
-            resValue 'string', 'app_name', 'Ghost Revolution Dev'
+            resValue 'string', 'app_name', 'Revolution World Dev'
         }
         release {
             resValue 'string', 'app_name', 'Ghost Revolution'

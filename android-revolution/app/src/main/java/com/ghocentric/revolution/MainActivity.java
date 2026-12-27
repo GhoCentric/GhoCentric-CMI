@@ -1,6 +1,8 @@
 package com.ghocentric.revolution;
 
 import android.app.Activity;
+import android.content.pm.ActivityInfo;
+import android.view.WindowInsetsController;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.webkit.JavascriptInterface;
@@ -20,6 +22,9 @@ import java.util.concurrent.Executors;
 /** Local packaged game. No listening socket, browser URL or internet permission. */
 public final class MainActivity extends Activity {
     private static final String PAGE = "file:///android_asset/index.html";
+    private static final String STRONGHOLD = "file:///android_asset/stronghold.html";
+    private boolean worldOpen;
+    private volatile boolean requestDeveloper;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private WebView web;
     private PyObject module;
@@ -48,14 +53,34 @@ public final class MainActivity extends Activity {
             }
         });
         setContentView(web);
-        if (Build.VERSION.SDK_INT >= 35) {
+        if (Build.VERSION.SDK_INT >= 30) {
             web.setOnApplyWindowInsetsListener((v,insets) -> {
-                android.graphics.Insets edges=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+                android.graphics.Insets edges=insets.getInsets(worldOpen ? WindowInsets.Type.displayCutout() : WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
                 v.setPadding(edges.left,edges.top,edges.right,edges.bottom);
                 return insets;
             });
         }
-        web.loadUrl(PAGE);
+        openPage(true, false);
+    }
+    private void openPage(boolean world, boolean developer) {
+        if (web == null) return;
+        worldOpen = world;
+        requestDeveloper = !world && developer && BuildConfig.DEBUG;
+        setRequestedOrientation(world ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                if (world) controller.hide(WindowInsets.Type.systemBars());
+                else controller.show(WindowInsets.Type.systemBars());
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(world ?
+                View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY : 0);
+        }
+        web.requestApplyInsets();
+        web.loadUrl(world ? STRONGHOLD : PAGE);
     }
     private PyObject bridge() {
         if (module == null) {
@@ -66,6 +91,17 @@ public final class MainActivity extends Activity {
         return module;
     }
     private final class LocalGame {
+        @JavascriptInterface public void openCampaign(boolean developer) {
+            runOnUiThread(() -> openPage(false, developer));
+        }
+        @JavascriptInterface public void openStronghold() {
+            runOnUiThread(() -> openPage(true, false));
+        }
+        @JavascriptInterface public boolean wantsDeveloper() {
+            boolean requested = requestDeveloper;
+            requestDeveloper = false;
+            return requested;
+        }
         @JavascriptInterface public boolean developerBuild() { return BuildConfig.DEBUG; }
         @JavascriptInterface public void submit(String id, String request) {
             if (id == null || id.length() > 30 || request == null || request.length() > 16384) return;

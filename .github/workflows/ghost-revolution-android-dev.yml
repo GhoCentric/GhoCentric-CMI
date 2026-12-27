@@ -34,24 +34,46 @@ jobs:
           packages: platform-tools
       - name: Install Android SDK 35
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Verify source and sandbox
-        run: python tests/test_developer.py
+        run: |
+          python tests/test_developer.py
+          node tests/test_world_scene.cjs
+      - name: Prepare stable development signing
+        env:
+          REVOLUTION_KEY: ${{ secrets.REVOLUTION_WORLD_DEV_KEYSTORE_B64 }}
+          REVOLUTION_PASSWORD: ${{ secrets.REVOLUTION_WORLD_DEV_PASSWORD }}
+        run: |
+          test -n "$REVOLUTION_KEY" && test -n "$REVOLUTION_PASSWORD"
+          umask 077
+          key="$RUNNER_TEMP/revolution-world-dev.p12"
+          printf '%s' "$REVOLUTION_KEY" | base64 -d > "$key"
+          test -s "$key"
+          echo "REVOLUTION_DEV_KEYSTORE_FILE=$key" >> "$GITHUB_ENV"
+          echo "REVOLUTION_DEV_KEYSTORE_PASSWORD=$REVOLUTION_PASSWORD" >> "$GITHUB_ENV"
       - name: Build installable development APK
         run: gradle --no-daemon :app:assembleDebug
       - name: Verify APK signing and network permissions
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" | tee signing.txt
+          actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' signing.txt)
+          expected=$(cat WORLD_DEV_CERT_SHA256.txt)
+          test "$actual" = "$expected"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.ghocentric.revolution.dev.world'"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$APK" | tee permissions.txt
           if grep -q "android.permission.INTERNET" permissions.txt; then echo "Unexpected INTERNET permission"; exit 1; fi
-          cp "$APK" ghost-revolution-dev.apk
-          sha256sum ghost-revolution-dev.apk > ghost-revolution-dev.sha256
+          cp "$APK" ghost-revolution-world-dev.apk
+          sha256sum ghost-revolution-world-dev.apk > ghost-revolution-world-dev.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: ghost-revolution-android-dev
+          name: ghost-revolution-world-dev
           path: |
-            android-revolution/ghost-revolution-dev.apk
-            android-revolution/ghost-revolution-dev.sha256
+            android-revolution/ghost-revolution-world-dev.apk
+            android-revolution/ghost-revolution-world-dev.sha256
             android-revolution/permissions.txt
+            android-revolution/signing.txt
           if-no-files-found: error

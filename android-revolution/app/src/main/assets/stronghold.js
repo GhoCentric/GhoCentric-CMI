@@ -1,0 +1,175 @@
+"use strict";
+(() => {
+const $=id=>document.getElementById(id);
+const canvas=$("world");
+function campaign(dev=false){if(window.RevolutionNative){window.RevolutionNative.openCampaign(dev)}else{$("objective").textContent="Original campaign is available in the Android APK."}}
+$("campaign").onclick=()=>campaign();$("fallback").onclick=()=>campaign();$("legacyDev").onclick=()=>campaign(true);
+window.androidBack=()=>{if(!$("developer").hidden){$("developer").hidden=true;return}if(!$("selection").hidden){clearSelection();return}campaign()};
+const dev=!!(window.RevolutionNative&&window.RevolutionNative.developerBuild());
+let clearSelection=()=>{};
+try {
+const T=window.THREE;
+if(!T)throw Error("Bundled renderer did not load.");
+const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:"high-performance"});
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.3;
+const scene=new T.Scene();scene.background=new T.Color(0x34473b);scene.fog=new T.Fog(0x34473b,65,112);
+const camera=new T.OrthographicCamera(-1,1,1,-1,.1,180);
+const focus=new T.Vector3(0,0,0);let zoom=1,viewH=31;
+function updateCamera(){const w=canvas.clientWidth,h=canvas.clientHeight;viewH= w/h<1.1?38:31;const aspect=w/Math.max(1,h);camera.left=-viewH*aspect/2/zoom;camera.right=-camera.left;camera.top=viewH/2/zoom;camera.bottom=-camera.top;camera.position.set(focus.x+35,37,focus.z+40);camera.lookAt(focus);camera.updateProjectionMatrix()}
+function resize(){renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);updateCamera()}
+window.addEventListener("resize",resize);
+const hemi=new T.HemisphereLight(0xffedc9,0x415a43,2.3);scene.add(hemi);
+const sun=new T.DirectionalLight(0xffe3b5,3.3);sun.position.set(-22,35,-15);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-27,right:27,top:27,bottom:-27,near:1,far:85});sun.shadow.normalBias=.04;sun.shadow.bias=-.0002;scene.add(sun);
+const fill=new T.DirectionalLight(0xb4d9ff,.65);fill.position.set(14,12,24);scene.add(fill);
+let seed=39573;const rng=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+const mats={};function mat(c){return mats[c]||(mats[c]=new T.MeshStandardMaterial({color:c,roughness:.92,flatShading:true}))}
+const boxGeo=new T.BoxGeometry(1,1,1),cylGeo=new T.CylinderGeometry(1,1,1,10),coneGeo=new T.ConeGeometry(1,1,7),rockGeo=new T.DodecahedronGeometry(1,0),sphereGeo=new T.IcosahedronGeometry(1,1);
+function mesh(g,geo,c,x,y,z,sx=1,sy=1,sz=1,shadow=true){const m=new T.Mesh(geo,mat(c));m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=shadow;m.receiveShadow=true;g.add(m);return m}
+const box=(g,c,x,y,z,w,h,d,shadow=true)=>mesh(g,boxGeo,c,x,y,z,w,h,d,shadow);
+const cone=(g,c,x,y,z,w,h,d)=>mesh(g,coneGeo,c,x,y,z,w,h,d);
+const cylinder=(g,c,x,y,z,w,h,d)=>mesh(g,cylGeo,c,x,y,z,w,h,d);
+const rock=(g,c,x,y,z,w,h,d)=>{let m=mesh(g,rockGeo,c,x,y,z,w,h,d);m.rotation.set(rng()*.3,rng()*6.28,rng()*.2);return m};
+function group(x=0,z=0,parent=scene){const g=new T.Group();g.position.set(x,0,z);parent.add(g);return g}
+const stone=0xacaa91,stoneDark=0x7f8376,wood=0x6c4932,beam=0x463829,roof=0x405d6c,roofLight=0x536f7c,teal=0x267c76,gold=0xd7aa5b;
+const colliders=[],buildings=[],flags=[],smoke=[],actors=[];
+const floor=new T.Group();scene.add(floor);
+box(floor,0x5a6645,0,-.33,0,39,.62,34,false);
+box(floor,0x6c7751,0,-.07,0,38,.14,33,false);
+const terrGeo=new T.PlaneGeometry(38,33,38,33);terrGeo.rotateX(-Math.PI/2);
+const colors=[],p=terrGeo.attributes.position;const palette=[0x7d8950,0x74834a,0x87904f,0x657e47,0x8c955b].map(v=>new T.Color(v));
+for(let i=0;i<p.count;i++){const color=palette[Math.floor(rng()*palette.length)];colors.push(color.r,color.g,color.b);}
+terrGeo.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+const ground=new T.Mesh(terrGeo,new T.MeshStandardMaterial({vertexColors:true,roughness:1}));ground.position.y=.01;ground.receiveShadow=true;scene.add(ground);
+function path(points,width,col){for(let i=1;i<points.length;i++){const [ax,az]=points[i-1],[bx,bz]=points[i],dx=bx-ax,dz=bz-az;let m=box(floor,col,(ax+bx)/2,.025,(az+bz)/2,width,.025,Math.hypot(dx,dz)+width*.6,false);m.rotation.y=Math.atan2(dx,dz)}}
+const mainRoad=[[-13,2],[-8,2],[-4,4],[1,4],[5,2],[11,2],[15,6]];
+path(mainRoad,2.5,0xbba174);path([[0,4],[0,-1],[0,-6],[0,-10]],2.3,0xbba174);path([[-7,2],[-7,-4],[-11,-7]],1.7,0xbb9e70);path([[8,2],[8,-5]],1.8,0xbca278);path([[0,4],[0,11]],2.1,0xbba174);path([[-5,4],[-5,10]],1.6,0xbba174);
+for(let i=0;i<140;i++){let x=-14+rng()*29,z=2+(rng()-.5)*1.3;let m=box(floor,[0xb3a88d,0xd3bd94,0x958a71][i%3],x,.055,z,.17+rng()*.18,.025,.13+rng()*.2,false);m.rotation.y=rng()*3}
+function border(g,w,d){box(g,stoneDark,0,.12,0,w+.25,.24,d+.25)}
+function timber(g,w,d,h,color=0xc3a57d){border(g,w,d);box(g,color,0,.3+h/2,0,w,h,d);for(let x of [-w/2+.07,w/2-.07])for(let z of [-d/2+.07,d/2-.07])box(g,beam,x,.3+h/2,z,.15,h,.15);
+for(let y of [.35,h+.22]){for(let z of [-d/2-.025,d/2+.025])box(g,wood,0,y,z,w+.12,.14,.12);for(let x of [-w/2-.025,w/2+.025])box(g,wood,x,y,0,.12,.14,d+.1)}
+for(let x of [-w/3,w/3]){box(g,beam,x,.3+h/2,d/2+.03,.11,h,.11);box(g,0x463d2d,x,.3+h*.7,d/2+.1,.42,.54,.07);box(g,0xf2bd6f,x,.3+h*.7,d/2+.145,.29,.39,.035)}
+for(let z of [-d*.27,d*.27]){box(g,beam,w/2+.03,.3+h/2,z,.1,h,.12);box(g,0xd9a75c,w/2+.09,.3+h*.68,z,.07,.4,.32)}
+box(g,0x3a332b,0,.38+.55,d/2+.08,.73,1.1,.1);box(g,wood,0,.38+.55,d/2+.145,.58,1.0,.06);box(g,gold,.18,.85,d/2+.19,.045,.055,.04);
+}
+function gable(g,w,d,y,rise,color=roof){const shape=new T.Shape();shape.moveTo(-w/2,0);shape.lineTo(w/2,0);shape.lineTo(0,rise);shape.closePath();const geo=new T.ExtrudeGeometry(shape,{depth:d,bevelEnabled:false});const m=new T.Mesh(geo,mat(color));m.position.set(0,y,-d/2);m.castShadow=true;m.receiveShadow=true;g.add(m);
+for(let s of [-1,1]){const length=Math.hypot(w/2,rise),angle=Math.atan2(rise,w/2);for(let j=0;j<6;j++){const f=(j+.5)/6;const a=box(g,j%3===0?roofLight:color,s*(w/2*f),y+rise*(1-f)+.035,0,length/6+.025,.07,d+.055);a.rotation.z=-s*angle}}
+box(g,roofLight,0,y+rise+.04,0,.12,.1,d+.17)}
+function banner(g,x,y,z,col=teal){box(g,wood,x,y+.15,z,.055,1.4,.055);let cloth=box(g,col,x+.37,y+.62,z,.7,.37,.035);box(g,gold,x+.33,y+.62,z+.022,.075,.22,.018);flags.push(cloth)}
+function windowBlock(g,x,y,z){box(g,0x393d38,x,y,z,.24,.45,.08);box(g,0xd5b370,x,y-.22,z+.03,.34,.07,.13)}
+function house(id,name,description,x,z,w,d,h,kind){const g=group(x,z);timber(g,w,d,h);gable(g,w+.45,d+.45,h+.3,1.1,kind==="farm"?0x9b7140:roof);banner(g,-w*.37,h+.1,d/2+.16);
+if(kind==="smith"){box(g,stoneDark,w*.32,h+1.15,-d*.16,.55,2.35,.55);box(g,stone,w*.32,h+2.29,-d*.16,.72,.2,.72);const forge=box(g,0x272d29,w*.9,.55,.3,.9,1.1,.85);box(g,0xdb6d28,w*.9,.68,.76,.48,.35,.04);for(let j=0;j<3;j++)box(g,wood,w*.85+j*.16,.15,1.1,.13,.28,.5);smoke.push({x:x+w*.32,y:h+2.45,z:z-d*.16})}
+if(kind==="farm"){for(let j=0;j<8;j++)for(let k=0;k<5;k++){let tx=x+3.3+j*.37,tz=z-1+k*.48;let c=[0xcba74e,0xe2c065,0xd8ba59][(j+k)%3];box(floor,0x8e7444,tx,.035,tz,.34,.045,.43,false);cylinder(floor,c,tx,.31,tz,.04,.57,.04);cone(floor,c,tx,.58,tz,.13,.35,.13)}}
+if(kind==="barracks"){for(let i=0;i<3;i++){let tx=x-1.3+i*1.3;box(floor,wood,tx,.67,z+d/2+1.6,.09,1.34,.09);box(floor,0x8c6b43,tx,1.15,z+d/2+1.6,.54,.12,.13);cylinder(floor,0x9e7751,tx,.94,z+d/2+1.66,.3,.1,.3).rotation.x=Math.PI/2;}}
+register(id,name,description,g,w,d,z+d/2+1);
+return g}
+function register(id,name,description,g,w,d,doorZ){const item={id,name,description,g,x:g.position.x,z:g.position.z,w,d,door:new T.Vector3(g.position.x,0,doorZ)};buildings.push(item);colliders.push({x:item.x,z:item.z,w:w+.55,d:d+.55});g.traverse(o=>{if(o.isMesh)o.userData.building=id});return item}
+function tower(g,x,z,w,h){box(g,stoneDark,x,.22,z,w+.24,.44,w+.24);box(g,stone,x,h/2,z,w,h,w);for(let i=0;i<4;i++){let yy=.55+i*h/4;box(g,stoneDark,x,yy,z+w/2+.018,w,.035,.035);box(g,stoneDark,x+w/2+.018,yy,z,.035,.035,w)}
+box(g,stoneDark,x,h+.08,z,w+.25,.18,w+.25);for(let i of [-1,0,1]){box(g,stone,x+i*w/2.9,h+.35,z+w*.46,.37,.54,.33);box(g,stone,x+i*w/2.9,h+.35,z-w*.46,.37,.54,.33);if(i===0){box(g,stone,x+w*.46,h+.35,z,.33,.54,.37);box(g,stone,x-w*.46,h+.35,z,.33,.54,.37)}}
+windowBlock(g,x,h*.72,z+w/2+.035)}
+const keep=group(0,-7.3);border(keep,5.7,4.5);box(keep,stone,0,1.45,0,5.1,2.9,4.0);for(let j=0;j<5;j++){box(keep,stoneDark,0,.36+j*.54,2.01,5.08,.045,.045);box(keep,stoneDark,2.56,.36+j*.54,0,.045,.045,4)}
+for(let x of [-2.1,2.1])for(let z of [-1.55,1.55])tower(keep,x,z,1.6,3.7);
+box(keep,stone,0,2.9,-.45,2.5,4.2,2.2);gable(keep,2.9,2.7,5.05,1.4,roof);windowBlock(keep,0,4.2,.69);
+box(keep,0x302e29,0,.8,2.06,1.02,1.6,.09);box(keep,wood,0,.8,2.12,.83,1.48,.06);
+for(let i=0;i<3;i++)box(keep,stoneDark,0,.065+i*.11,2.92-i*.26,1.9,.13,.55);
+banner(keep,0,5.65,0);banner(keep,-2.04,2.75,2.4);banner(keep,2.04,2.75,2.4);
+register("keep","Rebel keep","Command the stronghold.",keep,5.9,4.8,-3.9);
+house("barracks","Barracks","Your training grounds.",-7,-2.0,3.5,2.8,1.9,"barracks");
+house("forge","Blacksmith","A place to forge weapons.",5,-3.3,3,2.5,1.7,"smith");
+house("farm","Farm","Fields and future food production.",9.4,5.8,2.5,2.3,1.55,"farm");
+house("store","Storehouse","Supplies for the rebellion.",-5.7,8.3,3,2.4,1.55,"store");
+const mine=group(-12.7,-7);for(let j=0;j<16;j++){const a=j/15*Math.PI;rock(mine,j%3===0?stoneDark:0x929480,Math.cos(a)*2.15,.8+Math.sin(a)*.7,Math.sin(a)*-.9,1.2,.9,1.1)}
+box(mine,0x32322b,0,.72,.2,1.2,1.5,.23);for(let x of [-.85,.85])box(mine,wood,x,.9,.4,.26,1.8,.28);box(mine,wood,0,1.85,.4,2.0,.32,.29);
+for(let j=0;j<5;j++)rock(mine,gold,-.7+j*.27,.19,1.1+rng()*.35,.2,.23,.22);
+register("mine","Gold mine","The mountain holds valuable ore.",mine,5,2.5,-4.8);
+const camp=group(0,9.4);
+for(let i=0;i<2;i++){const g=group(-1.2+i*2.4,0,camp);box(g,wood,0,.08,0,1.8,.12,2);gable(g,2.1,2.1,.18,1.45,i?0xb69965:teal);box(g,wood,0,.25,1.12,.1,1.55,.1)}
+const fire=group(0,1.35,camp);for(let i=0;i<9;i++)rock(fire,stone,Math.cos(i/9*6.28)*.42,.09,Math.sin(i/9*6.28)*.42,.15,.11,.14);
+const flame=cone(fire,0xfb9e42,0,.36,0,.27,.55,.27);cone(fire,0xffce58,0,.26,0,.16,.43,.16);smoke.push({x:0,y:.65,z:10.75});register("camp","Rebel camp","Gather under the rebel banner.",camp,4.5,2.8,11.5);
+// Fortifications: partial wall, deliberately open passage for movement.
+for(let x of [2.5,4.5,6.5,8.5,10.5,12.5]){let g=group(x,12.35);box(g,stoneDark,0,.16,0,2.06,.32,.65);box(g,stone,0,.7,0,2.02,1.1,.55);for(let j=0;j<3;j++)box(g,stone,(j-1)*.66,1.38,0,.4,.32,.62);colliders.push({x,z:12.35,w:2.05,d:.85})}
+for(let x of [-11.5,-9.5,-7.5]){const g=group(x,12.35);for(let j=0;j<5;j++){let m=box(g,wood,(j-2)*.4,.77,0,.32,1.5,.32);cone(g,0xa27d4d,m.position.x,1.67,0,.23,.41,.23)}colliders.push({x,z:12.35,w:2.05,d:.6})}
+function tree(x,z,s){const g=group(x,z);cylinder(g,0x614b35,0,.45*s,0,.15*s,.9*s,.15*s);for(let i=0;i<3;i++)cone(g,[0x34563c,0x476a43,0x56784b][i],0,(1.05+i*.65)*s,0,(.9-i*.17)*s,1.55*s,(.9-i*.17)*s);colliders.push({x,z,w:.65*s,d:.65*s})}
+for(let i=0;i<74;i++){let x=-18+rng()*36,z=-15+rng()*30;if((Math.abs(x)>14.5||Math.abs(z)>13.4)&&!colliders.some(b=>Math.abs(x-b.x)<b.w/2+1&&Math.abs(z-b.z)<b.d/2+1))tree(x,z,.75+rng()*.75)}
+for(let i=0;i<35;i++){let x=(rng()<.5?-1:1)*(14+rng()*3.5),z=-15+rng()*29;rock(floor, i%2?0x98998a:0x7d857b,x,.17,z,.25+rng()*.42,.25+rng()*.3,.25+rng()*.38)}
+// Small river along the edge, rendered with a moving highlight.
+box(floor,0x657e78,-17.8,.025,0,2.2,.04,31,false);box(floor,0x6f9ea0,-17.8,.055,0,1.65,.045,30.8,false);
+const ripples=[];for(let i=0;i<17;i++){let m=box(floor,0x9ac1bd,-17.8+(rng()-.5)*1.1,.088,-14+i*1.75,.21,.022,1.0,false);ripples.push(m)}
+const bridge=group(-17.8,2);for(let i=0;i<13;i++)box(bridge,0x9a794d,-1.2+i*.2,.2,0,.21,.23,1.7);for(let z of [-.82,.82])box(bridge,wood,0,.59,z,2.5,.1,.11);
+// Batch the immutable environment by geometry/material to cut draw calls.
+scene.updateMatrixWorld(true);
+const movingMeshes=new Set([...flags,...ripples,flame]);
+const batches=new Map();
+scene.traverse(o=>{
+ if(!o.isMesh||movingMeshes.has(o)||o.geometry===terrGeo||Array.isArray(o.material))return;
+ const key=[o.geometry.uuid,o.material.uuid,o.castShadow,o.receiveShadow].join("|");
+ if(!batches.has(key))batches.set(key,[]);batches.get(key).push(o);
+});
+for(const list of batches.values()){
+ if(list.length<3)continue;
+ const first=list[0],batch=new T.InstancedMesh(first.geometry,first.material,list.length);
+ batch.castShadow=first.castShadow;batch.receiveShadow=first.receiveShadow;
+ list.forEach((o,i)=>{batch.setMatrixAt(i,o.matrixWorld);o.visible=false});
+ batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();scene.add(batch);
+}
+// Actor geometry and joint animation.
+function actor(x,z,col,kind="worker"){const g=group(x,z);const body=new T.Group();g.add(body);const legL=new T.Group(),legR=new T.Group();body.add(legL,legR);legL.position.set(-.105,.31,0);legR.position.set(.105,.31,0);for(let l of [legL,legR]){box(l,0x4b4538,0,-.13,0,.125,.27,.13);box(l,0x372f27,0,-.27,.035,.14,.11,.21)}
+box(body,col,0,.5,0,.38,.4,.23);box(body,wood,0,.39,.012,.41,.07,.25);
+mesh(body,sphereGeo,0xd6a477,0,.85,0,.155,.18,.15);const helmet=kind==="soldier"||kind==="player";if(helmet){mesh(body,sphereGeo,0x85918b,0,.91,-.015,.17,.14,.16);box(body,gold,0,.91,.13,.21,.035,.025)}
+const armL=new T.Group(),armR=new T.Group();armL.position.set(-.22,.66,0);armR.position.set(.22,.66,0);body.add(armL,armR);
+for(let a of [armL,armR]){box(a,col,0,-.11,0,.11,.24,.13);mesh(a,sphereGeo,0xd6a477,0,-.25,0,.065,.075,.065)}
+if(helmet){box(armR,0xb9c4b9,0,-.34,.11,.055,.56,.045).rotation.x=-.25;box(armR,wood,0,-.14,.1,.17,.05,.07);let shield=box(armL,teal,0,-.12,.17,.28,.37,.09);box(armL,gold,0,-.12,.23,.055,.29,.025)}
+if(kind==="worker"){box(armR,wood,0,-.20,.09,.08,.43,.08)}
+if(kind==="player"){body.scale.setScalar(1.25);box(body,gold,0,.56,-.15,.22,.1,.04)}
+const item={g,body,legL,legR,armL,armR,kind,route:[],routeIndex:0,speed:kind==="player"?4.4:1.2,offset:rng()*6.28};actors.push(item);return item}
+const player=actor(0,4.7,0x267c76,"player");
+const workers=[actor(-5.8,1.5,0xb18b56),actor(3.4,3.1,0xb48d5b),actor(8.8,2.2,0xb69e6a),actor(-9,-4.9,0x8d7756),actor(-4.5,7,0xc39459)];
+workers[0].route=[[-5.8,1.5],[-7,0.3],[-6.5,2.7],[-3,4]];
+workers[1].route=[[3.4,3.1],[5,-.7],[5,2],[1.6,3.6]];
+workers[2].route=[[8.8,2.2],[10.5,3.8],[8.1,3.6],[7.5,2.1]];
+workers[3].route=[[-9,-4.9],[-11.6,-4.9],[-10,-2.3],[-8.5,0]];
+workers[4].route=[[-4.5,7],[-5.7,10.8],[-3,10.2],[-3,5]];
+function trainingUnit(i){const s=actor(-10+(i%4)*.9,5.5+Math.floor(i/4)*.88,teal,"soldier");s.g.rotation.y=.1;return s}
+for(let i=0;i<7;i++)trainingUnit(i);
+const marker=new T.Mesh(new T.RingGeometry(.32,.42,36),new T.MeshBasicMaterial({color:0xf9d66c,depthWrite:false,transparent:true,opacity:.95,side:T.DoubleSide}));marker.rotation.x=-Math.PI/2;marker.position.set(0,.10,4.7);scene.add(marker);
+const selectionRing=new T.Mesh(new T.RingGeometry(.91,1,40),new T.MeshBasicMaterial({color:0xffd47c,depthWrite:false,transparent:true,opacity:.85,side:T.DoubleSide}));selectionRing.rotation.x=-Math.PI/2;selectionRing.visible=false;scene.add(selectionRing);
+const smokePuffs=[];for(let i=0;i<smoke.length;i++)for(let j=0;j<5;j++){let m=mesh(scene,sphereGeo,0xa0a59a,0,0,0,.2,.2,.2,false);m.material=new T.MeshStandardMaterial({color:0xb6bab0,transparent:true,opacity:.25,roughness:1,depthWrite:false});smokePuffs.push({m,origin:smoke[i],index:j})}
+function blocked(x,z){return x<-16.5||x>16.5||z<-14.5||z>14.5||colliders.some(b=>Math.abs(x-b.x)<b.w/2+.25&&Math.abs(z-b.z)<b.d/2+.25)}
+// Deterministic grid A*: collision-free paths, door targets and no teleporting.
+function plan(x,z,gx,gz){const step=.5, q=v=>Math.round(v/step), key=(a,b)=>a+","+b;let sx=q(x),sz=q(z),tx=q(gx),tz=q(gz);if(blocked(tx*step,tz*step))return null;
+const start=key(sx,sz),end=key(tx,tz),open=[{a:sx,b:sz,g:0,f:0}],best=new Map([[start,0]]),prev=new Map();while(open.length){open.sort((a,b)=>a.f-b.f||a.g-b.g);const n=open.shift(),k=key(n.a,n.b);if(best.get(k)!==n.g)continue;if(k===end){const route=[];let k2=end;while(k2!==start){const [a,b]=k2.split(",").map(Number);route.push([a*step,b*step]);k2=prev.get(k2)}return route.reverse()}
+for(let [da,db] of [[1,0],[-1,0],[0,1],[0,-1]]){let a=n.a+da,b=n.b+db,k2=key(a,b),g=n.g+1;if(blocked(a*step,b*step)||g>=(best.get(k2)??Infinity))continue;best.set(k2,g);prev.set(k2,k);open.push({a,b,g,f:g+Math.abs(a-tx)+Math.abs(b-tz)})}}return null}
+function go(x,z){const route=plan(player.g.position.x,player.g.position.z,x,z);if(route===null){$("objective").textContent="Choose a clear path";return false}player.route=route;player.routeIndex=0;marker.position.set(Math.round(x*2)/2,.10,Math.round(z*2)/2);$("objective").textContent=route.length?"Moving":"Ready";return true}
+let selected=null;clearSelection=()=>{selected=null;selectionRing.visible=false;$("selection").hidden=true;$("objective").textContent="Tap a building or walk the grounds"};
+function select(b){selected=b;selectionRing.position.set(b.x,.10,b.door.z);selectionRing.visible=true;$("selection").hidden=false;$("name").textContent=b.name;$("description").textContent=b.description;$("symbol").textContent=({keep:"♜",barracks:"⚔",forge:"⚒",farm:"♧",mine:"◆",store:"▣",camp:"⚑"})[b.id];$("objective").textContent=b.name;go(b.door.x,b.door.z)}
+$("walk").onclick=()=>{if(selected)go(selected.door.x,selected.door.z)};$("close").onclick=clearSelection;
+const ray=new T.Raycaster(),mouse=new T.Vector2(),plane=new T.Plane(new T.Vector3(0,1,0),0),worldPoint=new T.Vector3();
+function cast(x,y){const r=canvas.getBoundingClientRect();mouse.set((x-r.left)/r.width*2-1,-(y-r.top)/r.height*2+1);ray.setFromCamera(mouse,camera);return ray}
+function tap(x,y){cast(x,y);let hit=ray.intersectObjects(buildings.map(b=>b.g),true).find(h=>h.object.userData.building);if(hit){const b=buildings.find(b=>b.id===hit.object.userData.building);select(b);return}if(ray.ray.intersectPlane(plane,worldPoint)){clearSelection();go(worldPoint.x,worldPoint.z)}}
+const pointers=new Map();let drag=false,previous=null;
+function pinchData(){const [a,b]=[...pointers.values()];return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)}}
+function pan(dx,dy){let amount=viewH/Math.max(1,canvas.clientHeight)/zoom;const right=new T.Vector3(1,0,0).applyQuaternion(camera.quaternion);right.y=0;right.normalize();const up=new T.Vector3(right.z,0,-right.x);focus.addScaledVector(right,-dx*amount);focus.addScaledVector(up,dy*amount*1.35);focus.x=T.MathUtils.clamp(focus.x,-13,13);focus.z=T.MathUtils.clamp(focus.z,-11,11);updateCamera()}
+function setZoom(v){zoom=T.MathUtils.clamp(v,.75,1.9);updateCamera()}
+canvas.addEventListener("pointerdown",e=>{canvas.setPointerCapture(e.pointerId);if(!pointers.size)drag=false;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY});if(pointers.size===2){drag=true;previous=pinchData()}});
+canvas.addEventListener("pointermove",e=>{let p=pointers.get(e.pointerId);if(!p)return;let dx=e.clientX-p.x,dy=e.clientY-p.y;if(Math.hypot(e.clientX-p.startX,e.clientY-p.startY)>7)drag=true;p.x=e.clientX;p.y=e.clientY;if(pointers.size===2){let now=pinchData();if(previous&&previous.d>0){setZoom(zoom*now.d/previous.d);pan(now.x-previous.x,now.y-previous.y)}previous=now}else if(drag&&pointers.size===1)pan(dx,dy)});
+function end(e,cancel=false){if(!pointers.has(e.pointerId))return;const isTap=!cancel&&!drag&&pointers.size===1;pointers.delete(e.pointerId);previous=null;if(isTap)tap(e.clientX,e.clientY)}
+canvas.addEventListener("pointerup",e=>end(e));canvas.addEventListener("pointercancel",e=>end(e,true));canvas.addEventListener("wheel",e=>{e.preventDefault();setZoom(zoom*Math.exp(-e.deltaY*.002))},{passive:false});
+$("zoomIn").onclick=()=>setZoom(zoom*1.2);$("zoomOut").onclick=()=>setZoom(zoom/1.2);$("center").onclick=()=>{focus.set(0,0,0);setZoom(1)};
+$("dev").hidden=!dev;$("dev").onclick=()=>{if(dev)$("developer").hidden=!$("developer").hidden};$("closeDev").onclick=()=>{$("developer").hidden=true};
+$("reinforce").onclick=()=>{if(dev&&actors.length<45){const count=actors.filter(a=>a.kind==="soldier").length;for(let i=count;i<count+6;i++)trainingUnit(i)}};
+$("quality").onclick=()=>{if(dev){renderer.shadowMap.enabled=!renderer.shadowMap.enabled;$("quality").textContent="Shadows: "+(renderer.shadowMap.enabled?"on":"off")}};$("reset").onclick=()=>{if(dev)location.reload()};
+canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();$("faultText").textContent="The graphics context was interrupted. Reopen the app to restore the scene.";$("fault").hidden=false});
+let last=0,frames=0,windowTime=performance.now(),fps=0;
+function animate(t){const dt=Math.min(.05,last?(t-last)/1000:0);last=t;
+for(let a of actors){let moving=false;if(a.route.length&&a.routeIndex<a.route.length){let [x,z]=a.route[a.routeIndex],dx=x-a.g.position.x,dz=z-a.g.position.z,dist=Math.hypot(dx,dz);if(dist<Math.max(.05,a.speed*dt)){a.g.position.set(x,0,z);a.routeIndex++;if(a.routeIndex===a.route.length&&a.kind!=="player")a.routeIndex=0;else if(a.routeIndex===a.route.length){a.route=[];a.routeIndex=0;$("objective").textContent=selected?selected.name:"Ready"}}else{a.g.rotation.y=Math.atan2(dx,dz);a.g.position.x+=dx/dist*a.speed*dt;a.g.position.z+=dz/dist*a.speed*dt;moving=true}}
+const swing=moving?Math.sin(t/100+a.offset)*.57:(a.kind==="soldier"?Math.sin(t/420+a.offset)*.12:0);a.legL.rotation.x=swing;a.legR.rotation.x=-swing;a.armL.rotation.x=-swing*.8;a.armR.rotation.x=swing*.8;a.body.position.y=moving?Math.abs(Math.sin(t/100+a.offset))*.045:Math.sin(t/500+a.offset)*.018}
+for(let f of flags)f.rotation.y=Math.sin(t/400+f.position.x)*.13;
+for(let [i,m] of ripples.entries())m.position.z=-14+((i*1.75+t*.001)%28);
+for(let {m,origin,index} of smokePuffs){let v=(t/3400+index/5)%1;m.position.set(origin.x+v*.6,origin.y+v*1.9,origin.z+v*.25);m.scale.setScalar(.16+v*.33);m.material.opacity=Math.sin(v*Math.PI)*.23}
+flame.scale.y=.8+Math.sin(t/95)*.16;flame.rotation.y=t*.001;
+renderer.render(scene,camera);frames++;if(t-windowTime>1000){fps=Math.round(frames*1000/(t-windowTime));frames=0;windowTime=t;if(dev)$("metrics").textContent=fps+" FPS · "+renderer.info.render.calls+" draw calls · "+actors.length+" actors"}
+requestAnimationFrame(animate)}
+resize();renderer.render(scene,camera);$("loading").hidden=true;requestAnimationFrame(animate);
+// Read-only test witness; no game state mutation and no external API.
+window.StrongholdWitness=()=>({buildings:buildings.map(b=>({id:b.id,door:[b.door.x,b.door.z],screen:(()=>{const v=b.g.position.clone().add(new T.Vector3(0,1.3,0)).project(camera);return [(v.x+1)*canvas.clientWidth/2,(1-v.y)*canvas.clientHeight/2]})()})),player:[player.g.position.x,player.g.position.z],actors:actors.length,selected:selected?.id??null,zoom,route:player.route.length,focus:[focus.x,focus.z],fps,renderer:renderer.capabilities.isWebGL2?"WebGL2":"WebGL1"});
+} catch (err) {$("loading").hidden=true;$("fault").hidden=false;$("faultText").textContent="This device could not start the 3D scene. "+String(err.message||err).slice(0,160);console.error(err)}
+})();

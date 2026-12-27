@@ -46,3 +46,15 @@ $("rehearsal").onclick=()=>execute("rehearsal");
 $("start").onclick=()=>{$("start").disabled=true;$("startnote").textContent="Gathering your rebellion…";execute("start")};$("endDay").onclick=()=>perform("day");$("siegeButton").onclick=()=>perform("siege");$("menu").onclick=()=>{if(!state||busy)return;ask("New rebellion","This will reset your current run.",()=>{state=null;$("titleScreen").hidden=false;$("play").hidden=true;$("startnote").textContent="Choose a new rebellion or rehearse the siege.";}, "Main menu")};$("help").onclick=()=>ask("Your rebellion","Travel costs actions. In towns, work for gold, buy food and recruit supporters. End a day to advance the kingdom. Every seven rebellion days, prepare in camp. Build enough strength to challenge the castle. Watch trust, fear and royal alert.",null,"Close");
 
 window.androidBack=()=>{const active=[...document.querySelectorAll("dialog")].find(d=>d.open);if(active){active.close();return}if(state&&!busy)$("menu").click()};
+
+// Re-enter the original campaign without resetting the in-process Python game.
+$("strongholdBack").onclick=()=>{if(!busy&&window.RevolutionNative?.openStronghold)window.RevolutionNative.openStronghold()};
+async function restoreLegacyCampaign(){
+ if(!window.RevolutionNative)return;
+ try {
+  const r=await rpc("state");
+  if(r.location){state=r;pos=[...points[r.location]];target=[...pos];selected=r.guard||r.king?"Duel":"World";$("titleScreen").hidden=true;$("play").hidden=false;render()}
+  if(window.RevolutionNative.wantsDeveloper?.()&&typeof beginDev==="function")await beginDev();
+ }catch(e){$("startnote").textContent=e.message}
+}
+window.addEventListener("DOMContentLoaded",restoreLegacyCampaign);

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#182923"><title>Ghost Revolution · Stronghold</title><link rel="stylesheet" href="stronghold.css"></head>
+<body>
+<main id="game">
+  <canvas id="world" aria-label="Interactive isometric stronghold"></canvas>
+  <div class="top"><div class="identity"><span class="crest">♜</span><div><b>REVOLUTION</b><small>HIDDEN STRONGHOLD</small></div></div>
+  <div class="top-right"><span id="modeTag">WORLD PREVIEW</span><button id="dev" hidden aria-label="Developer tools">DEV</button><button id="campaign" aria-label="Open original campaign">Campaign <span>›</span></button></div></div>
+  <div class="objective" id="objective">Tap a building or walk the grounds</div>
+  <div class="camera"><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out">−</button><button id="center" aria-label="Center camera">⌖</button></div>
+  <div class="bottom"><div class="hint" id="hint">Drag to pan · pinch to zoom</div><div class="selection" id="selection" hidden><span class="emblem" id="symbol">♜</span><div><b id="name"></b><small id="description"></small></div><button id="walk">Walk here</button><button id="close" aria-label="Clear selection">×</button></div></div>
+  <div id="developer" hidden><h2>Scene tools</h2><button id="reinforce">Add 6 training units</button><button id="quality">Shadows: on</button><button id="reset">Reset scene</button><button id="legacyDev">Campaign developer tools</button><button id="closeDev">Close</button><small id="metrics"></small></div>
+  <div id="fault" hidden><h2>3D world unavailable</h2><p id="faultText"></p><button id="fallback">Open original campaign</button></div>
+  <div class="loading" id="loading">Preparing the stronghold…</div>
+</main>
+<script src="vendor/three.min.js"></script><script src="stronghold.js"></script>
+</body></html>
