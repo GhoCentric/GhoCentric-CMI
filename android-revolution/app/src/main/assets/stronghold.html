@@ -1,16 +1,11 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#182923"><title>Ghost Revolution · Stronghold</title><link rel="stylesheet" href="stronghold.css"></head>
-<body>
-<main id="game">
-  <canvas id="world" aria-label="Interactive isometric stronghold"></canvas>
-  <div class="top"><div class="identity"><span class="crest">♜</span><div><b>REVOLUTION</b><small>HIDDEN STRONGHOLD</small></div></div>
-  <div class="top-right"><span id="modeTag">WORLD PREVIEW</span><button id="dev" hidden aria-label="Developer tools">DEV</button><button id="campaign" aria-label="Open original campaign">Campaign <span>›</span></button></div></div>
-  <div class="objective" id="objective">Tap a building or walk the grounds</div>
-  <div class="camera"><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out">−</button><button id="center" aria-label="Center camera">⌖</button></div>
-  <div class="bottom"><div class="hint" id="hint">Drag to pan · pinch to zoom</div><div class="selection" id="selection" hidden><span class="emblem" id="symbol">♜</span><div><b id="name"></b><small id="description"></small></div><button id="walk">Walk here</button><button id="close" aria-label="Clear selection">×</button></div></div>
-  <div id="developer" hidden><h2>Scene tools</h2><button id="reinforce">Add 6 training units</button><button id="quality">Shadows: on</button><button id="reset">Reset scene</button><button id="legacyDev">Campaign developer tools</button><button id="closeDev">Close</button><small id="metrics"></small></div>
-  <div id="fault" hidden><h2>3D world unavailable</h2><p id="faultText"></p><button id="fallback">Open original campaign</button></div>
-  <div class="loading" id="loading">Preparing the stronghold…</div>
-</main>
-<script src="vendor/three.min.js"></script><script src="stronghold.js"></script>
-</body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#263729"><title>Ghost Revolution</title><link rel="stylesheet" href="stronghold.css"></head>
+<body><main id="game">
+<canvas id="world" aria-label="Interactive isometric world"></canvas>
+<header class="top"><div class="identity"><b>REVOLUTION</b><small id="day">DAY 1</small></div><div class="resources"><span>◆ <b id="gold">—</b><small>Gold</small></span><span>✿ <b id="food">—</b><small>Food</small></span><span>⚒ <b id="arms">—</b><small>Arms</small></span><span>⚔ <b id="troops">—</b><small>Rebels</small></span></div><button id="dev" hidden>DEV</button></header>
+<div class="objective" id="objective">Opening stronghold…</div>
+<div class="camera"><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out">−</button><button id="center" aria-label="Center camera">⌖</button></div>
+<div class="bottom"><div class="selection" id="selection" hidden><span class="emblem" id="symbol"></span><div class="detail"><b id="name"></b><small id="description"></small></div><button id="upgrade">Upgrade</button><button id="train" hidden>Recruit</button><button id="raidStart" hidden>Raid</button><button id="close" aria-label="Clear selection">×</button></div><div class="actions" id="baseActions"><button id="collect">Collect supplies</button><button id="raidQuick">⚔ Raid</button></div><div class="battle" id="battle" hidden><div class="enemy"><b id="enemyName">Royal outpost</b><progress id="enemyHP" max="16" value="16"></progress><small id="tell"></small></div><button id="brace">🛡 Brace</button><button id="flank">↪ Flank</button><button id="strike">⚔ Strike</button><button id="retreat">Retreat</button></div></div>
+<div id="developer" hidden><h2>Developer sandbox</h2><small>Changes here do not affect your campaign.</small><button id="sandbox">Open sandbox</button><button id="supplies">Max supplies & troops</button><button id="quality">Shadows: on</button><button id="closeDev">Close</button><small id="metrics"></small></div>
+<div id="fault" hidden><h2>World unavailable</h2><p id="faultText"></p><button id="retry">Retry</button></div><div class="loading" id="loading">Preparing the stronghold…</div>
+</main><script src="vendor/three.min.js"></script><script src="stronghold.js"></script></body></html>

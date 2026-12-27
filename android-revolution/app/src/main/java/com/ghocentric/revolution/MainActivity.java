@@ -28,11 +28,12 @@ public final class MainActivity extends Activity {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private WebView web;
     private PyObject module;
+    private PyObject worldModule;
 
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         web = new WebView(this);
-        web.setBackgroundColor(Color.rgb(23,29,24));
+        web.setBackgroundColor(Color.rgb(38,55,41));
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(false);
         web.getSettings().setAllowFileAccess(false);
@@ -52,6 +53,11 @@ public final class MainActivity extends Activity {
                 return true;
             }
         });
+        if (Build.VERSION.SDK_INT >= 28) {
+            android.view.WindowManager.LayoutParams params = getWindow().getAttributes();
+            params.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(params);
+        }
         setContentView(web);
         if (Build.VERSION.SDK_INT >= 30) {
             web.setOnApplyWindowInsetsListener((v,insets) -> {
@@ -90,9 +96,31 @@ public final class MainActivity extends Activity {
         }
         return module;
     }
+    private PyObject worldBridge() {
+        if (worldModule == null) {
+            if (!Python.isStarted()) Python.start(new AndroidPlatform(getApplicationContext()));
+            PyObject candidate = Python.getInstance().getModule("world_game");
+            candidate.callAttr("configure", new java.io.File(getFilesDir(), "world_save_v1.json").getAbsolutePath(), BuildConfig.DEBUG);
+            worldModule = candidate;
+        }
+        return worldModule;
+    }
     private final class LocalGame {
+        @JavascriptInterface public void submitWorld(String id, String request) {
+            if (id == null || id.length() > 30 || request == null || request.length() > 4096 || executor.isShutdown()) return;
+            executor.execute(() -> {
+                String result = null;
+                String error = null;
+                try { result = worldBridge().callAttr("dispatch_json", request).toJava(String.class); }
+                catch (Exception e) { android.util.Log.e("Revolution", "World operation failed", e); error = "World operation failed. Save preserved; reopen the app."; }
+                final String js = "window.resolveWorld && window.resolveWorld(" + JSONObject.quote(id) + "," +
+                    (result == null ? "null" : JSONObject.quote(result)) + "," +
+                    (error == null ? "null" : JSONObject.quote(error)) + ");";
+                runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
+            });
+        }
         @JavascriptInterface public void openCampaign(boolean developer) {
-            runOnUiThread(() -> openPage(false, developer));
+            if (BuildConfig.DEBUG && developer) runOnUiThread(() -> openPage(false, true));
         }
         @JavascriptInterface public void openStronghold() {
             runOnUiThread(() -> openPage(true, false));

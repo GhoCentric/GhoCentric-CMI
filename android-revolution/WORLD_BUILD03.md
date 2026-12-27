@@ -1,0 +1,6 @@
+# Revolution — World Build 03
+Player-facing rule: normal gameplay stays in the landscape 3D world. No campaign link, report screens, HTTP server, network access, or analytics. The existing legacy CMI engine and its source are retained, but not the active campaign or battle implementation. The new world is a separate offline campaign, not a migration of prior portrait saves.
+
+Playable loop: tap buildings, collect a day's output, upgrade the keep and production structures, train rebels in barracks, raid a royal outpost in a second rendered map, counter the displayed enemy posture, return with gold or losses, repeat. Outposts scale with wins up to tier 5, buildings to level 5. Battle is turn-based with short physical animations; no real-time tactics, free deployment, multiplayer, or final king siege yet. Building levels have in-world markers rather than replacement architecture. The world save is app-private, atomic at the file replacement boundary, and restored on first load; developer sandbox is a temporary copy, not persisted.
+
+Build 03 retains the same world development package and signing certificate. Main and the old Build 01 package are unchanged. Native Python tests and Node tests (real Three.js scene math with mocked DOM/GPU, actual local Python command execution) precede the cloud APK build. A physical phone smoke remains required.

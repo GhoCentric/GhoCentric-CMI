@@ -2,11 +2,26 @@
 (() => {
 const $=id=>document.getElementById(id);
 const canvas=$("world");
-function campaign(dev=false){if(window.RevolutionNative){window.RevolutionNative.openCampaign(dev)}else{$("objective").textContent="Original campaign is available in the Android APK."}}
-$("campaign").onclick=()=>campaign();$("fallback").onclick=()=>campaign();$("legacyDev").onclick=()=>campaign(true);
-window.androidBack=()=>{if(!$("developer").hidden){$("developer").hidden=true;return}if(!$("selection").hidden){clearSelection();return}campaign()};
 const dev=!!(window.RevolutionNative&&window.RevolutionNative.developerBuild());
-let clearSelection=()=>{};
+let clearSelection=()=>{}, busy=false, snapshot=null, sequence=0, pending=null;
+function fault(message){$("loading").hidden=true;$("fault").hidden=false;$("faultText").textContent=message}
+$("retry").onclick=()=>location.reload();
+window.androidBack=()=>{if(!$("developer").hidden){$("developer").hidden=true;return}if(!$("selection").hidden)clearSelection()};
+window.resolveWorld=(id,raw,error)=>{
+ if(!pending||pending.id!==id)return;
+ const callback=pending.callback;pending=null;busy=false;
+ if(error){fault(error);return}
+ try{const payload=JSON.parse(raw);if(!payload||!payload.state)throw Error("Invalid game response");callback(payload)}
+ catch(err){fault(String(err.message||err))}
+};
+function rpc(action,fields,callback){
+ if(busy)return false;
+ if(!window.RevolutionNative||!window.RevolutionNative.submitWorld){fault("Open this world in the Android APK.");return false}
+ busy=true;const id=String(++sequence);pending={id,callback};
+ try{window.RevolutionNative.submitWorld(id,JSON.stringify({action,...fields}))}
+ catch(err){pending=null;busy=false;fault(String(err.message||err))}
+ return true;
+}
 try {
 const T=window.THREE;
 if(!T)throw Error("Bundled renderer did not load.");
@@ -15,7 +30,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.shadowMap.ena
 const scene=new T.Scene();scene.background=new T.Color(0x34473b);scene.fog=new T.Fog(0x34473b,65,112);
 const camera=new T.OrthographicCamera(-1,1,1,-1,.1,180);
 const focus=new T.Vector3(0,0,0);let zoom=1,viewH=31;
-function updateCamera(){const w=canvas.clientWidth,h=canvas.clientHeight;viewH= w/h<1.1?38:31;const aspect=w/Math.max(1,h);camera.left=-viewH*aspect/2/zoom;camera.right=-camera.left;camera.top=viewH/2/zoom;camera.bottom=-camera.top;camera.position.set(focus.x+35,37,focus.z+40);camera.lookAt(focus);camera.updateProjectionMatrix()}
+function updateCamera(){const w=canvas.clientWidth,h=canvas.clientHeight;viewH= w/h<1.1?34:27;const aspect=w/Math.max(1,h);camera.left=-viewH*aspect/2/zoom;camera.right=-camera.left;camera.top=viewH/2/zoom;camera.bottom=-camera.top;camera.position.set(focus.x+35,37,focus.z+40);camera.lookAt(focus);camera.updateProjectionMatrix()}
 function resize(){renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);updateCamera()}
 window.addEventListener("resize",resize);
 const hemi=new T.HemisphereLight(0xffedc9,0x415a43,2.3);scene.add(hemi);
@@ -33,6 +48,10 @@ function group(x=0,z=0,parent=scene){const g=new T.Group();g.position.set(x,0,z)
 const stone=0xacaa91,stoneDark=0x7f8376,wood=0x6c4932,beam=0x463829,roof=0x405d6c,roofLight=0x536f7c,teal=0x267c76,gold=0xd7aa5b;
 const colliders=[],buildings=[],flags=[],smoke=[],actors=[];
 const floor=new T.Group();scene.add(floor);
+// Continuous countryside, not a floating island surrounded by a blank canvas.
+box(floor,0x65794a,0,-.78,0,150,.8,150,false);
+for(let i=0;i<90;i++){const x=-58+rng()*116,z=-58+rng()*116;if(Math.abs(x)<23&&Math.abs(z)<21)continue;const g=group(x,z,floor);cylinder(g,0x614b35,0,.4,0,.14,.9,.14);cone(g,0x385b3c,0,1.5,0,.8,2,.8);cone(g,0x527441,0,2.25,0,.6,1.55,.6)}
+
 box(floor,0x5a6645,0,-.33,0,39,.62,34,false);
 box(floor,0x6c7751,0,-.07,0,38,.14,33,false);
 const terrGeo=new T.PlaneGeometry(38,33,38,33);terrGeo.rotateX(-Math.PI/2);
@@ -129,7 +148,7 @@ workers[2].route=[[8.8,2.2],[10.5,3.8],[8.1,3.6],[7.5,2.1]];
 workers[3].route=[[-9,-4.9],[-11.6,-4.9],[-10,-2.3],[-8.5,0]];
 workers[4].route=[[-4.5,7],[-5.7,10.8],[-3,10.2],[-3,5]];
 function trainingUnit(i){const s=actor(-10+(i%4)*.9,5.5+Math.floor(i/4)*.88,teal,"soldier");s.g.rotation.y=.1;return s}
-for(let i=0;i<7;i++)trainingUnit(i);
+const army=[];
 const marker=new T.Mesh(new T.RingGeometry(.32,.42,36),new T.MeshBasicMaterial({color:0xf9d66c,depthWrite:false,transparent:true,opacity:.95,side:T.DoubleSide}));marker.rotation.x=-Math.PI/2;marker.position.set(0,.10,4.7);scene.add(marker);
 const selectionRing=new T.Mesh(new T.RingGeometry(.91,1,40),new T.MeshBasicMaterial({color:0xffd47c,depthWrite:false,transparent:true,opacity:.85,side:T.DoubleSide}));selectionRing.rotation.x=-Math.PI/2;selectionRing.visible=false;scene.add(selectionRing);
 const smokePuffs=[];for(let i=0;i<smoke.length;i++)for(let j=0;j<5;j++){let m=mesh(scene,sphereGeo,0xa0a59a,0,0,0,.2,.2,.2,false);m.material=new T.MeshStandardMaterial({color:0xb6bab0,transparent:true,opacity:.25,roughness:1,depthWrite:false});smokePuffs.push({m,origin:smoke[i],index:j})}
@@ -139,12 +158,29 @@ function plan(x,z,gx,gz){const step=.5, q=v=>Math.round(v/step), key=(a,b)=>a+",
 const start=key(sx,sz),end=key(tx,tz),open=[{a:sx,b:sz,g:0,f:0}],best=new Map([[start,0]]),prev=new Map();while(open.length){open.sort((a,b)=>a.f-b.f||a.g-b.g);const n=open.shift(),k=key(n.a,n.b);if(best.get(k)!==n.g)continue;if(k===end){const route=[];let k2=end;while(k2!==start){const [a,b]=k2.split(",").map(Number);route.push([a*step,b*step]);k2=prev.get(k2)}return route.reverse()}
 for(let [da,db] of [[1,0],[-1,0],[0,1],[0,-1]]){let a=n.a+da,b=n.b+db,k2=key(a,b),g=n.g+1;if(blocked(a*step,b*step)||g>=(best.get(k2)??Infinity))continue;best.set(k2,g);prev.set(k2,k);open.push({a,b,g,f:g+Math.abs(a-tx)+Math.abs(b-tz)})}}return null}
 function go(x,z){const route=plan(player.g.position.x,player.g.position.z,x,z);if(route===null){$("objective").textContent="Choose a clear path";return false}player.route=route;player.routeIndex=0;marker.position.set(Math.round(x*2)/2,.10,Math.round(z*2)/2);$("objective").textContent=route.length?"Moving":"Ready";return true}
-let selected=null;clearSelection=()=>{selected=null;selectionRing.visible=false;$("selection").hidden=true;$("objective").textContent="Tap a building or walk the grounds"};
-function select(b){selected=b;selectionRing.position.set(b.x,.10,b.door.z);selectionRing.visible=true;$("selection").hidden=false;$("name").textContent=b.name;$("description").textContent=b.description;$("symbol").textContent=({keep:"♜",barracks:"⚔",forge:"⚒",farm:"♧",mine:"◆",store:"▣",camp:"⚑"})[b.id];$("objective").textContent=b.name;go(b.door.x,b.door.z)}
-$("walk").onclick=()=>{if(selected)go(selected.door.x,selected.door.z)};$("close").onclick=clearSelection;
+let selected=null, raidActive=false, combatUntil=0, combatMove="", combatOutcome=null;
+clearSelection=()=>{selected=null;selectionRing.visible=false;$("selection").hidden=true;};
+function select(b){if(raidActive)return;selected=b;selectionRing.position.set(b.x,.10,b.door.z);selectionRing.visible=true;$("selection").hidden=false;$("name").textContent=b.name;$("symbol").textContent=({keep:"♜",barracks:"⚔",forge:"⚒",farm:"♧",mine:"◆",store:"▣",camp:"⚑"})[b.id];go(b.door.x,b.door.z);refreshPanel()}
+function refreshPanel(){
+ if(!selected||!snapshot)return;
+ const b=selected.id,s=snapshot.state,l=s.levels[b],p=snapshot.production;
+ $("name").textContent=selected.name+" · "+l;
+ $("description").textContent=({mine:"+"+p.gold+" gold / day",farm:"+"+p.food+" food / day",forge:"+"+p.arms+" arms / day",barracks:s.troops+" / "+snapshot.troop_cap+" rebels",store:snapshot.capacity+" storage",camp:"Deploy your rebels",keep:"Unlock building upgrades"})[b];
+ $("upgrade").textContent=l===5?"Max level":"Upgrade · "+snapshot.upgrade_costs[b]+" ◆";
+ $("upgrade").disabled=l===5||(b!=="keep"&&l>=s.levels.keep)||s.gold<snapshot.upgrade_costs[b];
+ $("train").hidden=b!=="barracks";$("train").disabled=s.troops>=snapshot.troop_cap||s.food<3||s.arms<2;
+ $("raidStart").hidden=b!=="camp"&&b!=="keep";
+}
+$("close").onclick=clearSelection;
+$("upgrade").onclick=()=>{if(selected)command("upgrade",{building:selected.id})};
+$("train").onclick=()=>command("train");
+$("collect").onclick=()=>command("day");
+$("raidStart").onclick=$("raidQuick").onclick=()=>command("raid:start");
+for(const move of ["brace","flank","strike"])$(move).onclick=()=>{if(performance.now()>=combatUntil)command("raid:move",{move})};
+$("retreat").onclick=()=>{if(performance.now()>=combatUntil)command("raid:retreat")};
 const ray=new T.Raycaster(),mouse=new T.Vector2(),plane=new T.Plane(new T.Vector3(0,1,0),0),worldPoint=new T.Vector3();
 function cast(x,y){const r=canvas.getBoundingClientRect();mouse.set((x-r.left)/r.width*2-1,-(y-r.top)/r.height*2+1);ray.setFromCamera(mouse,camera);return ray}
-function tap(x,y){cast(x,y);let hit=ray.intersectObjects(buildings.map(b=>b.g),true).find(h=>h.object.userData.building);if(hit){const b=buildings.find(b=>b.id===hit.object.userData.building);select(b);return}if(ray.ray.intersectPlane(plane,worldPoint)){clearSelection();go(worldPoint.x,worldPoint.z)}}
+function tap(x,y){if(raidActive)return;cast(x,y);let hit=ray.intersectObjects(buildings.map(b=>b.g),true).find(h=>h.object.userData.building);if(hit){const b=buildings.find(b=>b.id===hit.object.userData.building);select(b);return}if(ray.ray.intersectPlane(plane,worldPoint)){clearSelection();go(worldPoint.x,worldPoint.z)}}
 const pointers=new Map();let drag=false,previous=null;
 function pinchData(){const [a,b]=[...pointers.values()];return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)}}
 function pan(dx,dy){let amount=viewH/Math.max(1,canvas.clientHeight)/zoom;const right=new T.Vector3(1,0,0).applyQuaternion(camera.quaternion);right.y=0;right.normalize();const up=new T.Vector3(right.z,0,-right.x);focus.addScaledVector(right,-dx*amount);focus.addScaledVector(up,dy*amount*1.35);focus.x=T.MathUtils.clamp(focus.x,-13,13);focus.z=T.MathUtils.clamp(focus.z,-11,11);updateCamera()}
@@ -155,21 +191,93 @@ function end(e,cancel=false){if(!pointers.has(e.pointerId))return;const isTap=!c
 canvas.addEventListener("pointerup",e=>end(e));canvas.addEventListener("pointercancel",e=>end(e,true));canvas.addEventListener("wheel",e=>{e.preventDefault();setZoom(zoom*Math.exp(-e.deltaY*.002))},{passive:false});
 $("zoomIn").onclick=()=>setZoom(zoom*1.2);$("zoomOut").onclick=()=>setZoom(zoom/1.2);$("center").onclick=()=>{focus.set(0,0,0);setZoom(1)};
 $("dev").hidden=!dev;$("dev").onclick=()=>{if(dev)$("developer").hidden=!$("developer").hidden};$("closeDev").onclick=()=>{$("developer").hidden=true};
-$("reinforce").onclick=()=>{if(dev&&actors.length<45){const count=actors.filter(a=>a.kind==="soldier").length;for(let i=count;i<count+6;i++)trainingUnit(i)}};
-$("quality").onclick=()=>{if(dev){renderer.shadowMap.enabled=!renderer.shadowMap.enabled;$("quality").textContent="Shadows: "+(renderer.shadowMap.enabled?"on":"off")}};$("reset").onclick=()=>{if(dev)location.reload()};
+$("sandbox").onclick=()=>{if(dev&&snapshot)command(snapshot.sandbox?"dev:close":"dev:open")};
+$("supplies").onclick=()=>{if(dev)command("dev:supplies")};
+$("quality").onclick=()=>{if(dev){renderer.shadowMap.enabled=!renderer.shadowMap.enabled;$("quality").textContent="Shadows: "+(renderer.shadowMap.enabled?"on":"off")}};
+// A second fully rendered map, not a page or text battle. The base is retained.
+const baseObjects=scene.children.filter(o=>!o.isLight);
+const savedVisibility=new Map();
+const raidTerrain=group();
+box(raidTerrain,0x6c7850,0,-.2,0,150,.4,150,false);
+box(raidTerrain,0xb8a179,0,.03,0,5,.04,32,false);
+for(let x of [-12,-8,8,12])for(let z of [-10,-4,4,10]){
+ const g=group(x,z,raidTerrain);cylinder(g,wood,0,.5,0,.2,1,.2);cone(g,0x3d6547,0,1.8,0,1,2.7,1);cone(g,0x59774a,0,2.65,0,.65,1.8,.65);
+}
+const fort=group(0,-8,raidTerrain);
+box(fort,stone,0,1.5,0,7,3,4);tower(fort,-3.7,0,2.2,4.2);tower(fort,3.7,0,2.2,4.2);
+for(let i=-3;i<=3;i++)box(fort,stone,i,3.2,2,.55,.55,.6);
+box(fort,wood,0,1,2.05,1.5,2,.12);
+for(let x of [-2.8,2.8]){box(fort,wood,x,3.2,2.3,.08,2,.08);box(fort,0x9c4239,x+.4,4,2.3,.75,.6,.08)}
+const friends=[],enemies=[];
+for(let i=0;i<8;i++){const a=actor(-3.5+(i%4)*2,5+Math.floor(i/4)*1.6,teal,"soldier");friends.push(a);raidTerrain.add(a.g);a.g.rotation.y=Math.PI}
+for(let i=0;i<8;i++){const a=actor(-3.5+(i%4)*2,-2-Math.floor(i/4)*1.6,0xa0443b,"soldier");enemies.push(a);raidTerrain.add(a.g)}
+raidTerrain.visible=false;
+function setRaid(active){
+ if(active===raidActive)return;
+ raidActive=active;clearSelection();player.route=[];player.routeIndex=0;
+ for(const o of baseObjects){if(active){savedVisibility.set(o,o.visible);o.visible=false}else{o.visible=savedVisibility.get(o)??true}}
+ if(!active)savedVisibility.clear();
+ raidTerrain.visible=active;
+ $("baseActions").hidden=active;$("battle").hidden=!active;
+ focus.set(0,0,0);setZoom(active?1.25:1);
+}
+const upgrades=new Map();
+function syncWorld(data){
+ snapshot=data;const s=data.state;
+ for(const k of ["gold","food","arms","troops"])$(k).textContent=String(s[k]);
+ $("day").textContent=(data.sandbox?"SANDBOX · ":"DAY ")+(data.sandbox?s.day:s.day)+" · "+s.victories+" WINS";
+ $("sandbox").textContent=data.sandbox?"Exit sandbox":"Open sandbox";$("supplies").disabled=!data.sandbox;
+ $("raidQuick").disabled=s.troops<3||s.food<5;$("raidStart").disabled=$("raidQuick").disabled;
+ const count=Math.min(s.troops,20);
+ while(army.length<count){const unit=trainingUnit(army.length);army.push(unit);baseObjects.push(unit.g);unit.g.visible=!raidActive}
+ for(let i=0;i<army.length;i++)army[i].g.visible=!raidActive&&i<count;
+ for(const b of buildings){
+   // Level-dependent banners beside the actual structure (immutable meshes stay batched).
+   if(!upgrades.has(b.id)){const g=group(b.x+b.w/2+.65,b.z);baseObjects.push(g);upgrades.set(b.id,g);for(let i=0;i<4;i++){const tier=group(0,0,g);box(tier,stoneDark,0,.11+i*.33,0,.47-i*.05,.24,.43-i*.04);box(tier,gold,0,.25+i*.33,0,.38-i*.04,.1,.37-i*.04)}}
+   const g=upgrades.get(b.id);g.visible=!raidActive&&s.levels[b.id]>1;g.children.forEach((m,i)=>m.visible=i<s.levels[b.id]-1);
+ }
+ if(s.raid){
+   setRaid(true);$("enemyName").textContent="Outpost "+s.raid.tier;$("enemyHP").max=s.raid.max_enemy;$("enemyHP").value=s.raid.enemy;
+   $("tell").textContent=({charge:"Charging",shield:"Shield wall",exposed:"Exposed"})[data.raid_tell];
+   for(let i=0;i<8;i++){friends[i].g.visible=i<s.troops;enemies[i].g.visible=i<Math.ceil(8*s.raid.enemy/s.raid.max_enemy)}
+ }else if(!combatOutcome){setRaid(false);for(let i=0;i<army.length;i++)army[i].g.visible=i<count;for(const b of buildings)upgrades.get(b.id).visible=s.levels[b.id]>1}
+ refreshPanel();
+ if(data.note)$("objective").textContent=data.note;
+ else $("objective").textContent=s.raid?"Royal outpost":"Tap a building";
+}
+function command(action,fields={}){
+ if(!snapshot||busy||combatOutcome||performance.now()<combatUntil)return;
+ rpc(action,fields,data=>{
+  const combat=action==="raid:move"&&data.ok;
+  if(combat){combatMove=fields.move;combatUntil=performance.now()+800;
+   if(!data.state.raid)combatOutcome=data;
+  }
+  syncWorld(data);
+ });
+}
 canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();$("faultText").textContent="The graphics context was interrupted. Reopen the app to restore the scene.";$("fault").hidden=false});
 let last=0,frames=0,windowTime=performance.now(),fps=0;
 function animate(t){const dt=Math.min(.05,last?(t-last)/1000:0);last=t;
-for(let a of actors){let moving=false;if(a.route.length&&a.routeIndex<a.route.length){let [x,z]=a.route[a.routeIndex],dx=x-a.g.position.x,dz=z-a.g.position.z,dist=Math.hypot(dx,dz);if(dist<Math.max(.05,a.speed*dt)){a.g.position.set(x,0,z);a.routeIndex++;if(a.routeIndex===a.route.length&&a.kind!=="player")a.routeIndex=0;else if(a.routeIndex===a.route.length){a.route=[];a.routeIndex=0;$("objective").textContent=selected?selected.name:"Ready"}}else{a.g.rotation.y=Math.atan2(dx,dz);a.g.position.x+=dx/dist*a.speed*dt;a.g.position.z+=dz/dist*a.speed*dt;moving=true}}
+for(let a of actors){if(raidActive&&!friends.includes(a)&&!enemies.includes(a))continue;if(!raidActive&&(friends.includes(a)||enemies.includes(a)))continue;let moving=false;if(a.route.length&&a.routeIndex<a.route.length){let [x,z]=a.route[a.routeIndex],dx=x-a.g.position.x,dz=z-a.g.position.z,dist=Math.hypot(dx,dz);if(dist<Math.max(.05,a.speed*dt)){a.g.position.set(x,0,z);a.routeIndex++;if(a.routeIndex===a.route.length&&a.kind!=="player")a.routeIndex=0;else if(a.routeIndex===a.route.length){a.route=[];a.routeIndex=0}}else{a.g.rotation.y=Math.atan2(dx,dz);a.g.position.x+=dx/dist*a.speed*dt;a.g.position.z+=dz/dist*a.speed*dt;moving=true}}
 const swing=moving?Math.sin(t/100+a.offset)*.57:(a.kind==="soldier"?Math.sin(t/420+a.offset)*.12:0);a.legL.rotation.x=swing;a.legR.rotation.x=-swing;a.armL.rotation.x=-swing*.8;a.armR.rotation.x=swing*.8;a.body.position.y=moving?Math.abs(Math.sin(t/100+a.offset))*.045:Math.sin(t/500+a.offset)*.018}
+if(raidActive){
+ const now=performance.now(),active=now<combatUntil,phase=active?Math.sin(Math.PI*(1-(combatUntil-now)/800)):0;
+ for(let i=0;i<8;i++){const f=friends[i],e=enemies[i];const x=-3.5+(i%4)*2;
+ f.g.position.set(x+(combatMove==="flank"?phase*2:0),0,5+Math.floor(i/4)*1.6-(combatMove==="brace"?0:phase*2.7));
+ e.g.position.set(x,0,-2-Math.floor(i/4)*1.6+phase*2.5);
+ f.armR.rotation.x=-phase*1.6;e.armR.rotation.x=-phase*1.35;f.armL.rotation.x=combatMove==="brace"?-phase*1.4:0;
+ e.armL.rotation.x=snapshot?.raid_tell==="shield"?-1.0:0;e.body.rotation.x=snapshot?.raid_tell==="charge"?.14:0;
+ }
+ if(!active&&combatOutcome){const finish=combatOutcome;combatOutcome=null;syncWorld(finish)}
+}
 for(let f of flags)f.rotation.y=Math.sin(t/400+f.position.x)*.13;
 for(let [i,m] of ripples.entries())m.position.z=-14+((i*1.75+t*.001)%28);
 for(let {m,origin,index} of smokePuffs){let v=(t/3400+index/5)%1;m.position.set(origin.x+v*.6,origin.y+v*1.9,origin.z+v*.25);m.scale.setScalar(.16+v*.33);m.material.opacity=Math.sin(v*Math.PI)*.23}
 flame.scale.y=.8+Math.sin(t/95)*.16;flame.rotation.y=t*.001;
 renderer.render(scene,camera);frames++;if(t-windowTime>1000){fps=Math.round(frames*1000/(t-windowTime));frames=0;windowTime=t;if(dev)$("metrics").textContent=fps+" FPS · "+renderer.info.render.calls+" draw calls · "+actors.length+" actors"}
 requestAnimationFrame(animate)}
-resize();renderer.render(scene,camera);$("loading").hidden=true;requestAnimationFrame(animate);
+resize();renderer.render(scene,camera);requestAnimationFrame(animate);rpc("state",{},data=>{syncWorld(data);$("loading").hidden=true});
 // Read-only test witness; no game state mutation and no external API.
-window.StrongholdWitness=()=>({buildings:buildings.map(b=>({id:b.id,door:[b.door.x,b.door.z],screen:(()=>{const v=b.g.position.clone().add(new T.Vector3(0,1.3,0)).project(camera);return [(v.x+1)*canvas.clientWidth/2,(1-v.y)*canvas.clientHeight/2]})()})),player:[player.g.position.x,player.g.position.z],actors:actors.length,selected:selected?.id??null,zoom,route:player.route.length,focus:[focus.x,focus.z],fps,renderer:renderer.capabilities.isWebGL2?"WebGL2":"WebGL1"});
+window.StrongholdWitness=()=>({buildings:buildings.map(b=>({id:b.id,door:[b.door.x,b.door.z],screen:(()=>{const v=b.g.position.clone().add(new T.Vector3(0,1.3,0)).project(camera);return [(v.x+1)*canvas.clientWidth/2,(1-v.y)*canvas.clientHeight/2]})()})),player:[player.g.position.x,player.g.position.z],actors:actors.length,selected:selected?.id??null,zoom,route:player.route.length,focus:[focus.x,focus.z],fps,raidActive,state:snapshot?JSON.parse(JSON.stringify(snapshot.state)):null,renderer:renderer.capabilities.isWebGL2?"WebGL2":"WebGL1"});
 } catch (err) {$("loading").hidden=true;$("fault").hidden=false;$("faultText").textContent="This device could not start the 3D scene. "+String(err.message||err).slice(0,160);console.error(err)}
 })();
