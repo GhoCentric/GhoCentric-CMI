@@ -24,13 +24,14 @@ function rpc(action,fields,callback){
 }
 try {
 const T=window.THREE;
+const Motion=window.Swordplay;
 if(!T)throw Error("Bundled renderer did not load.");
 const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:"high-performance"});
 renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.3;
 const scene=new T.Scene();scene.background=new T.Color(0x34473b);scene.fog=new T.Fog(0x34473b,65,112);
 const camera=new T.OrthographicCamera(-1,1,1,-1,.1,180);
-const focus=new T.Vector3(0,0,0);let zoom=1,viewH=31;
-function updateCamera(){const w=canvas.clientWidth,h=canvas.clientHeight;viewH= w/h<1.1?34:27;const aspect=w/Math.max(1,h);camera.left=-viewH*aspect/2/zoom;camera.right=-camera.left;camera.top=viewH/2/zoom;camera.bottom=-camera.top;camera.position.set(focus.x+35,37,focus.z+40);camera.lookAt(focus);camera.updateProjectionMatrix()}
+const focus=new T.Vector3(0,0,0);let zoom=1,viewH=31,cinematic=false;
+function updateCamera(){const w=canvas.clientWidth,h=canvas.clientHeight;viewH= w/h<1.1?34:27;const aspect=w/Math.max(1,h);camera.left=-viewH*aspect/2/zoom;camera.right=-camera.left;camera.top=viewH/2/zoom;camera.bottom=-camera.top;camera.position.set(focus.x+35,cinematic?26:37,focus.z+40);camera.lookAt(focus);camera.updateProjectionMatrix()}
 function resize(){renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);updateCamera()}
 window.addEventListener("resize",resize);
 const hemi=new T.HemisphereLight(0xffedc9,0x415a43,2.3);scene.add(hemi);
@@ -190,13 +191,13 @@ function cast(x,y){const r=canvas.getBoundingClientRect();mouse.set((x-r.left)/r
 function tap(x,y){if(raidActive){tapFormation(x,y);return}cast(x,y);let hit=ray.intersectObjects(buildings.map(b=>b.g),true).find(h=>h.object.userData.building);if(hit){const b=buildings.find(b=>b.id===hit.object.userData.building);select(b);return}if(ray.ray.intersectPlane(plane,worldPoint)){clearSelection();go(worldPoint.x,worldPoint.z)}}
 const pointers=new Map();let drag=false,previous=null;
 function pinchData(){const [a,b]=[...pointers.values()];return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)}}
-function pan(dx,dy){let amount=viewH/Math.max(1,canvas.clientHeight)/zoom;const right=new T.Vector3(1,0,0).applyQuaternion(camera.quaternion);right.y=0;right.normalize();const up=new T.Vector3(right.z,0,-right.x);focus.addScaledVector(right,-dx*amount);focus.addScaledVector(up,dy*amount*1.35);focus.x=T.MathUtils.clamp(focus.x,-13,13);focus.z=T.MathUtils.clamp(focus.z,-11,11);updateCamera()}
-function setZoom(v){zoom=T.MathUtils.clamp(v,.75,1.9);updateCamera()}
+function pan(dx,dy){if(cinematic)setCombatCamera(false);let amount=viewH/Math.max(1,canvas.clientHeight)/zoom;const right=new T.Vector3(1,0,0).applyQuaternion(camera.quaternion);right.y=0;right.normalize();const up=new T.Vector3(right.z,0,-right.x);focus.addScaledVector(right,-dx*amount);focus.addScaledVector(up,dy*amount*1.35);focus.x=T.MathUtils.clamp(focus.x,-13,13);focus.z=T.MathUtils.clamp(focus.z,-11,11);updateCamera()}
+function setZoom(v){zoom=T.MathUtils.clamp(v,.75,cinematic?4.5:1.9);updateCamera()}
 canvas.addEventListener("pointerdown",e=>{canvas.setPointerCapture(e.pointerId);if(!pointers.size)drag=false;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY});if(pointers.size===2){drag=true;previous=pinchData()}});
 canvas.addEventListener("pointermove",e=>{let p=pointers.get(e.pointerId);if(!p)return;let dx=e.clientX-p.x,dy=e.clientY-p.y;if(Math.hypot(e.clientX-p.startX,e.clientY-p.startY)>7)drag=true;p.x=e.clientX;p.y=e.clientY;if(pointers.size===2){let now=pinchData();if(previous&&previous.d>0){setZoom(zoom*now.d/previous.d);pan(now.x-previous.x,now.y-previous.y)}previous=now}else if(drag&&pointers.size===1)pan(dx,dy)});
 function end(e,cancel=false){if(!pointers.has(e.pointerId))return;const isTap=!cancel&&!drag&&pointers.size===1;pointers.delete(e.pointerId);previous=null;if(isTap)tap(e.clientX,e.clientY)}
 canvas.addEventListener("pointerup",e=>end(e));canvas.addEventListener("pointercancel",e=>end(e,true));canvas.addEventListener("wheel",e=>{e.preventDefault();setZoom(zoom*Math.exp(-e.deltaY*.002))},{passive:false});
-$("zoomIn").onclick=()=>setZoom(zoom*1.2);$("zoomOut").onclick=()=>setZoom(zoom/1.2);$("center").onclick=()=>{focus.set(0,0,0);setZoom(1)};
+$("zoomIn").onclick=()=>{if(cinematic)setCombatCamera(false);setZoom(zoom*1.2)};$("zoomOut").onclick=()=>{if(cinematic)setCombatCamera(false);setZoom(zoom/1.2)};$("center").onclick=()=>{if(cinematic)setCombatCamera(false);focus.set(0,0,0);setZoom(raidActive?1.65:1)};
 $("dev").hidden=!dev;$("dev").onclick=()=>{if(dev)$("developer").hidden=!$("developer").hidden};$("closeDev").onclick=()=>{$("developer").hidden=true};
 $("sandbox").onclick=()=>{if(dev&&snapshot)command(snapshot.sandbox?"dev:close":"dev:open")};
 $("supplies").onclick=()=>{if(dev)command("dev:supplies")};
@@ -226,7 +227,10 @@ for(let row=0;row<4;row++)for(let col=0;col<8;col++){
 }
 const selectUnitRing=new T.Mesh(new T.RingGeometry(.46,.6,24),new T.MeshBasicMaterial({color:0xffd67a,side:T.DoubleSide}));selectUnitRing.rotation.x=-Math.PI/2;selectUnitRing.position.y=.13;raidTerrain.add(selectUnitRing);selectUnitRing.visible=false;
 let formation=null,picked=-1,replay=null,replayStart=0,replayDone=false;
-const ROUND_MS=1050;
+const ROUND_MS=1250;
+let cameraPair=null,cameraRound=-1,contactWitness=[];
+function setCombatCamera(on){cinematic=on;cameraPair=null;cameraRound=-1;$("combatCamera").textContent=on?"Wide view":"Sword view";if(!on){focus.set(0,0,0);setZoom(1.65)}}
+$("combatCamera").onclick=()=>{if(replay&&!replayDone)setCombatCamera(!cinematic)};
 const bolts=[],sparks=[];
 for(let i=0;i<12;i++){const bolt=box(raidTerrain,0xf4d38c,0,0,0,.045,.045,.85,false);bolt.visible=false;bolts.push(bolt);const spark=mesh(raidTerrain,rockGeo,0xffd988,0,0,0,.09,.09,.09,false);spark.visible=false;sparks.push(spark)}
 function battleActor(side,role,x,z){
@@ -243,10 +247,11 @@ function battleActor(side,role,x,z){
  a.g.traverse(m=>{if(m.isMesh)m.castShadow=false});
  a.g.visible=false;return a;
 }
-function unitRole(a,role){a.role=role;for(const r of roles)a.gear[r].visible=r===role;for(const m of a.armR.children.slice(2,4))m.visible=role!=="archer";for(const m of a.armL.children.slice(2,4))m.visible=role==="infantry"||role==="cavalry";a.body.scale.setScalar(1);a.body.position.y=role==="cavalry"?.66:0;for(const l of [a.legL,a.legR])l.rotation.x=role==="cavalry"?-.65:0}
+function unitRole(a,role){if(a.field){Motion.setRole(a,role);Motion.pose(a,{});return}a.role=role;for(const r of roles)a.gear[r].visible=r===role;for(const m of a.armR.children.slice(2,4))m.visible=role!=="archer";for(const m of a.armL.children.slice(2,4))m.visible=role==="infantry"||role==="cavalry";a.body.scale.setScalar(1);a.body.position.y=role==="cavalry"?.66:0;for(const l of [a.legL,a.legR])l.rotation.x=role==="cavalry"?-.65:0}
+function fieldActor(side){const a=Motion.create(raidTerrain,side);a.field=true;return a}
 function ensureUnits(n,m){
- while(friends.length<n){const a=battleActor(0,"infantry",0,0);friends.push(a)}
- while(enemies.length<m){const a=battleActor(1,"infantry",0,0);enemies.push(a)}
+ while(friends.length<n){const a=fieldActor(0);friends.push(a)}
+ while(enemies.length<m){const a=fieldActor(1);enemies.push(a)}
  battleUnits.splice(0,battleUnits.length,...friends.slice(0,n),...enemies.slice(0,m));
  for(const a of [...friends,...enemies]){a.g.visible=battleUnits.includes(a);a.g.rotation.set(0,a.side?0:Math.PI,0);a.body.rotation.set(0,0,0);a.body.position.y=0}
 }
@@ -274,59 +279,87 @@ function startReplay(report){
  ensureUnits(report.deployed,report.enemy_count);report.units.forEach((u,i)=>unitRole(battleUnits[i],u[1]));
  $("formationTools").hidden=true;$("beginBattle").hidden=true;$("retreat").hidden=true;$("skipBattle").hidden=false;$("returnBase").hidden=true;
  $("objective").textContent="Battle underway";$("gold").textContent="—";$("day").textContent="FIELD BATTLE";$("enemyName").textContent="Royal defenders";$("enemyHP").max=report.enemy_count;
- focus.set(0,0,0);setZoom(1.65);drawReplay(0);
+ focus.set(0,0,0);setZoom(1.65);$("combatCamera").hidden=false;setCombatCamera(true);drawReplay(0);
 }
 function drawReplay(elapsed){
  if(!replay)return;
  const f=replay.frames,idx=Math.min(f.length-2,Math.floor(elapsed/ROUND_MS)),v=Math.min(1,(elapsed-idx*ROUND_MS)/ROUND_MS),p=f[idx][0],q=f[idx+1][0],hits=f[idx+1][1];
- const shooters=[],impact=v>=.64;
- const ease=x=>x*x*(3-2*x);
+ const impact=v>=Motion.IMPACT, ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)},attackBy=new Map(hits.map(h=>[h[0],h]));
+ const incoming=new Set(hits.map(h=>h[1])),shooters=[],living=[],poses=[];
+ // Resolve world positions before solving blades. A unit under active contact holds its ground until impact.
  for(let i=0;i<battleUnits.length;i++){
-   const a=battleUnits[i],before=p[i],after=q[i],attack=hits.find(h=>h[0]===i),dead=before[2]===0, mounted=a.role==="cavalry";
-   a.g.visible=true;
-   const dx=after[0]-before[0],dz=after[1]-before[1],moving=Math.hypot(dx,dz)>.08;
-   const travel=ease(Math.min(1,v*1.25));
-   a.g.position.set(T.MathUtils.lerp(before[0],after[0],travel),0,T.MathUtils.lerp(before[1],after[1],travel));
-   if(moving)a.g.rotation.y=Math.atan2(dx,dz);
-   const phase=Math.max(0,Math.min(1,(v-(i%4)*.035)/(.86-(i%4)*.035)));
-   const wind=phase<.36?ease(phase/.36):phase<.64?1-ease((phase-.36)/.28):0;
-   const slash=phase<.36?0:phase<.64?ease((phase-.36)/.28):1-ease((phase-.64)/.36);
-   const stride=moving?Math.sin(elapsed/105+i*1.7)*.56:0;
-   a.g.rotation.z=0;a.body.rotation.set(0,0,0);
-   a.legL.rotation.x=mounted?-.65:stride;a.legR.rotation.x=mounted?-.65:-stride;
-   a.armR.rotation.set(-.22+stride*.6,0,0);a.armL.rotation.set(-.24-stride*.5,0,0);
-   a.body.position.y=(mounted?.66:0)+(moving?Math.abs(stride)*.10:Math.sin(elapsed/300+i)*.012);
-   if(mounted)a.horseLegs.forEach((l,k)=>l.rotation.x=(k===0||k===3?1:-1)*stride);
-   if(attack&&!dead){
-     const target=p[attack[1]];a.g.rotation.y=Math.atan2(target[0]-before[0],target[1]-before[1]);
-     if(a.role==="archer"){
-       a.armL.rotation.x=-1.45;a.armR.rotation.x=-1.15;a.armR.rotation.z=-.6*wind;a.body.rotation.y=-.28*wind;shooters.push([a,target]);
-     }else{
-       const side=(i+idx)%2?1:-1;
-       a.armR.rotation.x=-.28-wind*2.6-slash*1.1;
-       a.armR.rotation.z=side*(wind*.85-slash*.9);
-       a.armL.rotation.x=a.role==="shield"?-1.25-slash*.38:-.45;
-       a.body.rotation.y=side*(-wind*.35+slash*.42);
-       const lunge=.24*Math.sin(Math.PI*slash);
-       a.g.position.x+=Math.sin(a.g.rotation.y)*lunge;a.g.position.z+=Math.cos(a.g.rotation.y)*lunge;
-     }
+   const a=battleUnits[i],before=p[i],after=q[i],attack=attackBy.get(i),dead=before[2]===0,mounted=a.role==="cavalry";
+   const travel=incoming.has(i)?ease((v-.66)/.34):ease(v);
+   const x=T.MathUtils.lerp(before[0],after[0],travel),z=T.MathUtils.lerp(before[1],after[1],travel);
+   a.g.visible=true;a.g.position.set(x,0,z);a.g.rotation.set(0,a.g.rotation.y,0);
+   const dx=after[0]-before[0],dz=after[1]-before[1],moving=Math.hypot(dx,dz)>.06;
+   if(moving&&!dead)a.g.rotation.y=Math.atan2(dx,dz);
+   if(!dead)living.push(i);
+   if(attack&&!dead){const target=p[attack[1]];a.g.rotation.y=Math.atan2(target[0]-x,target[1]-z)}
+   else if(!dead&&incoming.has(i)){const source=p[hits.find(h=>h[1]===i)[0]];a.g.rotation.y=Math.atan2(source[0]-x,source[1]-z)}
+   const fall=dead?1:after[2]===0&&impact?ease((v-Motion.IMPACT)/(1-Motion.IMPACT)):0;
+   const hit=incoming.has(i)&&impact&&!dead?Math.sin(Math.PI*Math.min(1,(v-Motion.IMPACT)/(1-Motion.IMPACT))):0;
+   poses.push({attack,dead,mounted,fall,hit,moving,baseX:x,baseZ:z});
+ }
+ // A short step into striking range is cosmetic; it returns to the saved position by the next round.
+ for(let i=0;i<battleUnits.length;i++){const a=battleUnits[i],o=poses[i];if(!o.attack||o.dead||a.role==="archer")continue;
+   const target=p[o.attack[1]],dx=target[0]-o.baseX,dz=target[1]-o.baseZ,d=Math.hypot(dx,dz)||1;
+   const advance=Math.min(o.mounted?.58:.47,Math.max(0,d-1.12));
+   const step=ease(v/Motion.IMPACT)*(1-ease((v-Motion.IMPACT)/(1-Motion.IMPACT)));
+   a.g.position.x+=dx/d*advance*step;a.g.position.z+=dz/d*advance*step;
+ }
+ contactWitness=[];
+ for(let i=0;i<battleUnits.length;i++){
+   const a=battleUnits[i],o=poses[i];let point=null;
+   if(o.attack&&!o.dead){
+     const target=battleUnits[o.attack[1]],targetPose=poses[o.attack[1]],dx=target.g.position.x-a.g.position.x,dz=target.g.position.z-a.g.position.z,d=Math.hypot(dx,dz)||1;
+     // Aim for the near surface of the opponent's torso, at mounted or standing height.
+     const world=new T.Vector3(target.g.position.x-dx/d*.13,.99+(targetPose.mounted?.76:0),target.g.position.z-dz/d*.13);
+     a.g.rotation.y=Math.atan2(dx,dz);a.g.updateMatrixWorld(true);
+     point=a.g.worldToLocal(world.clone());point.y-=o.mounted?.64:0;
+     if(a.role==="archer")shooters.push([a,world]);
    }
-   const struck=hits.some(h=>h[1]===i);
-   if(struck&&impact&&!dead){const recoil=Math.sin(Math.PI*Math.min(1,(v-.64)/.36));a.body.rotation.x=-.26*recoil;a.body.rotation.z=.26*recoil;a.armL.rotation.x-=.4*recoil;}
-   if(dead||after[2]===0&&impact){const fall=dead?1:ease(Math.min(1,(v-.64)/.36));a.g.rotation.z=1.48*fall;a.body.position.y=(mounted?.66:0)*(1-fall)+.13*fall;a.armL.rotation.x=-.35;a.armR.rotation.x=-.15;}
+   const step=o.moving?Math.sin(elapsed/115+i*1.7)*Math.min(1,Math.hypot(q[i][0]-p[i][0],q[i][1]-p[i][1])*1.6):0;
+   o.params={t:v,step,contact:point,style:Motion.styles[(i+idx)%3],fall:o.fall,fallSide:i%2?1:-1,hit:o.hit,guard:incoming.has(i)?ease(v/.40):0};
+   Motion.pose(a,o.params);
+ }
+ // Use the posed opponent's real geometry for the final sword contact, rather than center coordinates.
+ for(let i=0;i<battleUnits.length;i++){
+   const a=battleUnits[i],o=poses[i];if(!o.params.contact||a.role==="archer")continue;
+   const target=battleUnits[o.attack[1]];
+   target.g.updateMatrixWorld(true);a.g.updateMatrixWorld(true);
+   const toward=a.g.position.clone().sub(target.g.position);toward.y=0;toward.normalize();
+   const forward=new T.Vector3(Math.sin(target.g.rotation.y),0,Math.cos(target.g.rotation.y));
+   const guarded=target.role==="shield"&&toward.dot(forward)>.72;
+   const world=guarded?target.shield.localToWorld(new T.Vector3(0,.035,.09)):
+       target.torso.localToWorld(new T.Vector3(0,.10,0)).addScaledVector(toward,.13);
+   const local=a.body.worldToLocal(world.clone());
+   // Body lean/recoil is already included by worldToLocal. The renderer does not alter damage.
+   const witness=Motion.pose(a,{...o.params,contact:local});
+   contactWitness.push({i,target:o.attack[1],error:witness.contactError,phase:v,guarded});
+
  }
  for(let i=0;i<bolts.length;i++){
-   const bolt=bolts[i],s=shooters[i];bolt.visible=!!s&&v>.34&&v<.64;
-   if(bolt.visible){const [a,target]=s,phase=(v-.34)/.30;bolt.position.set(T.MathUtils.lerp(a.g.position.x,target[0],phase),.69+Math.sin(phase*Math.PI)*.65,T.MathUtils.lerp(a.g.position.z,target[1],phase));bolt.rotation.y=Math.atan2(target[0]-a.g.position.x,target[1]-a.g.position.z);bolt.rotation.x=(phase-.5)*.6}
+   const bolt=bolts[i],s=shooters[i];bolt.visible=!!s&&v>.35&&v<Motion.IMPACT;
+   if(bolt.visible){const [a,target]=s,phase=(v-.35)/(Motion.IMPACT-.35);bolt.position.set(T.MathUtils.lerp(a.g.position.x,target.x,phase),T.MathUtils.lerp(a.role==="cavalry"?1.7:1.1,target.y,phase)+Math.sin(phase*Math.PI)*.55,T.MathUtils.lerp(a.g.position.z,target.z,phase));bolt.rotation.y=Math.atan2(target.x-a.g.position.x,target.z-a.g.position.z);bolt.rotation.x=(phase-.5)*.65}
  }
  const current=impact?q:p;
- for(let i=0;i<sparks.length;i++){const spark=sparks[i],hit=hits[i];spark.visible=!!hit&&v>.64&&v<.82;if(spark.visible){const target=q[hit[1]];spark.position.set(target[0]+Math.sin(i*3.2)*.32,.77+Math.sin((v-.64)/.18*Math.PI)*.21,target[1]+Math.cos(i*3.2)*.32);spark.rotation.set(v*9,i,v*4)}}
+ for(let i=0;i<sparks.length;i++){const spark=sparks[i];spark.visible=false;/* No fake steel sparks on flesh hits. */}
  $("enemyHP").value=current.slice(replay.deployed).filter(u=>u[2]>0).length;
  const surviving=current.slice(0,replay.deployed).filter(u=>u[2]>0).length;$("troops").textContent=String(surviving);$("tell").textContent=surviving+" rebels remaining";
+ // Close camera follows a real melee event (not a separate scripted duel). Wide view can always be restored.
+ if(cinematic){
+   if(cameraRound!==idx){cameraRound=idx;const melee=hits.filter(h=>battleUnits[h[0]].role!=="archer");
+     cameraPair=melee.find(h=>cameraPair&&h[0]===cameraPair[0]&&h[1]===cameraPair[1])??melee.find(h=>cameraPair&&(h[0]===cameraPair[0]||h[1]===cameraPair[1]))??melee.sort((a,b)=>((battleUnits[a[0]].role==="cavalry"||battleUnits[a[1]].role==="cavalry")?3:0)-((battleUnits[b[0]].role==="cavalry"||battleUnits[b[1]].role==="cavalry")?3:0)+Math.hypot(p[a[0]][0]-focus.x,p[a[0]][1]-focus.z)-Math.hypot(p[b[0]][0]-focus.x,p[b[0]][1]-focus.z))[0]??null}
+   if(cameraPair){const a=battleUnits[cameraPair[0]],b=battleUnits[cameraPair[1]];focus.lerp(new T.Vector3((a.g.position.x+b.g.position.x)/2,.78,(a.g.position.z+b.g.position.z)/2),.075);zoom+=(4.0-zoom)*.075;}
+   else {focus.lerp(new T.Vector3(0,0,0),.08);zoom+=(1.65-zoom)*.08;}
+   updateCamera();
+ }
 }
 function finishReplay(){
  if(!replay||replayDone)return;drawReplay((replay.frames.length-1)*ROUND_MS);replayDone=true;
  const r=replay;
+ setCombatCamera(false);$("combatCamera").hidden=true;
  for(const bolt of [...bolts,...sparks])bolt.visible=false;
  $("skipBattle").hidden=true;$("returnBase").hidden=false;$("gold").textContent=String(snapshot.state.gold);$("troops").textContent=String(r.survivors);$("day").textContent="DAY "+snapshot.state.day+" · "+snapshot.state.victories+" WINS";
  $("enemyName").textContent=r.outcome==="victory"?"Field won":"Army defeated";
@@ -336,7 +369,7 @@ function finishReplay(){
 raidTerrain.visible=false;
 function setRaid(active){
  if(active===raidActive)return;
- raidActive=active;clearSelection();player.route=[];player.routeIndex=0;
+ raidActive=active;cinematic=false;$("combatCamera").hidden=true;clearSelection();player.route=[];player.routeIndex=0;
  for(const o of baseObjects){if(active){savedVisibility.set(o,o.visible);o.visible=false}else{o.visible=savedVisibility.get(o)??true}}
  if(!active)savedVisibility.clear();
  raidTerrain.visible=active;$("dev").disabled=active;if(active)$("developer").hidden=true;if(!active){formation=null;replay=null;replayDone=false;picked=-1;for(const bolt of [...bolts,...sparks])bolt.visible=false;}
@@ -393,6 +426,6 @@ renderer.render(scene,camera);frames++;if(t-windowTime>1000){fps=Math.round(fram
 requestAnimationFrame(animate)}
 resize();renderer.render(scene,camera);requestAnimationFrame(animate);rpc("state",{},data=>{syncWorld(data);$("loading").hidden=true});
 // Read-only test witness; no game state mutation and no external API.
-window.StrongholdWitness=()=>({buildings:buildings.map(b=>({id:b.id,door:[b.door.x,b.door.z],screen:(()=>{const v=b.g.position.clone().add(new T.Vector3(0,1.3,0)).project(camera);return [(v.x+1)*canvas.clientWidth/2,(1-v.y)*canvas.clientHeight/2]})()})),player:[player.g.position.x,player.g.position.z],actors:actors.length,selected:selected?.id??null,zoom,route:player.route.length,focus:[focus.x,focus.z],fps,raidActive,replayDone,formation:formation?JSON.parse(JSON.stringify(formation)):null,slots:slots.map(tile=>{const v=tile.position.clone().project(camera);return {slot:tile.userData.slot,screen:[(v.x+1)*canvas.clientWidth/2,(1-v.y)*canvas.clientHeight/2]}}),state:snapshot?JSON.parse(JSON.stringify(snapshot.state)):null,renderer:renderer.capabilities.isWebGL2?"WebGL2":"WebGL1"});
+window.StrongholdWitness=()=>({buildings:buildings.map(b=>({id:b.id,door:[b.door.x,b.door.z],screen:(()=>{const v=b.g.position.clone().add(new T.Vector3(0,1.3,0)).project(camera);return [(v.x+1)*canvas.clientWidth/2,(1-v.y)*canvas.clientHeight/2]})()})),player:[player.g.position.x,player.g.position.z],actors:actors.length,selected:selected?.id??null,zoom,route:player.route.length,focus:[focus.x,focus.z],fps,raidActive,replayDone,cinematic,contactWitness:JSON.parse(JSON.stringify(contactWitness)),formation:formation?JSON.parse(JSON.stringify(formation)):null,slots:slots.map(tile=>{const v=tile.position.clone().project(camera);return {slot:tile.userData.slot,screen:[(v.x+1)*canvas.clientWidth/2,(1-v.y)*canvas.clientHeight/2]}}),state:snapshot?JSON.parse(JSON.stringify(snapshot.state)):null,renderer:renderer.capabilities.isWebGL2?"WebGL2":"WebGL1"});
 } catch (err) {$("loading").hidden=true;$("fault").hidden=false;$("faultText").textContent="This device could not start the 3D scene. "+String(err.message||err).slice(0,160);console.error(err)}
 })();
