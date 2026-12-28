@@ -18,7 +18,7 @@ for(const role of ["infantry","shield","cavalry","archer"]){
 }
 M.setRole(r,"infantry");
 const winds=M.styles.map(style=>M.pose(r,{t:.30,contact:V(0,.99,1.15),style}).hilt.toArray().map(v=>v.toFixed(3)).join(","));
-assert.equal(new Set(winds).size,3);
+assert.equal(new Set(winds).size,M.styles.length);
 M.pose(r,{fall:1});assert.ok(Math.abs(r.body.rotation.z)>1.4);
 console.log("SWORDPLAY_ASSET=PASS",samples,"poses; fixed bone lengths, distinct clips, rigid blade and impact geometry");
 
@@ -45,3 +45,11 @@ assert.equal(new Set(coat.map(x=>x.split("|").slice(1).join("|"))).size>=4,true)
 M.pose(r,{});assert(r.head.visible&&!r.lostHead.visible&&r.legs[1].upper.visible);
 M.setRole(r,"cavalry");M.pose(r,{gallop:{phase:2,weight:1}});assert(r.horseKnees.some(k=>k.rotation.x>.2));
 console.log("CHOREOGRAPHY=PASS phase anchors, distinct casualties, effects reset and articulated horse knees");
+
+// Idle and wounded figures remain independently alive without altering blade contact.
+const idleRig=M.create(new T.Group(),0);M.setRole(idleRig,"shield");
+M.pose(idleRig,{idle:0,identity:3,guard:0});const low=idleRig.shield.position.y,chest=idleRig.torso.position.clone();
+M.pose(idleRig,{idle:900,identity:3,guard:1});assert.ok(idleRig.shield.position.y>low+.12);assert.ok(idleRig.torso.position.distanceTo(chest)>.003);
+M.pose(idleRig,{idle:0,identity:7,fall:1,casualty:"kneel",crawlTime:0});const wounded=idleRig.torso.position.clone();
+M.pose(idleRig,{idle:800,identity:7,fall:1,casualty:"kneel",crawlTime:800});assert.ok(idleRig.torso.position.distanceTo(wounded)>.003);
+console.log("IDLE_AND_WOUNDED_BREATHING=PASS raised shield, independent torso motion");

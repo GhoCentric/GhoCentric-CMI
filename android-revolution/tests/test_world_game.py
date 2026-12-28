@@ -53,7 +53,7 @@ class WorldTests(unittest.TestCase):
         before=self.w.state["food"];self.ok("raid:start");self.ok("raid:retreat")
         self.assertEqual(self.w.state["food"],before)
     def test_old_active_migration(self):
-        original=self.w.state.copy();original.pop("roster");original["version"]=1;original["raid"]={"tier":1,"round":2,"enemy":8,"max_enemy":16,"last":"brace"};original["food"]=25
+        original=self.w.state.copy();original.pop("roster");original.pop("reserve");original.pop("royal");original["version"]=1;original["raid"]={"tier":1,"round":2,"enemy":8,"max_enemy":16,"last":"brace"};original["food"]=25
         self.w.save(original);reloaded=World(self.path)
         self.assertIsNone(reloaded.state["raid"]);self.assertEqual(reloaded.state["food"],30)
         self.assertEqual(reloaded.state["troops"],original["troops"])
@@ -104,7 +104,7 @@ class WorldTests(unittest.TestCase):
         from world_game import surviving_roster
         r=json.loads((Path(__file__).parent/"legacy_battle_report.json").read_text())
         self.assertLessEqual(len(r["frames"]),37)
-        s=self.w.state.copy();s.pop("roster");s["version"]=1
+        s=self.w.state.copy();s.pop("roster");s.pop("reserve");s.pop("royal");s["version"]=1
         s["troops"]=r["survivors"];s["raid"]={"tier":1,"stage":"report","report":r}
         self.w.save(s)
         migrated=World(self.path).state
@@ -250,6 +250,93 @@ class WorldTests(unittest.TestCase):
                         self.assertEqual(p[2],max(0,a[0][i][2]-sum(d for a0,j,d in b[1] if j==i)))
                         self.assertTrue(-12<=p[0]<=12 and -12<=p[1]<=12)
         print("V4_REPLAY_MATRIX=PASS 15 deterministic battle pairs, damage accounting and ranged cooldown")
+    def test_v2_migration_preserves_roster_resources_and_report(self):
+        from world_game import legacy_initial
+        s=legacy_initial();s.update(day=211,gold=155,food=125,arms=150,victories=17)
+        s["levels"].update(keep=5,barracks=5,forge=5)
+        s["roster"]=["shield","archer"]*16;s["troops"]=32
+        self.w.save(s);w=World(self.path)
+        self.assertEqual(w.state,dict(s,version=3,reserve=[],royal=[]))
+        self.assertEqual(World(self.path).state,w.state)
+
+    def test_build11_active_report_migration(self):
+        from world_game import legacy_initial,surviving_roster
+        r=json.loads((Path(__file__).parent/"build11_battle_report.json").read_text())
+        s=legacy_initial();s["levels"].update(keep=5,barracks=5);s.update(troops=r["survivors"],roster=surviving_roster(r),raid={"tier":3,"stage":"report","report":r})
+        self.w.save(s);w=World(self.path)
+        self.assertEqual(w.state,dict(s,version=3,reserve=[],royal=[]))
+        self.assertFalse(w.view()["can_reinforce"]);self.assertTrue(w.dispatch({"action":"raid:return"})["ok"])
+
+    def test_independent_training_and_swap(self):
+        self.ok("train",role="archer",group="reserve")
+        self.ok("train",role="knight",group="royal")
+        s=self.w.state
+        self.assertEqual((s["troops"],s["reserve"],s["royal"]),(7,["archer"],["knight"]))
+        self.assertEqual((s["gold"],s["food"],s["arms"]),(75,21,5))
+        raw=self.path.read_bytes()
+        for req in (dict(role="knight",group="reserve"),dict(role="archer",group="royal"),dict(role="archer",group="unknown")):
+            self.assertFalse(self.call("train",**req)["ok"]);self.assertEqual(self.path.read_bytes(),raw)
+        self.ok("army:swap")
+        self.assertEqual(self.w.state["roster"],["archer"]);self.assertEqual(len(self.w.state["reserve"]),7)
+        self.assertEqual(World(self.path).state,self.w.state)
+
+    def test_v5_second_assault_retains_wounds_positions_deaths_and_ram(self):
+        from world_game import roster_for,valid
+        from copy import deepcopy
+        s=self.w.state;s.update(troops=5,roster=roster_for(5),reserve=roster_for(32),royal=["knight","royal_guard"],food=100)
+        s["levels"].update(keep=5,barracks=5)
+        f=self.ok("raid:start")["formation"]
+        with patch("world_game.randbits",return_value=12345):
+            a=self.ok("raid:battle",formation=f)
+        first=a["state"]["raid"]["report"];self.assertEqual(first["outcome"],"defeat");self.assertTrue(a["can_reinforce"])
+        self.assertLess(first["enemies"],first["enemy_count"]);self.assertGreater(first["ram"][-1][0],0)
+        self.assertEqual(a["state"]["victories"],0);self.assertEqual(a["state"]["reserve"],roster_for(32))
+        self.w=World(self.path,True)
+        with patch("world_game.randbits",return_value=12345):
+            b=self.ok("raid:reinforce")
+        second=b["state"]["raid"]["report"]
+        self.assertEqual(second["outcome"],"victory")
+        self.assertEqual(second["frames"][0][0][32:],first["frames"][-1][0][5:])
+        self.assertEqual(second["ram"][0],first["ram"][-1]);self.assertEqual(second["ram"][-1],[20,3])
+        self.assertEqual(b["state"]["roster"],a["state"]["roster"]);self.assertEqual(b["state"]["royal"],s["royal"])
+        self.assertEqual(b["state"]["victories"],1);self.assertEqual(b["state"]["gold"],145)
+        self.assertEqual(b["state"]["food"],90);self.assertFalse(b["can_reinforce"])
+        self.assertEqual(World(self.path).state,b["state"])
+        raw=self.path.read_bytes();self.assertFalse(self.call("raid:reinforce")["ok"]);self.assertEqual(self.path.read_bytes(),raw)
+        forged=deepcopy(b["state"]);forged["raid"]["report"]["ram"][0]=[0,0];self.assertFalse(valid(forged))
+        forged=deepcopy(b["state"]);forged["raid"]["report"]["frames"][0][0][32][2]=15;self.assertFalse(valid(forged))
+        self.ok("raid:return");self.assertIsNone(self.w.state["raid"])
+
+    def test_v5_second_defeat_forces_retreat_royals_safe(self):
+        from world_game import roster_for
+        s=self.w.state;s.update(troops=3,roster=roster_for(3),reserve=roster_for(3),royal=["executioner"],victories=8)
+        f=self.ok("raid:start")["formation"]
+        with patch("world_game.randbits",return_value=1):
+            a=self.ok("raid:battle",formation=f);b=self.ok("raid:reinforce")
+        self.assertTrue(a["can_reinforce"]);self.assertFalse(b["can_reinforce"])
+        self.assertEqual(b["state"]["raid"]["report"]["outcome"],"defeat")
+        self.assertEqual(b["state"]["royal"],["executioner"]);self.assertEqual(b["state"]["victories"],8)
+        self.assertFalse(self.call("raid:reinforce")["ok"]);self.ok("raid:return")
+
+    def test_v5_guard_counterfire_and_trace_matrix(self):
+        from world_game import valid_report,surviving_roster
+        from raid_battle import shot_distance,TOWER_COUNTER_RANGE
+        guarded=counter=0
+        for n,tier,forge in ((8,1,1),(32,4,5),(32,5,1),(3,5,1)):
+            for seed in (1,12345):
+                r=simulate(default_formation(n),tier,forge,seed,siege=True)
+                self.assertEqual(r,simulate(default_formation(n),tier,forge,seed,siege=True))
+                self.assertTrue(valid_report(r,tier,surviving_roster(r)))
+                guarded+=sum(len(g) for g in r["guards"])
+                for a,b in zip(r["frames"],r["frames"][1:]):
+                    for i,j,d in b[1]:
+                        if i<n<=j and a[0][j][1]==-12:
+                            self.assertEqual(r["units"][i][1],"archer")
+                            self.assertLessEqual(shot_distance(a[0][i],a[0][j],False,True),TOWER_COUNTER_RANGE+.02)
+                            counter+=1
+        self.assertGreater(guarded,0);self.assertGreater(counter,0)
+        print("V5_GUARD_FRAMES",guarded,"TOWER_COUNTER_SHOTS",counter)
+
     def test_bad_save_preserved(self):
         self.path.write_text('{"version":1}')
         with self.assertRaises(ValueError): World(self.path)

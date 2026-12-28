@@ -33,3 +33,23 @@ assert.equal(S.sample(long,long.open+1350).phase,"breached");
 assert.equal(S.sample(long,long.open+1350).rush,0);
 assert.equal(S.sample(long,long.rushStart+500).phase,"rush");
 console.log("BREACH_CONCURRENT_WITH_COMBAT=PASS");
+const Army=require('../app/src/main/assets/army_view.js')(T);
+const reserves=Army.formation(Array(32).fill("shield"),Array(12).fill("knight"),null);
+assert.equal(reserves.length,45);assert.equal(reserves.filter(x=>x.role==="king").length,1);
+assert.equal(new Set(reserves.map(x=>[x.x,x.z].join(","))).size,45);
+const parent=new T.Group(),av=Army.create(parent);av.draw(reserves,0);
+assert.equal(parent.children.length,7);
+const before=parent.children.map(x=>x.count);av.draw(reserves,900);assert.deepEqual(parent.children.map(x=>x.count),before);
+av.draw(reserves,30000,0,30000);assert.equal(parent.children.reduce((n,x)=>n+x.count,0),0);
+for(let rank=0;rank<77;rank++){
+ const start=Army.entry(9,15,rank,0),end=Army.entry(9,15,rank,40000);
+ assert.equal(start.x,9);assert.equal(start.z,15);assert.equal(end.visible,false);
+ for(let t=0;t<40000;t+=100){const q=Army.entry(9,15,rank,t);if(q.z<=-11.5&&q.z>=-12.8)assert.ok(Math.abs(q.x)<1.67);}
+}
+const committed={rules:"siege_v5",outcome:"defeat",survivors:1,ram:[[19,0],[20,0],[20,1],[20,2],[20,3]],frames:[],enemy_count:5};
+let plan=S.timeline(committed,850,.62);
+assert.equal(S.sample(plan,0).route,.95);assert.equal(S.sample(plan,plan.duration).opening,1);
+model.update(S.sample(plan,plan.duration),plan.duration);assert(model.doors.every(x=>!x.visible));
+plan=S.timeline({...committed,ram:[[20,3],[20,3]],outcome:"victory"},850,.62,77);
+assert.equal(S.sample(plan,0).opening,1);assert.equal(S.sample(plan,plan.duration).rush,1);
+console.log("COMMITTED_RAM_AND_ARMY_VIEW=PASS carryover, broken gate, 77 queued entrances, 7 instanced batches");

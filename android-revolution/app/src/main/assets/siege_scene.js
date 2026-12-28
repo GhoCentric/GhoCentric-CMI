@@ -5,7 +5,18 @@ const clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>{x=clamp(x);return x*x*(3-2*x)}
 const GATE_Z=-11.5,RAM_START=11,RAM_END=-8.75;
 // Fixed-step path; casualties change target speed, never interpolate the ram to a deadline.
 const STEP_MS=50, MAX_SPEED=1.85, DIST=RAM_START-RAM_END;
-function timeline(report,roundMs,impact){
+function timeline(report,roundMs,impact,entryCount=report.survivors){
+ if(report.rules==="siege_v5"){
+   const track=report.ram,fieldEnd=(track.length-1)*roundMs;
+   const time=predicate=>{const i=track.findIndex(predicate);return i<0?Infinity:i*roundMs};
+   const hit=time(p=>p[1]>0),open=time(p=>p[1]===3),cleared=report.outcome==="victory";
+   const initiallyOpen=track[0][1]===3,openingEnd=initiallyOpen?0:open+1350;
+   const rushStart=cleared?Math.max(fieldEnd,openingEnd):Infinity;
+   // Two lanes, independently queued. No battle logic is run for reserve visuals.
+   const rushDuration=7500+Math.ceil(entryCount/2)*420;
+   return {track,roundMs,fieldEnd,hit,open,initiallyOpen,rushStart,rushDuration,cleared,
+      duration:cleared?rushStart+rushDuration:Math.max(fieldEnd,Number.isFinite(openingEnd)?openingEnd:0)};
+ }
  const fieldEnd=(report.frames.length-1)*roundMs,n=report.enemy_count,legacy=!["siege_v1","siege_v2","siege_v3","siege_v4"].includes(report.rules);
  const first=predicate=>{for(let i=1;i<report.frames.length;i++){const n=report.frames[i][0].slice(report.deployed).filter(u=>u[2]>0).length;if(predicate(n))return (i-1+impact)*roundMs;}return Infinity};
  const start=legacy?Infinity:first(a=>4*a<=3*n),half=legacy?Infinity:first(a=>2*a<=n),below=legacy?Infinity:first(a=>2*a<n);
@@ -28,6 +39,18 @@ function timeline(report,roundMs,impact){
  return {start,half,below,hit,open,rushStart,fieldEnd,cleared,path,duration:cleared?rushStart+5150:fieldEnd};
 }
 function sample(tl,elapsed){
+ if(tl.track){
+   const t=Math.max(0,elapsed),u=Math.min(t/tl.roundMs,tl.track.length-1),i=Math.floor(u),a=tl.track[i],b=tl.track[Math.min(i+1,tl.track.length-1)];
+   const route=(a[0]+(b[0]-a[0])*(u-i))/20,damage=a[1];
+   const opening=tl.initiallyOpen?1:ease((t-tl.open)/1350),rush=tl.cleared?clamp((t-tl.rushStart)/tl.rushDuration):0;
+   const stroke=b[1]>a[1]?Math.sin(Math.PI*(u-i)):0;
+   let phase=route>0?"approach":"ready";
+   if(route===1)phase="strike";
+   if(opening>0)phase=opening===1?"breached":"opening";
+   if(t>=tl.rushStart)phase="rush";
+   if(!tl.cleared&&t>=tl.fieldEnd)phase="held";
+   return {route,damage,opening,rush,phase,stroke,speed:(b[0]-a[0])*DIST/20*1000/tl.roundMs,committed:true};
+ }
  const t=Math.max(0,elapsed),at=Math.min(t,tl.cleared?t:tl.fieldEnd),i=Math.min(tl.path.length-1,Math.floor(at/STEP_MS));
  const a=tl.path[i],b=tl.path[Math.min(i+1,tl.path.length-1)],dist=a+(b-a)*clamp(at/STEP_MS-i);
  let phase=dist>0?"approach":"ready",route=dist/DIST,stroke=0,opening=0,rush=0;
@@ -78,13 +101,14 @@ function create(parent){
  box(fort,0x8e8f7e,0,4.32,0,4.45,.56,1.9);for(let j=0;j<6;j++)rock((j-2.5)*.78,4.81,.70,.50,.55,.62);
  // Dark inner corridor and rear courtyard, not a painted door on a solid wall.
  box(fort,0x9b957f,0,.015,-3.2,3.32,.03,7.6);for(let s of [-1,1])box(fort,0x777c70,s*2.02,1.6,-1.7,.55,3.2,3.7);
- const doors=[],hinges=[];
+ const doors=[],hinges=[],debris=[];
  for(let s of [-1,1]){
    const pivot=group(fort,s*1.67,0,1.0);hinges.push(pivot);doors.push(pivot);
    for(let j=0;j<7;j++){const x=-s*(.12+j*.235),worldX=s*1.67+x,h=2.10+Math.sqrt(Math.max(0,1.64*1.64-worldX*worldX));box(pivot,j%2?0x77543a:wood,x,h/2,0,.23,h,.19);box(pivot,0x9d7652,x-.075,h/2,.108,.025,h*.95,.025)}
    for(let y of [.58,1.44,2.25]){box(pivot,iron,-s*.81,y,.135,1.57,.13,.085,.4);for(let j=0;j<5;j++)mesh(pivot,cylGeo,gold,-s*(.17+j*.32),y,.19,.045,.025,.045,.4).rotation.x=Math.PI/2}
    box(pivot,iron,-s*1.43,1.13,.23,.14,.18,.12,.4);
  }
+ for(let i=0;i<12;i++){const sign=i%2?1:-1,m=box(fort,i%3?wood:iron,sign*(1.65+(i%3)*.19),.075,1.0-(i%5)*.35,.18,.14,.65);m.rotation.y=sign*(.35+i*.31);m.visible=false;debris.push(m)}
  batched(fort,records,boxGeo);
  // Tower-top sentries use ladders aligned with the front of each gate tower.
  for(const x of [-4.8,4.8]){
@@ -157,6 +181,9 @@ function create(parent){
      Motion.pose(a,{step:moving||phase==="rush"?Math.sin((phase==="rush"?elapsed/100:route*DIST*8)+i)*Math.min(1,phase==="rush"?1:(state.speed??0)/.85):0,carry:phase!=="rush",work:working?stroke:0});a.sword.visible=false;
    }
    hinges[0].rotation.y=opening*1.43;hinges[1].rotation.y=-opening*1.43;
+   for(const door of doors)door.visible=!(state.committed&&opening>=.99);
+   for(let i=0;i<debris.length;i++)debris[i].visible=!!state.committed&&(state.damage>=3||i<state.damage*3);
+
    for(let i=0;i<dust.length;i++){const m=dust[i],active=working&&stroke>.84;m.visible=active;if(active){const d=(1-stroke)*2;m.position.set(Math.sin(i*3.3)*(.18+d),.72+i%3*.19+d,GATE_Z+.17+d);m.scale.setScalar(.085+d*.08)}}
  }
  update({phase:"ready",route:0,stroke:0,opening:0,rush:0},0);
