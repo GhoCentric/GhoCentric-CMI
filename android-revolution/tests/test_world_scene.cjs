@@ -23,7 +23,7 @@ function harness(dev,initialTroops){
   constructor(){this.shadowMap={};this.capabilities={isWebGL2:true};this.info={render:{calls:1}}}
   setPixelRatio(){}setSize(){}render(scene,camera){scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);renderCount++}
  }};
- delete global.StrongholdWitness;global.Swordplay=require(path.join(root,"swordplay.js"))(THREE);global.SiegeScene=require(path.join(root,"siege_scene.js"))(THREE,global.Swordplay);
+ delete global.StrongholdWitness;global.Swordplay=require(path.join(root,"swordplay.js"))(THREE);global.SiegeScene=require(path.join(root,"siege_scene.js"))(THREE,global.Swordplay);global.BattleMotion=require(path.join(root,"battle_motion.js"));
  require("node:vm").runInThisContext(fs.readFileSync(path.join(root,"stronghold.js"),"utf8"),{filename:"stronghold.js"});
  assert.equal(get("fault").hidden,true,get("faultText").textContent);
  assert.equal(typeof global.StrongholdWitness,"function");
@@ -59,6 +59,7 @@ c.events.pointerup({pointerId:1,clientX:470,clientY:230});
 assert.ok(Math.abs(dev.w().focus[0])>.1);
 dev.get("zoomIn").onclick();assert.ok(dev.w().zoom>1);dev.get("center").onclick();assert.equal(dev.w().zoom,1);
 dev.get("quality").onclick();assert.equal(dev.get("quality").textContent,"Shadows: off");
+dev.get("perfToggle").onclick();assert.equal(dev.get("perfHud").hidden,false);assert.ok(dev.w().performance.p95>0);
 dev.tap(...keep.screen);
 dev.get("upgrade").onclick();assert.equal(dev.w().state.levels.keep,2);
 dev.tap(...barracks.screen);dev.get("trainArcher").onclick();assert.equal(dev.w().state.troops,8);assert.equal(dev.w().state.roster.at(-1),"archer");
@@ -69,7 +70,7 @@ const original=dev.w().formation;
 assert.equal(dev.w().slots.length,48);assert.equal(dev.get("beginBattle").disabled,true);
 dev.get("beginBattle").onclick();assert.equal(dev.w().state.raid.stage,"deploy");
 const slot=dev.w().slots.find(s=>s.slot[0]===5&&s.slot[1]===0);
-dev.get("deploy-archer").onclick();const archerIndex=original.findIndex(u=>u[0]==="archer");dev.tap(...slot.screen);assert.deepEqual(dev.w().formation[archerIndex].slice(1),[5,0]);assert.equal(dev.w().reserveCounts.archer,original.filter(u=>u[0]==="archer").length-1);assert.equal(dev.w().wallArchers,1);
+dev.get("deploy-archer").onclick();const archerIndex=original.findIndex(u=>u[0]==="archer");dev.tap(...slot.screen);assert.deepEqual(dev.w().formation[archerIndex].slice(1),[5,0]);assert.equal(dev.w().reserveCounts.archer,original.filter(u=>u[0]==="archer").length-1);assert.equal(dev.w().wallArchers,1);assert.deepEqual(dev.w().unitPositions.filter(u=>u.role==="archer"&&u.xyz[1]>5).map(u=>u.xyz),[[-4.8,BattleMotion.TOWER_Y,-12]]);
 assert.equal(dev.w().formation[0][0],original[0][0]);assert.equal(dev.get("archer").onclick,undefined);
 dev.get("autoDeploy").onclick();assert.equal(dev.get("beginBattle").disabled,false);
 const full=dev.w().formation;assert.equal(new Set(full.map(u=>u.slice(1).join(","))).size,full.length);
@@ -99,6 +100,8 @@ assert.deepEqual(dev.nav,[]);
 const rest=harness(false,2);assert.equal(rest.get("dev").hidden,true);
 assert.equal(rest.get("raidQuick").textContent,"Recruit 1 more");rest.get("raidQuick").onclick();assert.equal(rest.w().selected,"barracks");rest.get("train").onclick();assert.equal(rest.w().state.troops,3);rest.get("raidQuick").onclick();assert.equal(rest.w().raidActive,true);rest.get("retreat").onclick();assert.equal(rest.w().raidActive,false);
 const large=harness(true,32);large.get("raidQuick").onclick();large.get("autoDeploy").onclick();assert.equal(new Set(large.w().formation.map(u=>u.slice(1).join(","))).size,32);const epoch=large.time();large.get("beginBattle").onclick();const largeReport=large.w().state.raid.report;
+assert.equal(large.w().wallArchers,2);
+assert.deepEqual(large.w().unitPositions.filter(u=>u.role==="archer"&&u.xyz[1]>5).map(u=>u.xyz),[[-4.8,BattleMotion.TOWER_Y,-12],[4.8,BattleMotion.TOWER_Y,-12]]);
 let largeSamples=0,largeMax=0,bindCount=0,bindMax=0;
 for(let i=0;i<largeReport.frames.length-1;i++){large.sampleAt(epoch+(i+.27)*1100);for(const h of large.w().contactWitness.filter(h=>h.bind)){bindCount++;bindMax=Math.max(bindMax,h.bindError)}
  large.sampleAt(epoch+(i+.62)*1100);for(const h of large.w().contactWitness){largeSamples++;largeMax=Math.max(largeMax,h.error)}}

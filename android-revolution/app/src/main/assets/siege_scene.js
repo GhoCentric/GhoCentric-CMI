@@ -6,7 +6,7 @@ const GATE_Z=-11.5,RAM_START=11,RAM_END=-8.75;
 // Fixed-step path; casualties change target speed, never interpolate the ram to a deadline.
 const STEP_MS=50, MAX_SPEED=1.85, DIST=RAM_START-RAM_END;
 function timeline(report,roundMs,impact){
- const fieldEnd=(report.frames.length-1)*roundMs,n=report.enemy_count,legacy=!["siege_v1","siege_v2"].includes(report.rules);
+ const fieldEnd=(report.frames.length-1)*roundMs,n=report.enemy_count,legacy=!["siege_v1","siege_v2","siege_v3"].includes(report.rules);
  const first=predicate=>{for(let i=1;i<report.frames.length;i++){const n=report.frames[i][0].slice(report.deployed).filter(u=>u[2]>0).length;if(predicate(n))return (i-1+impact)*roundMs;}return Infinity};
  const start=legacy?Infinity:first(a=>4*a<=3*n),half=legacy?Infinity:first(a=>2*a<=n),below=legacy?Infinity:first(a=>2*a<n);
  const cleared=!legacy&&report.outcome==="victory"&&report.enemies===0&&report.survivors>0;
@@ -86,7 +86,12 @@ function create(parent){
    box(pivot,iron,-s*1.43,1.13,.23,.14,.18,.12,.4);
  }
  batched(fort,records,boxGeo);
- // Wall sentries have a visible descent ladder on the front face.
+ // Tower-top sentries use ladders aligned with the front of each gate tower.
+ for(const x of [-4.8,4.8]){
+   for(const side of [-1,1])box(site,wood,x+side*.24,2.82,-10.70,.075,5.64,.085);
+   for(let j=0;j<18;j++)box(site,wood,x,.15+j*.32,-10.64,.54,.065,.09);
+ }
+ // Legacy curtain-wall sentry ladders remain for older saved reports.
  for(const x of [-8.3,8.3]){
    for(const side of [-1,1])box(site,wood,x+side*.24,2.0,-11.37,.075,4.0,.085);
    for(let j=0;j<12;j++)box(site,wood,x,.16+j*.32,-11.31,.54,.065,.09);

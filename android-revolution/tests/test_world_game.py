@@ -126,6 +126,19 @@ class WorldTests(unittest.TestCase):
         from world_game import surviving_roster
         s=self.w.state.copy();s["roster"]=surviving_roster(legacy);s["troops"]=legacy["survivors"];s["raid"]={"tier":1,"stage":"report","report":legacy}
         self.assertTrue(valid(s));self.w.save(s);self.assertEqual(World(self.path).state,s)
+    def test_build09_report_preserved(self):
+        from world_game import surviving_roster,valid
+        r=json.loads((Path(__file__).parent/"build09_battle_report.json").read_text())
+        self.assertEqual(r["rules"],"siege_v2")
+        state=self.w.state.copy()
+        state.update(troops=r["survivors"],roster=surviving_roster(r),raid={"tier":1,"stage":"report","report":r})
+        self.assertTrue(valid(state));self.w.save(state)
+        previous=self.path.read_bytes()
+        reloaded=World(self.path)
+        self.assertEqual(reloaded.state,state)
+        self.assertEqual(self.path.read_bytes(),previous)
+        self.assertTrue(reloaded.dispatch({"action":"raid:return"})["ok"])
+        self.assertEqual(reloaded.state["roster"],state["roster"])
     def test_extended_deployment(self):
         f=default_formation(32)
         self.assertTrue(valid_formation(f,32))
@@ -136,29 +149,43 @@ class WorldTests(unittest.TestCase):
         invalid[0][1]=-1
         self.assertFalse(valid_formation(invalid,32))
         report=simulate(f,4,5,12345)
-        self.assertAlmostEqual(report["frames"][0][0][0][0],8.525,places=2)
+        self.assertAlmostEqual(report["frames"][0][0][0][0],9.9,places=2)
         self.assertEqual([u[1] for u in report["units"][:32]],[u[0] for u in f])
     def test_paired_melee_and_wall_archers(self):
         from collections import Counter
         from raid_battle import wall_slots, STATS
         n=32
         r=simulate(default_formation(n),4,5,12345)
-        self.assertEqual(r["rules"],"siege_v2")
+        self.assertEqual(r["rules"],"siege_v3")
         self.assertEqual(r["outcome"],"victory")
         self.assertGreater(STATS["cavalry"][4],2*STATS["infantry"][4])
         wall=[n+i for i in wall_slots(r["enemy_count"])]
         self.assertEqual(len(wall),2)
         self.assertTrue(all(r["frames"][0][0][i][1]==-12 for i in wall))
-        wall_shots=0; bashes=0
+        self.assertEqual([r["frames"][0][0][i][0] for i in wall],[-4.8,4.8])
+        wall_shots=0; bashes=0; last_arrow={}
+        from raid_battle import ARCHER_RECOVERY, TOWER_DESCENT
         for turn,(a,b) in enumerate(zip(r["frames"],r["frames"][1:])):
             melee=Counter(j for i,j,d in b[1] if r["units"][i][1]!="archer")
             self.assertLessEqual(max(melee.values(),default=0),1)
             for i,j,d in b[1]:
+                if r["units"][i][1]=="archer":
+                    self.assertGreaterEqual(turn-last_arrow.get(i,-ARCHER_RECOVERY),ARCHER_RECOVERY)
+                    last_arrow[i]=turn
                 if i in wall and a[0][i][1]==-12 and d>0:wall_shots+=1
                 if r["units"][i][1]=="shield" and d>0 and (turn+i)%3==0:bashes+=1
             for i in wall:
                 if a[0][i][1]==-12:
+                    if a[0][i][2]>0 and b[0][i][1]!=-12:
+                        self.assertEqual(b[0][i][1],TOWER_DESCENT[0])
+                        self.assertFalse(any(p[2]>0 for j,p in enumerate(a[0]) if j>=n and j not in wall))
                     self.assertTrue(all(r["units"][h[0]][1]=="archer" for h in b[1] if h[1]==i))
+        for i in wall:
+            stages=list(dict.fromkeys(f[0][i][1] for f in r["frames"]))
+            self.assertEqual(stages[:5],[-12,*TOWER_DESCENT])
+            for before,after in zip(r["frames"],r["frames"][1:]):
+                if before[0][i][1] in TOWER_DESCENT[:-1]:
+                    self.assertFalse(any(h[0]==i or h[1]==i for h in after[1]))
         self.assertGreater(wall_shots,0)
         self.assertGreater(bashes,0)
         self.assertTrue(all(r["frames"][-1][0][i][2]==0 for i in wall))
