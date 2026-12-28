@@ -25,3 +25,23 @@ console.log("SWORDPLAY_ASSET=PASS",samples,"poses; fixed bone lengths, distinct 
 M.pose(r,{fall:1,disarmed:true});assert.equal(r.sword.visible,false);M.pose(r,{});assert.equal(r.sword.visible,true);
 
 M.setRole(r,"shield");M.pose(r,{t:.62,bash:true,contact:V(0,1.0,1.1)});assert(r.shield.position.z>.35);
+
+// Different windup tempos must not move the authoritative impact or blade bind.
+for(const variant of [-1,-.5,0,.5,1]){
+ for(const t of [0,M.BIND,M.IMPACT,1])assert.ok(Math.abs(M.choreoTime(t,variant)-t)<1e-10);
+ let previous=-1;
+ for(let i=0;i<=100;i++){const t=M.choreoTime(i/100,variant);assert(t>=previous);previous=t}
+}
+assert.notEqual(M.choreoTime(.13,-1),M.choreoTime(.13,1));
+M.setRole(r,"infantry");
+const coat=[];
+for(const casualty of ["sit","kneel","crawl","pain","execution",null]){
+ M.pose(r,{fall:1,casualty,crawlTime:800,variant:.5});
+ assert.equal(r.head.visible,casualty!=="execution");
+ assert.equal(r.lostHead.visible,casualty==="execution");
+ coat.push([casualty,r.torso.position.y,r.body.rotation.x,r.body.rotation.z,r.legs[1].upper.visible].join("|"));
+}
+assert.equal(new Set(coat.map(x=>x.split("|").slice(1).join("|"))).size>=4,true);
+M.pose(r,{});assert(r.head.visible&&!r.lostHead.visible&&r.legs[1].upper.visible);
+M.setRole(r,"cavalry");M.pose(r,{gallop:{phase:2,weight:1}});assert(r.horseKnees.some(k=>k.rotation.x>.2));
+console.log("CHOREOGRAPHY=PASS phase anchors, distinct casualties, effects reset and articulated horse knees");

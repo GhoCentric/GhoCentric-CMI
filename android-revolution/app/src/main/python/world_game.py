@@ -55,7 +55,7 @@ def valid(s):
     report=r["report"]
     if type(report) is not dict:return False
     legacy_fields={"seed","units","frames","outcome","survivors","enemies","deployed","enemy_count"}
-    siege=report.get("rules") in ("siege_v1","siege_v2","siege_v3")
+    siege=report.get("rules") in ("siege_v1","siege_v2","siege_v3","siege_v4")
     if set(report)!=(legacy_fields|{"rules"} if siege else legacy_fields) or (old and siege):return False
     if any(type(report[k]) is not int for k in ("seed","survivors","enemies","deployed","enemy_count")):return False
     n,m=report["deployed"],report["enemy_count"]

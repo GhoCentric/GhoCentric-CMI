@@ -34,6 +34,11 @@ function bladeDistance(point,hilt,axis){
  return point.distanceTo(hilt.clone().addScaledVector(axis,along));
 }
 function curve(keys,t){let j=1;while(j<keys.length-1&&t>keys[j][0])j++;const a=keys[j-1],b=keys[j];return a[1].clone().lerp(b[1],smooth((t-a[0])/(b[0]-a[0])))}
+function choreoTime(t,variant){
+ const knots=[0,BIND,IMPACT,1],k=t<BIND?0:t<IMPACT?1:2;
+ const a=knots[k],b=knots[k+1],u=clamp((t-a)/(b-a),0,1);
+ return a+(b-a)*(u+variant*.52*u*(1-u));
+}
 function melee(style,t,shoulder,contact,bind=null){
  // A contact pose moves the hilt toward the target while retaining rigid blade length.
  const to=contact.clone().sub(shoulder),d=to.length(),forward=to.clone().normalize();
@@ -99,39 +104,74 @@ function create(parent,side){
  part(shield,"sphere",steel,0,.035,.085,.080,.080,.039,.5);
  const bow=group(body);for(let sign of [-1,1]){const limb=part(bow,"box",0x9a7047,0,sign*.17,.025,.04,.34,.052);limb.rotation.x=sign*-.35;const tip=part(bow,"box",0x9a7047,0,sign*.36,-.045,.035,.13,.045);tip.rotation.x=sign*-.6}part(bow,"box",0xd3c5a5,0,0,-.079,.012,.79,.012);
  const horse=group(g);
- part(horse,"sphere",0x75523c,0,.61,-.11,.32,.35,.61);part(horse,"sphere",0x936a48,0,.86,.32,.19,.33,.25);
- part(horse,"sphere",0x936a48,0,1.13,.46,.15,.18,.27);part(horse,"box",0x3c2e24,0,1.09,.64,.22,.13,.17);
+ part(horse,"sphere",0x75523c,0,.68,-.16,.31,.31,.55);
+ part(horse,"sphere",0x805b40,0,.66,.24,.29,.30,.35);
+ const neck=part(horse,"sphere",0x936a48,0,.92,.40,.17,.34,.23);neck.rotation.x=.55;
+ const mane=part(horse,"sphere",0x49362a,0,1.04,.25,.092,.27,.14);mane.rotation.x=.48;
+ part(horse,"sphere",0x936a48,0,1.18,.56,.135,.17,.24);
+ part(horse,"sphere",0x664734,0,1.09,.73,.105,.115,.15);
+ for(const x of [-.116,.116])part(horse,"sphere",0x302a24,x,1.22,.64,.021,.026,.022);
  part(horse,"box",cloth,0,.85,-.12,.40,.11,.46);
- const horseLegs=[];for(let x of [-.19,.19])for(let z of [-.43,.27]){const l=group(horse);l.position.set(x,.46,z);part(l,"box",0x75523c,0,-.18,0,.10,.36,.10);part(l,"box",0x382b21,0,-.40,.025,.12,.12,.17);horseLegs.push(l)}
+ const horseLegs=[],horseKnees=[];
+ for(let x of [-.19,.19])for(let z of [-.43,.27]){
+  const l=group(horse);l.position.set(x,.53,z);
+  part(l,"sphere",0x75523c,0,-.13,0,.073,.19,.082);
+  const k=group(l);k.position.y=-.27;
+  part(k,"cyl",0x805b40,0,-.105,0,.047,.21,.047);
+  part(k,"box",0x382b21,0,-.225,.022,.105,.09,.13);
+  horseLegs.push(l);horseKnees.push(k);
+ }
  const tail=part(horse,"box",0x3c2e24,0,.49,-.72,.08,.42,.10);tail.rotation.x=.45;
  for(let x of [-.08,.08])part(horse,"box",0x75523c,x,1.28,.41,.06,.18,.06);
  const shadow=new T.Mesh(new T.CircleGeometry(.38,16),new T.MeshBasicMaterial({color:0x302b22,transparent:true,opacity:.25,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.022;g.add(shadow);
- const rig={g,body,torso,head,arms,legs,sword,shield,bow,horse,horseLegs,side,role:"infantry",lastContact:null};
+ const lostHead=head.clone(true);g.add(lostHead);lostHead.visible=false;
+ const rig={g,body,torso,head,lostHead,arms,legs,sword,shield,bow,horse,horseLegs,horseKnees,side,role:"infantry",lastContact:null};
  setRole(rig,"infantry");pose(rig,{});return rig;
 }
 function setRole(r,role){r.role=role;r.sword.visible=role!=="archer";r.shield.visible=role==="shield";r.bow.visible=role==="archer";r.horse.visible=role==="cavalry"}
 function pose(r,o){
  const {role}=r,mounted=role==="cavalry",t=o.t??0,step=o.step??0,fall=o.fall??0,hit=o.hit??0,attacking=!!o.contact,style=o.style??"diagonal";
- const strike=attacking?smooth(t/.38)*(1-smooth((t-.62)/.38)):0;
- const recoil=hit*.14, pelvis=.745+(mounted?.055:0)-strike*.055;
- const bend=attacking?strike*.09:0;
+ const phase=choreoTime(t,o.variant??0);
+ const swing=attacking?smooth((phase-.14)/.48)*(1-smooth((phase-.69)/.31)):0;
+ const wind=attacking?smooth(phase/.20)*(1-smooth((phase-.24)/.38)):0;
+ const strike=swing;
+ const seated=fall>0&&!mounted&&(o.casualty==="sit"||o.casualty==="kneel");
+ const posture=seated?o.casualty:null,settle=posture?smooth(fall):0;
+ const upright=.745+(mounted?.055:0)-strike*.10-wind*.035;
+ const recoil=hit*.14, pelvis=upright+(posture==="sit"?.24-upright:posture==="kneel"?.39-upright:0)*settle;
+ const bend=attacking?strike*.17-wind*.06:0;
  const chest=V(0,pelvis+.27-recoil*.14,bend-recoil*.24);
  r.body.position.set(0,(mounted?.64:0)*(1-fall)+fall*.10,0);
- r.body.rotation.set(-.10*hit,0,(o.fallSide??1)*1.51*fall);
+ r.body.rotation.set(posture==="sit"?-.29*settle:posture==="kneel"?.23*settle:-.19*hit,0,posture?0:(o.fallSide??1)*1.51*fall);
+ if(posture)r.body.position.y=0;
+ r.head.visible=!(o.casualty==="execution"&&fall>.05);
+ r.lostHead.visible=!r.head.visible;
+ if(r.lostHead.visible){
+   const a=clamp((o.crawlTime??0)/680,0,1),side=o.fallSide??1;
+   r.lostHead.position.set(side*(.13+.65*a),.13+1.14*(1-a)+Math.sin(a*Math.PI)*.26,.18+a*.32);
+   r.lostHead.rotation.set(a*2.3,side*a*1.6,side*a*.9);
+ }
  r.horse.rotation.z=mounted?fall*1.43:0;r.horse.position.y=mounted?fall*.12:0;
  r.horseLegs.forEach((l,i)=>{
-  l.rotation.x=o.gallop?Math.sin(o.gallop.phase+[0,1.9,.7,2.6][i])*.68*o.gallop.weight:step*(i===0||i===3?1:-1)*.65;
+  const wave=o.gallop?Math.sin(o.gallop.phase+[0,1.9,.7,2.6][i]):step*(i===0||i===3?1:-1);
+  const weight=o.gallop?o.gallop.weight:1;
+  l.rotation.x=wave*.75*weight;
+  r.horseKnees[i].rotation.x=Math.max(0,-wave)*.85*weight;
  });
  if(mounted&&o.gallop&&fall===0){
   const lift=(.5+.5*Math.sin(o.gallop.phase*2-.4))*.065*o.gallop.weight;
   r.horse.position.y=lift;r.body.position.y+=lift;
  }
- r.torso.position.copy(chest);r.torso.rotation.set(-.12*strike+.18*hit,attacking?(style==="horizontal"?-.42:.22)*Math.sin(t*Math.PI*2):0,.08*hit);
+ r.torso.position.copy(chest);const yaw=o.bash?-.54:style==="horizontal"? .66:style==="diagonal"?.54:style==="parry"?-.35:.17;
+ r.torso.rotation.set(.32*strike-.20*wind-.24*hit+(posture?.24:0),attacking?yaw*(wind-strike):0,.14*hit-(attacking&&style==="diagonal"?.18*strike:0));
  r.head.rotation.y=0;
  const shoulder=(sign)=>V(sign*.239,.15,0).applyEuler(r.torso.rotation).add(chest);
  const hipY=pelvis-.035;
  for(let i=0;i<2;i++){const sign=i?1:-1,hip=V(sign*.11,hipY,0);
-  const foot=mounted?V(sign*.27,.30,-.08):V(sign*.15,.085+Math.max(0,sign*step)*.12,sign*step*.23-sign*.075-sign*strike*.20);
+  const lead=style==="horizontal"?1:-1;
+  const foot=mounted?V(sign*.27,.30,-.08):
+    V(sign*(.15+.06*strike),.085+Math.max(0,sign*step)*.12+(sign===lead&&wind>.05?.04*wind:0),sign*step*.23-sign*.075+(sign===lead?.36:-.10)*strike);
+  if(posture)foot.lerp(posture==="sit"?V(sign*.17,.085,sign===1?.55:.30):V(sign*.15,.085,sign===1?.42:-.29),settle);
   const leg=solve(hip,foot,V(0,0,1),.337,.337);
   const l=r.legs[i];link(l.upper,leg.origin,leg.joint);link(l.lower,leg.joint,leg.end);l.knee.position.copy(leg.joint);l.boot.position.copy(leg.end).add(V(0,-.035,.055));
  }
@@ -143,13 +183,16 @@ function pose(r,o){
    right=rs.clone().add(V(.07-.26*ready,-.25+.16*ready,.24-.28*draw));
    axis=V(0,0,1);
  }
- else if(attacking){const m=melee(style,t,rs,o.contact,o.bind);right=m.hand;axis=m.axis;left=ls.clone().add(V(-.10,-.19,.27+strike*.08))}
+ else if(attacking){const m=melee(style,phase,rs,o.contact,o.bind);right=m.hand;axis=m.axis;left=ls.clone().add(V(-.10,-.19,.27+strike*.08))}
  if(o.carry){r.sword.visible=false;left=ls.clone().add(V(.03,-.13,.30+(o.work??0)*.13));right=rs.clone().add(V(-.03,-.13,.30+(o.work??0)*.13));}
  if(role==="shield")left=ls.clone().add(V(-.025,-.13,.35+(o.guard??0)*.10));
  if(o.bash&&role==="shield"){
-   const punch=smooth(t/.53)*(1-smooth((t-.65)/.35));left=ls.clone().add(V(-.015,-.12,.14+.43*punch));right=rs.clone().add(V(.16,-.24,-.17));axis=V(.24,.75,-.33).normalize();
+   const punch=smooth((phase-.12)/.50)*(1-smooth((phase-.65)/.35));left=ls.clone().add(V(-.035,-.09,.10+.47*punch));right=rs.clone().add(V(.16,-.24,-.17));axis=V(.24,.75,-.33).normalize();
  }
  else if(o.guard&&!attacking&&role!=="archer"){right=rs.clone().add(V(-.09,-.13,.36));axis=V(-.80,.53,.16).normalize()}
+ if(posture){const pulse=Math.sin((o.crawlTime??0)*.006)*.018;
+   left.lerp(V(-.08,pelvis+.05+pulse,.30),settle);right.lerp(V(.14,pelvis+.01,.40),settle);
+ }
  const goals=[left,right];
  let actualRight;
  for(let i=0;i<2;i++){const arm=solve(i?rs:ls,goals[i],V(i?.8:-.8,-.65,.02),ARM1,ARM2);const a=r.arms[i];link(a.upper,arm.origin,arm.joint);link(a.lower,arm.joint,arm.end);a.joint.position.copy(arm.joint);a.hand.position.copy(arm.end);if(i)actualRight=arm.end}
@@ -163,7 +206,7 @@ function pose(r,o){
  const severed=o.casualty==="crawl"&&fall>.78&&!mounted;
  for(const [i,l] of r.legs.entries())for(const part of [l.upper,l.lower,l.knee,l.boot])part.visible=!(severed&&i===1);
  if(severed){r.body.rotation.set(Math.PI/2,0,0);r.body.position.set(0,.17,0);
-   const cycle=Math.sin((o.crawlTime??0)*.009);
+   const cycle=Math.sin((o.crawlTime??0)*(.006+(o.variant??0)*.0015));
    for(let i=0;i<2;i++){const shoulderPos=i?rs:ls,a=r.arms[i],arm=solve(shoulderPos,shoulderPos.clone().add(V(i?.08:-.08,.23+(i?cycle:-cycle)*.12,.16)),V(i?1:-1,-.5,0),ARM1,ARM2);link(a.upper,arm.origin,arm.joint);link(a.lower,arm.joint,arm.end);a.joint.position.copy(arm.joint);a.hand.position.copy(arm.end);}
    r.sword.visible=false;r.shield.visible=false;r.bow.visible=false;
  }else if(!o.carry){r.sword.visible=role!=="archer";r.shield.visible=role==="shield";r.bow.visible=role==="archer"}
@@ -172,9 +215,10 @@ function pose(r,o){
    r.body.rotation.z=(o.fallSide??1)*(1.49+.06*pulse);
    r.head.rotation.y=.18*pulse;
  }
+ if(posture||o.casualty==="execution"&&fall>.05){r.sword.visible=false;r.shield.visible=false;r.bow.visible=false;}
  if(o.disarmed)r.sword.visible=false;
  r.lastContact=attacking&&role!=="archer"?bladeDistance(o.contact,actualRight,axis):null;
  return {hilt:actualRight,axis,contactError:r.lastContact,bindError:o.bind?bladeDistance(o.bind,actualRight,axis):null,shoulder:rs};
 }
-return {create,setRole,pose,solve,melee,bladeDistance,styles,IMPACT,BIND,BLADE,makeSword};
+return {create,setRole,pose,solve,melee,bladeDistance,styles,IMPACT,BIND,BLADE,makeSword,choreoTime};
 });

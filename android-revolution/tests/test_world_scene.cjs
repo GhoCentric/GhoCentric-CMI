@@ -6,12 +6,15 @@ const THREE=require(path.join(root,"vendor/three.min.js"));
 let renderCount=0;
 const os=require("node:os"),cp=require("node:child_process");
 class Element {constructor(id){this.id=id;this.hidden=true;this.clientWidth=960;this.clientHeight=540;this.textContent="";this.events={}}addEventListener(n,fn){this.events[n]=fn}setPointerCapture(){}getBoundingClientRect(){return {left:0,top:0,width:this.clientWidth,height:this.clientHeight}}}
-function harness(dev,initialTroops){
+function harness(dev,initialTroops,reportPath){
  const elements=new Map();const get=id=>{if(!elements.has(id))elements.set(id,new Element(id));return elements.get(id)};
  const frames=[];let nav=[];let clock=1000;
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"revscene-")), save=path.join(dir,"world.json");
  const python=path.join(__dirname,"../app/src/main/python");
  if(initialTroops!==undefined){const initial=cp.spawnSync("python",["-c","import sys;from world_game import World;w=World(sys.argv[1]);w.state['troops']=int(sys.argv[2]);from world_game import roster_for;w.state['roster']=roster_for(w.state['troops']);w.state['levels'].update(keep=5,barracks=5,forge=5) if w.state['troops']>12 else None;w.state['victories']=4 if w.state['troops']>12 else 0;w.save(w.state)",save,String(initialTroops)],{encoding:"utf8",env:{...process.env,PYTHONPATH:python,PYTHONDONTWRITEBYTECODE:"1"}});assert.equal(initial.status,0,initial.stderr)}
+ if(reportPath){
+ const initial=cp.spawnSync("python",["-c","import sys,json;from world_game import World,surviving_roster;w=World(sys.argv[1]);r=json.load(open(sys.argv[2]));w.state.update(troops=r['survivors'],roster=surviving_roster(r),raid={'tier':1,'stage':'report','report':r});w.save(w.state)",save,reportPath],{encoding:"utf8",env:{...process.env,PYTHONPATH:python,PYTHONDONTWRITEBYTECODE:"1"}});assert.equal(initial.status,0,initial.stderr);
+ }
  global.performance={now:()=>clock};
  global.window=global;global.document={getElementById:get};global.devicePixelRatio=1;global.addEventListener=()=>{};
  global.RevolutionNative={developerBuild:()=>dev,openCampaign:v=>nav.push(v),submitWorld:(id,request)=>{
@@ -81,11 +84,11 @@ dev.get("clearDeploy").onclick();assert(dev.w().formation.every(u=>u[1]===-1));
 dev.get("autoDeploy").onclick();
 const replayEpoch=dev.time();dev.get("beginBattle").onclick();assert.equal(dev.w().state.raid.stage,"report");
 assert.equal(dev.get("skipBattle").hidden,false);assert.equal(dev.w().cinematic,true);dev.get("combatCamera").onclick();assert.equal(dev.w().cinematic,false);dev.get("combatCamera").onclick();assert.equal(dev.w().cinematic,true);
-const report=dev.w().state.raid.report;
+const report=dev.w().state.raid.report;assert.equal(dev.w().roundMs,850);
 dev.advance(160);assert.equal(dev.w().replayDone,false);
 let samples=0,maxError=0,shieldContacts=0,parries=0;
 for(let i=0;i<report.frames.length-1;i++){
- dev.sampleAt(replayEpoch+(i+.62)*1100);
+ dev.sampleAt(replayEpoch+(i+.62)*850);
  for(const h of dev.w().contactWitness){samples++;shieldContacts+=Number(h.guarded);parries+=Number(h.parry);maxError=Math.max(maxError,h.error)}
 }
 console.log("BLADE_CONTACT",samples,maxError,"SHIELD_CONTACTS",shieldContacts,"PARRIES",parries);
@@ -99,19 +102,29 @@ if(report.survivors>=3){dev.get("raidQuick").onclick();assert.equal(dev.w().stat
 assert.deepEqual(dev.nav,[]);
 const rest=harness(false,2);assert.equal(rest.get("dev").hidden,true);
 assert.equal(rest.get("raidQuick").textContent,"Recruit 1 more");rest.get("raidQuick").onclick();assert.equal(rest.w().selected,"barracks");rest.get("train").onclick();assert.equal(rest.w().state.troops,3);rest.get("raidQuick").onclick();assert.equal(rest.w().raidActive,true);rest.get("retreat").onclick();assert.equal(rest.w().raidActive,false);
-const large=harness(true,32);large.get("raidQuick").onclick();large.get("autoDeploy").onclick();assert.equal(new Set(large.w().formation.map(u=>u.slice(1).join(","))).size,32);const epoch=large.time();large.get("beginBattle").onclick();const largeReport=large.w().state.raid.report;
+const large=harness(true,32);large.get("raidQuick").onclick();large.get("autoDeploy").onclick();assert.equal(new Set(large.w().formation.map(u=>u.slice(1).join(","))).size,32);const epoch=large.time();large.get("beginBattle").onclick();const largeReport=large.w().state.raid.report;assert.equal(large.w().roundMs,850);
 assert.equal(large.w().wallArchers,2);
 assert.deepEqual(large.w().unitPositions.filter(u=>u.role==="archer"&&u.xyz[1]>5).map(u=>u.xyz),[[-4.8,BattleMotion.TOWER_Y,-12],[4.8,BattleMotion.TOWER_Y,-12]]);
 let largeSamples=0,largeMax=0,bindCount=0,bindMax=0;
-for(let i=0;i<largeReport.frames.length-1;i++){large.sampleAt(epoch+(i+.27)*1100);for(const h of large.w().contactWitness.filter(h=>h.bind)){bindCount++;bindMax=Math.max(bindMax,h.bindError)}
- large.sampleAt(epoch+(i+.62)*1100);for(const h of large.w().contactWitness){largeSamples++;largeMax=Math.max(largeMax,h.error)}}
+for(let i=0;i<largeReport.frames.length-1;i++){large.sampleAt(epoch+(i+.27)*850);for(const h of large.w().contactWitness.filter(h=>h.bind)){bindCount++;bindMax=Math.max(bindMax,h.bindError)}
+ large.sampleAt(epoch+(i+.62)*850);for(const h of large.w().contactWitness){largeSamples++;largeMax=Math.max(largeMax,h.error)}}
 console.log("LARGE_BLADE_CONTACT",largeSamples,largeMax);
 console.log("EARLY_BIND",bindCount,bindMax);assert.ok(bindCount>0);assert.ok(bindMax<.10);assert.ok(largeSamples>0);assert.ok(largeMax<.10,"large battle contact error "+largeMax);
-const tl=SiegeScene.timeline(largeReport,1100,.62);assert(tl.hit<tl.fieldEnd);assert(tl.open<tl.fieldEnd);large.sampleAt(epoch+tl.open+1350);assert.equal(large.w().siegeState.opening,1);assert.equal(large.w().replayDone,false);
-assert.equal(largeReport.outcome,"victory");assert.equal(largeReport.enemies,0);
+const tl=SiegeScene.timeline(largeReport,850,.62);assert(tl.hit<tl.fieldEnd);assert(tl.open<tl.fieldEnd);large.sampleAt(epoch+tl.open+1350);assert.equal(large.w().siegeState.opening,1);assert.equal(large.w().replayDone,false);
+assert.ok(new Set(large.w().casualtyKinds.filter(Boolean)).size>=2);
+ const headCount=large.w().visibleDetachedHeads;assert.ok(headCount>0);
+ large.get("effects").onclick();large.sampleAt(epoch+tl.fieldEnd-1);assert.equal(large.w().visibleDetachedHeads,0);
+ large.get("effects").onclick();large.sampleAt(epoch+tl.fieldEnd-1);assert.equal(large.w().visibleDetachedHeads,headCount);
+ console.log("CASUALTY_VARIANTS",new Set(large.w().casualtyKinds.filter(Boolean)).size,"DETACHED_HEADS",headCount);
+ assert.equal(largeReport.outcome,"victory");assert.equal(largeReport.enemies,0);
 large.sampleAt(epoch+tl.rushStart+2400);assert.equal(large.w().siegeState.phase,"rush");assert.ok(large.w().droppedWeapons>0);assert.equal(large.w().ramPosition[0],0);assert.equal(large.w().replayDone,false);
 large.get("skipBattle").onclick();assert.equal(large.w().siegeState.opening,1);assert.equal(large.w().siegeState.rush,1);large.get("returnBase").onclick();assert.equal(large.w().raidActive,false);
 large.cleanup();
+const legacy=harness(true,undefined,path.join(__dirname,"build10_battle_report.json"));
+assert.equal(legacy.w().roundMs,1100);assert.equal(legacy.w().state.raid.report.rules,"siege_v3");
+legacy.get("skipBattle").onclick();assert.equal(legacy.w().replayDone,true);
+legacy.get("returnBase").onclick();assert.equal(legacy.w().state.raid,null);
+legacy.cleanup();
 assert.ok(renderCount>800);
 dev.cleanup();rest.cleanup();
 console.log("WORLD_SCENE_LOGIC=PASS (real scene graph, picking, movement, Python-backed progression and raid; mocked renderer)");

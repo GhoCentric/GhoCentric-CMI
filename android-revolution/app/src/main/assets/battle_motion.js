@@ -21,7 +21,7 @@ function hermite(a,b,c,d,t){
  velocity:(6*t2-6*t)*b+(3*t2-4*t+1)*m+(-6*t2+6*t)*c+(3*t2-2*t)*n};
 }
 function make(report,impact){
- const frames=report.frames,modern=report.rules==="siege_v3";
+ const frames=report.frames,modern=["siege_v3","siege_v4"].includes(report.rules);
  const towers=report.units.map((u,i)=>modern&&i>=report.deployed&&[3,8].includes(i-report.deployed));
  const tracks=report.units.map((u,i)=>{
   const points=frames.map(f=>f[0][i]),angles=[],shots=[],knockbacks=[];

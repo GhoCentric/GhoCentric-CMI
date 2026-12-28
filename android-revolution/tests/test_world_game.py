@@ -151,12 +151,12 @@ class WorldTests(unittest.TestCase):
         report=simulate(f,4,5,12345)
         self.assertAlmostEqual(report["frames"][0][0][0][0],9.9,places=2)
         self.assertEqual([u[1] for u in report["units"][:32]],[u[0] for u in f])
-    def test_paired_melee_and_wall_archers(self):
+    def test_mixed_melee_and_wall_archers(self):
         from collections import Counter
         from raid_battle import wall_slots, STATS
         n=32
         r=simulate(default_formation(n),4,5,12345)
-        self.assertEqual(r["rules"],"siege_v3")
+        self.assertEqual(r["rules"],"siege_v4")
         self.assertEqual(r["outcome"],"victory")
         self.assertGreater(STATS["cavalry"][4],2*STATS["infantry"][4])
         wall=[n+i for i in wall_slots(r["enemy_count"])]
@@ -167,7 +167,7 @@ class WorldTests(unittest.TestCase):
         from raid_battle import ARCHER_RECOVERY, TOWER_DESCENT
         for turn,(a,b) in enumerate(zip(r["frames"],r["frames"][1:])):
             melee=Counter(j for i,j,d in b[1] if r["units"][i][1]!="archer")
-            self.assertLessEqual(max(melee.values(),default=0),1)
+            self.assertLessEqual(max(melee.values(),default=0),2)
             for i,j,d in b[1]:
                 if r["units"][i][1]=="archer":
                     self.assertGreaterEqual(turn-last_arrow.get(i,-ARCHER_RECOVERY),ARCHER_RECOVERY)
@@ -182,14 +182,74 @@ class WorldTests(unittest.TestCase):
                     self.assertTrue(all(r["units"][h[0]][1]=="archer" for h in b[1] if h[1]==i))
         for i in wall:
             stages=list(dict.fromkeys(f[0][i][1] for f in r["frames"]))
-            self.assertEqual(stages[:5],[-12,*TOWER_DESCENT])
+            if len(stages)>1:self.assertEqual(stages[:5],[-12,*TOWER_DESCENT])
+            else:self.assertEqual(r["frames"][-1][0][i][2],0)
             for before,after in zip(r["frames"],r["frames"][1:]):
                 if before[0][i][1] in TOWER_DESCENT[:-1]:
                     self.assertFalse(any(h[0]==i or h[1]==i for h in after[1]))
         self.assertGreater(wall_shots,0)
         self.assertGreater(bashes,0)
         self.assertTrue(all(r["frames"][-1][0][i][2]==0 for i in wall))
-        print("PAIRED_MELEE_WALL_SHOTS",wall_shots,"SHIELD_BASHES",bashes)
+        print("MIXED_MELEE_WALL_SHOTS",wall_shots,"SHIELD_BASHES",bashes)
+    def test_build10_report_preserved(self):
+        from world_game import surviving_roster,valid
+        r=json.loads((Path(__file__).parent/"build10_battle_report.json").read_text())
+        self.assertEqual(r["rules"],"siege_v3")
+        state=self.w.state.copy()
+        state.update(troops=r["survivors"],roster=surviving_roster(r),raid={"tier":1,"stage":"report","report":r})
+        self.assertTrue(valid(state));self.w.save(state)
+        raw=self.path.read_bytes()
+        self.assertEqual(World(self.path).state,state)
+        self.assertEqual(self.path.read_bytes(),raw)
+    def test_mixed_battlefield_counterfire_and_fallback(self):
+        from collections import Counter
+        from raid_battle import shot_distance,TOWER_HEIGHT,TOWER_COUNTER_RANGE,TOWER_DESCENT,wall_slots
+        self.assertAlmostEqual(shot_distance((0,0),(0,0),False,True),TOWER_HEIGHT)
+        self.assertGreater(shot_distance((0,0),(TOWER_COUNTER_RANGE,0),False,True),TOWER_COUNTER_RANGE)
+        r=simulate(default_formation(32),4,5,12345)
+        mixed=double=deep=False
+        for a,b in zip(r["frames"],r["frames"][1:]):
+            melee=[(i,j) for i,j,d in b[1] if r["units"][i][1]!="archer"]
+            mid=[((a[0][i][0]+a[0][j][0])/2,(a[0][i][1]+a[0][j][1])/2) for i,j in melee]
+            if not mid:continue
+            core={u for (i,j),(x,z) in zip(melee,mid) if abs(x)<3.8 for u in (i,j)}
+            mixed |= sum(i<32 for i in core)>=3 and sum(i>=32 for i in core)>=3 and any(abs(x)>4 for x,z in mid)
+            deep |= max(z for x,z in mid)-min(z for x,z in mid)>6
+            double |= max(Counter(j for i,j in melee).values())==2
+        self.assertTrue(mixed);self.assertTrue(deep);self.assertTrue(double)
+        # Arrows hit a genuine elevated target, with vertical range accounted for.
+        small=simulate(default_formation(8),1,1,12345)
+        tower=[8+i for i in wall_slots(small["enemy_count"])]
+        shots=[(a,i,j) for a,b in zip(small["frames"],small["frames"][1:]) for i,j,d in b[1]
+               if j in tower and a[0][j][1]==-12 and d>0]
+        self.assertTrue(shots)
+        for a,i,j in shots:
+            self.assertEqual(small["units"][i][1],"archer")
+            self.assertLessEqual(shot_distance(a[0][i],a[0][j],False,True),TOWER_COUNTER_RANGE+.02)
+        melee_only=simulate([["infantry" if i%2 else "shield",i%12,i//12] for i in range(32)],4,5,12345)
+        self.assertEqual(melee_only["outcome"],"victory")
+        for j in [32+i for i in wall_slots(melee_only["enemy_count"])]:
+            self.assertEqual(list(dict.fromkeys(f[0][j][1] for f in melee_only["frames"]))[:5],[-12,*TOWER_DESCENT])
+        print("MIXED_ENGAGEMENTS=PASS central+flanks, depth span >6, 2v1; ELEVATED_COUNTER_SHOTS",len(shots))
+    def test_v4_replay_matrix(self):
+        from collections import Counter
+        from raid_battle import ARCHER_RECOVERY
+        for n,tier,forge in [(3,1,1),(8,1,1),(16,3,2),(32,4,5),(32,5,2)]:
+            for seed in (1,5,12345):
+                r=simulate(default_formation(n),tier,forge,seed)
+                self.assertEqual(r,simulate(default_formation(n),tier,forge,seed))
+                shots={}
+                for k,(a,b) in enumerate(zip(r["frames"],r["frames"][1:])):
+                    self.assertEqual(len({i for i,j,d in b[1]}),len(b[1]))
+                    self.assertLessEqual(max(Counter(j for i,j,d in b[1] if r["units"][i][1]!="archer").values(),default=0),2)
+                    for i,j,d in b[1]:
+                        self.assertGreater(a[0][i][2],0);self.assertGreater(a[0][j][2],0)
+                        if r["units"][i][1]=="archer":
+                            self.assertGreaterEqual(k-shots.get(i,-ARCHER_RECOVERY),ARCHER_RECOVERY);shots[i]=k
+                    for i,p in enumerate(b[0]):
+                        self.assertEqual(p[2],max(0,a[0][i][2]-sum(d for a0,j,d in b[1] if j==i)))
+                        self.assertTrue(-12<=p[0]<=12 and -12<=p[1]<=12)
+        print("V4_REPLAY_MATRIX=PASS 15 deterministic battle pairs, damage accounting and ranged cooldown")
     def test_bad_save_preserved(self):
         self.path.write_text('{"version":1}')
         with self.assertRaises(ValueError): World(self.path)

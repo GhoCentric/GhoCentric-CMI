@@ -9,7 +9,9 @@ STATS = {"infantry": (15, 6, 2, 1.8, 1.15), "shield": (21, 4, 4, 1.6, 1.05),
          "archer": (10, 5, 1, 6.5, .85), "cavalry": (17, 7, 2, 2.0, 2.75)}
 COLS, ROWS = 12, 4
 COL_STEP, ROW_STEP = 1.80, 1.70
-ARCHER_RECOVERY = 2
+ARCHER_RECOVERY = 3
+TOWER_HEIGHT = 5.635
+TOWER_COUNTER_RANGE = 10.5
 TOWER_X = 4.8
 # Encoded stages retain the three-value legacy position format.
 TOWER_DESCENT = (-10.70, -10.69, -10.68, -9.70)
@@ -31,6 +33,23 @@ def wall_slots(count):
     """Use existing archer slots, not extra or uncounted defenders."""
     return [i for i in range(count) if i % 5 == 3][:2]
 
+def shot_distance(p, q, elevated_a, elevated_b):
+    """Use the actual vertical separation as well as the ground distance."""
+    return hypot(p[0]-q[0], p[1]-q[1], TOWER_HEIGHT * (elevated_a != elevated_b))
+
+def engagement_anchor(i, j, units, central):
+    """Central troops meet near the road; flank pairs meet at staggered depths.
+    Fixed formation-derived lanes avoid assigning everyone to disconnected duels.
+    """
+    a, b = units[i], units[j]
+    x = (a["origin_x"] + b["origin_x"]) / 2
+    if i in central and j in central:
+        return central[i], (i % 3 - 1) * .7
+    if abs(x) <= 3.6:
+        return x, (i % 3 - 1) * .7
+    # Distinct depths rather than a single line; stable across replays.
+    return max(-9.3, min(9.3, x * 1.24)), (-6.6, -3.0, 3.4, 6.0)[(i+j//5)%4]
+
 def simulate(formation, tier, forge, seed):
     rng=Random(seed)
     # Terrain positions in world coordinates; friendly front starts at z=4.
@@ -46,7 +65,31 @@ def simulate(formation, tier, forge, seed):
                               defense=defense,reach=reach,speed=speed))
     for j,k in enumerate(wall_slots(enemy_count)):
         u=units[count+k];u.update(x=(-TOWER_X if j==0 else TOWER_X),z=-12.0,wall=True)
+    for u in units:
+        u["origin_x"]=u["x"]
+    # Form a compact core from the formation's nearest foot soldiers (not a
+    # scripted roster). Smaller armies keep their natural local engagements.
+    central={}
+    if count>=12:
+        for side in (0,1):
+            foot=[i for i,u in enumerate(units) if u["side"]==side and u["role"] in ("infantry","shield")]
+            selected=sorted(foot,key=lambda i:(abs(units[i]["x"]),abs(units[i]["z"]),i))[:4 if count<28 else 5]
+            selected.sort(key=lambda i:(units[i]["x"],abs(units[i]["z"]),i))
+            for rank,i in enumerate(selected):
+                central[i]=(rank-(len(selected)-1)/2)*1.55
     previous={}
+    anchors={}
+    reached=set()
+    # Up to one nearest starting archer per tower can advance toward it.
+    # Other archers retain their normal ranged-support behavior.
+    marked={}
+    for j in range(count,count+enemy_count):
+        if not units[j].get("wall"):continue
+        candidates=[i for i in range(count) if units[i]["role"]=="archer" and i not in marked]
+        if candidates:
+            i=min(candidates,key=lambda i:(abs(units[i]["x"]-units[j]["x"]),units[i]["z"],i))
+            marked[i]=j
+    isolated_at=None
     last_shot={}
     def alive(side):return [i for i,u in enumerate(units) if u["side"]==side and u["hp"]>0]
     def frame(hits):
@@ -57,17 +100,24 @@ def simulate(formation, tier, forge, seed):
         # All attacks in a round resolve together; no ordering advantage.
         living=[i for i,u in enumerate(units) if u["hp"]>0]
         if not alive(0) or not alive(1):break
+        sides=([i for i in living if units[i]["side"]==0],[i for i in living if units[i]["side"]==1])
         positions={i:(units[i]["x"],units[i]["z"]) for i in living}
         moves={};hits=[];damage={}
-        # Persistent nearest-neighbor matching limits each ground melee defender
-        # to one opposed ground fighter. Archers independently choose ranged targets.
+        # Stable primary pairs plus a bounded second attacker create an uneven
+        # central melee and independent flank engagements.
         walls={i for i in living if units[i].get("wall")}
         # Tower defenders keep their elevated posts while ground defenders remain.
         # Once isolated, they descend the tower ladder in four replayable stages.
         descent_steps={i:units[i].get("descent") for i in walls}
-        if not any(i not in walls for i in alive(1)):
+        if not any(i not in walls for i in sides[1]):
+            if isolated_at is None:isolated_at=turn
             for i in walls:
-                if descent_steps[i] is None: descent_steps[i]=0
+                archers=[j for j in sides[0] if units[j]["role"]=="archer"]
+                in_range=any(shot_distance(positions[j],positions[i],False,True)<=TOWER_COUNTER_RANGE for j in archers)
+                # Give counter-archers a chance to reach elevated defenders; fall
+                # back to ladder combat for melee-only armies or a stalled siege.
+                if descent_steps[i] is None and (not archers or (turn-isolated_at>=6 and not in_range)):
+                    descent_steps[i]=0
         descending={i for i,stage in descent_steps.items() if stage is not None}
         for i in descending:
             stage=descent_steps[i]
@@ -84,28 +134,67 @@ def simulate(formation, tier, forge, seed):
                 if units[j]["side"]!=1:continue
                 if units[i]["role"]==units[j]["role"]=="archer":continue
                 d=hypot(positions[i][0]-positions[j][0],positions[i][1]-positions[j][1])
-                edges.append((d-(.85 if previous.get(i)==j else 0),i,j))
+                # A central rank initially faces the opposite central rank;
+                # once engaged or after losses, nearby targets take precedence.
+                core_bias=(abs(central[i]-central[j])*.6-6.0 if i in central and j in central else
+                           4.0 if (i in central)!=(j in central) else 0) if turn<14 else 0
+                edges.append((d+core_bias-(3.0 if previous.get(i)==j else 0),i,j))
         pairs={}
         for _,i,j in sorted(edges):
             if i not in pairs and j not in pairs:pairs[i]=j;pairs[j]=i
+        # Keep the primary paired approach. Extra melee can join a nearby fight
+        # (at most two melee attackers per target), rather than stand idle forever.
+        engagement=dict(pairs)
+        loads={}
+        for i,j in pairs.items():
+            if units[i]["role"]!="archer":loads[j]=loads.get(j,0)+1
+        for i in ground:
+            if i in pairs or units[i]["role"]=="archer":continue
+            choices=[j for j in ground if units[j]["side"]!=units[i]["side"] and loads.get(j,0)<2]
+            if not choices:continue
+            j=min(choices,key=lambda k:(hypot(positions[i][0]-positions[k][0],positions[i][1]-positions[k][1]),k))
+            engagement[i]=j;loads[j]=loads.get(j,0)+1
+        # New primary pairs receive a formation-derived meeting place; after the
+        # first clash (or an interrupted approach), pursue the live opponent.
+        for i,j in pairs.items():
+            if i>j:continue
+            pair=(i,j)
+            if pair not in anchors:
+                anchors[pair]=engagement_anchor(i,j,units,central) if turn<8 else None
         previous=pairs
         ranged_targets=set()
+        close_pairs={tuple(sorted((i,j))) for i,j in engagement.items()
+                     if hypot(positions[i][0]-positions[j][0],positions[i][1]-positions[j][1])<=units[i]["reach"]}
+        reached.update(close_pairs)
         for i in living:
             if i in descending:continue
             u=units[i]; x,z=positions[i]
-            opponents=[j for j in alive(1-u["side"]) if j not in descending]
+            opponents=[j for j in sides[1-u["side"]] if j not in descending]
             if not opponents:continue
             if u["role"]=="archer":
-                reach=15.5 if i in walls else u["reach"]
-                j=min(opponents,key=lambda q:(hypot(x-positions[q][0],z-positions[q][1])>reach,q in ranged_targets,hypot(x-positions[q][0],z-positions[q][1]),q))
+                def shot_reach(q):
+                    return 15.5 if i in walls else TOWER_COUNTER_RANGE if q in walls else u["reach"]
+                def priority(q):
+                    d=shot_distance((x,z),positions[q],i in walls,q in walls)
+                    reach=shot_reach(q)
+                    return (d>reach, q not in walls if i not in walls and d<=reach else False,
+                            q in ranged_targets,d,q)
+                j=min(opponents,key=priority)
+                designated=marked.get(i)
+                if i not in walls and designated in walls and designated in opponents and priority(j)[0]:
+                    j=designated
                 ranged_targets.add(j)
-            elif i in pairs:
-                j=pairs[i];reach=u["reach"]
+                reach=shot_reach(j)
+            elif i in engagement:
+                j=engagement[i];reach=u["reach"]
             else:
                 # Unpaired troops hold a spaced position until an opponent is free.
                 continue
             v=units[j];dx,dz=v["x"]-x,v["z"]-z;dist=hypot(dx,dz)
-            if dist<=reach:
+            distance=shot_distance((x,z),positions[j],i in walls,j in walls) if u["role"]=="archer" else dist
+            pair=tuple(sorted((i,j)))
+            anchor=anchors.get(pair) if u["role"]!="archer" and v["role"]!="archer" else None
+            if distance<=reach:
                 if u["role"]=="archer":
                     if turn-last_shot.get(i,-ARCHER_RECOVERY)<ARCHER_RECOVERY:continue
                     if i not in last_shot and (turn+i)%ARCHER_RECOVERY:continue
@@ -116,13 +205,27 @@ def simulate(formation, tier, forge, seed):
                 hit=max(1,u["attack"]+bonus-v["defense"]-int(guard)+rng.randint(-2,2))
                 hits.append([i,j,hit])
             elif i not in walls:
-                step=min(u["speed"]*.68,max(.1,dist-u["reach"]*.86))
+                travel=u["speed"]*(.68 if u["role"]=="archer" else .82)
+                if anchor is not None and pair not in reached and turn<18 and pairs.get(i)==j:
+                    # Each team approaches its own side of the meeting point.
+                    ax,az=anchor;az+=.75 if u["side"]==0 else -.75
+                    if hypot(ax-x,az-z)>.55:
+                        dx,dz=ax-x,az-z;dist=hypot(dx,dz)
+                        step=min(travel,dist)
+                    else:
+                        continue
+                else:
+                    # Height reduces the horizontal shooting radius of the tower.
+                    desired=(max(.15,reach*reach-TOWER_HEIGHT*TOWER_HEIGHT)**.5
+                             if j in walls and u["role"]=="archer" else reach)
+                    step=min(travel,max(.1,dist-desired*.86))
+                if dist<.001:continue
                 # Small deterministic separation to prevent all sprites stacking.
                 sx=sz=0
                 for k in living:
                     if k==i or k in walls:continue
                     ax,az=positions[k];dd=hypot(x-ax,z-az)
-                    if .001<dd<1.65:sx+=(x-ax)/dd*(1.65-dd)*.42;sz+=(z-az)/dd*(1.65-dd)*.42
+                    if .001<dd<1.95:sx+=(x-ax)/dd*(1.95-dd)*.52;sz+=(z-az)/dd*(1.95-dd)*.52
                 moves[i]=(max(-11,min(11,x+dx/dist*step+sx)),max(-10,min(10,z+dz/dist*step+sz)))
         # Resolve crowd pressure on endpoints; stationary attackers retain their footing.
         for _ in range(5):
@@ -133,7 +236,7 @@ def simulate(formation, tier, forge, seed):
                     x,z=moves.get(i,positions[i]);ax,az=moves.get(k,positions[k])
                     dx,dz=x-ax,z-az;d=hypot(dx,dz)
                     roles=(units[i]["role"],units[k]["role"])
-                    gap=1.34 if "cavalry" not in roles else 1.53 if roles.count("cavalry")==1 else 1.83
+                    gap=(1.47 if units[i]["side"]!=units[k]["side"] else 1.78) if "cavalry" not in roles else 1.57 if roles.count("cavalry")==1 else 1.88
                     if d>=gap:continue
                     nx,nz=(dx/d,dz/d) if d>.0001 else (1,0)
                     shift=(gap-d)/(2 if i in moves and k in moves else 1)
@@ -165,6 +268,6 @@ def simulate(formation, tier, forge, seed):
     if outcome is None:
         # At the round limit, defenders hold unless driven off.
         outcome="defeat"
-    return dict(rules="siege_v3",seed=seed, units=[[u["side"],u["role"],u["maxhp"]] for u in units],
+    return dict(rules="siege_v4",seed=seed, units=[[u["side"],u["role"],u["maxhp"]] for u in units],
                 frames=frames, outcome=outcome, survivors=survivors, enemies=remaining,
                 deployed=count, enemy_count=enemy_count)
