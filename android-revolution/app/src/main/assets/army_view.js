@@ -34,6 +34,7 @@ function entryRoute(x,z,rank){
  const lane=rank%2?.69:-.69,side=Math.sign(lane);
  const points=[[x,z]];if(z>-6.2)points.push([side*2.25,-6.2]);
  if(z>-10.1)points.push([side*2.05,-10.1]);
+ if(z>-10.85)points.push([side*1.95,-10.85]);
  points.push([lane,-11.45],[lane,-17.4]);
  const lengths=points.slice(1).map((p,i)=>Math.hypot(p[0]-points[i][0],p[1]-points[i][1]));
  const length=lengths.reduce((a,b)=>a+b,0),gateDistance=length-lengths.at(-1);
@@ -76,6 +77,7 @@ function create(parent){
    for(let i=0;i<records.length;i++){
      const r=records[i],a=getRig(i,r.kind==="royal"),role=r.role==="royal_guard"?"shield":r.kind==="royal"?"infantry":r.role;
      if(a.role!==role)Motion.setRole(a,role);
+     const blade=r.pose?.blade??r.blade??0;Motion.tintSword(a,r.effects===false?0:blade>=3?2:blade>0?1:0);
      if(a.crown)Motion.royalRole(a,r.role);
      const fallen=r.kind==="fallen";
      let q={x:r.x,z:r.z,heading:Math.PI,moving:false,visible:true};
@@ -135,7 +137,7 @@ function create(parent){
  }
  function focusFor(kind){
    let x=0,z=0,n=0;
-   for(let i=0;i<activeCount;i++){const a=pool[i];if(a.g.visible&&a.record?.kind===kind){x+=a.g.position.x;z+=a.g.position.z;n++;}}
+   for(let i=0;i<activeCount;i++){const a=pool[i];if(a.g.visible&&(kind==="king"?a.record?.role==="king":a.record?.kind===kind)){x+=a.g.position.x;z+=a.g.position.z;n++;}}
    return n?{x:x/n,z:z/n,n}:null;
  }
  return {draw,sync,focusFor,witness:()=>({rebuilds,reused,uploads,rigs:pool.slice(0,activeCount).map(a=>({role:a.role,visible:a.g.visible,xyz:a.g.position.toArray(),heading:a.g.rotation.y})),batches:[...batches.values()].filter(b=>b.mesh?.visible).length,parts:[...batches.values()].reduce((n,b)=>n+b.rows.length,0)})};

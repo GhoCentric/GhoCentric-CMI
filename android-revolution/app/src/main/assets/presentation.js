@@ -25,7 +25,7 @@ function highlights(report,casualties,roundMs,limit=3,minStart=1650){
  const list=[],foot=i=>["infantry","shield"].includes(report.units[i]?.[1]);
  for(let k=0;k<report.frames.length-1;k++){
    const p=report.frames[k][0],q=report.frames[k+1][0],hits=report.frames[k+1][1],center=(k+.62)*roundMs;
-   if(center-1350<minStart||center+1400>(report.frames.length-1)*roundMs)continue;
+   if(center-1650<minStart||center+1650>(report.frames.length-1)*roundMs)continue;
    for(const [a,b,damage] of hits){
      if(!foot(a)||!foot(b)||p[a][2]<=0||p[b][2]<=0||p[a][1]<=-10.7||p[b][1]<=-10.7)continue;
      const distance=Math.hypot(p[a][0]-p[b][0],p[a][1]-p[b][1]);
@@ -37,7 +37,18 @@ function highlights(report,casualties,roundMs,limit=3,minStart=1650){
      const kind=bash?"bash":kill?"finish":parry?"parry":null;
      if(!kind)continue;
      const execution=kind==="finish"&&casualties[b]?.killer===a;
-     list.push({a,b,k,kind,execution,center,start:center-1350,end:center+1300,score:(execution?5:kind==="parry"?4:kind==="bash"?3:2)+(reciprocal?.3:0)-distance*.15});
+     // Score the entire pair, not simply the most spectacular hit. Reject
+     // third-party contact in this exchange; prefer adjacent rounds with the same pair.
+     const external=hits.some(h=>(h[0]===a||h[0]===b||h[1]===a||h[1]===b)&&!([a,b].includes(h[0])&&[a,b].includes(h[1])));
+     if(external)continue;
+     const mx=(p[a][0]+p[b][0])/2,mz=(p[a][1]+p[b][1])/2;
+     const nearby=p.filter((u,i)=>i!==a&&i!==b&&u[2]>0&&Math.hypot(u[0]-mx,u[1]-mz)<1.45).length;
+     if(nearby>1)continue;
+     const pairHit=h=>(h[0]===a&&h[1]===b||h[0]===b&&h[1]===a);
+     const touches=h=>[a,b].includes(h[0])||[a,b].includes(h[1]);
+     const rounds=[k-1,k,k+1].filter(r=>{const hs=report.frames[r+1]?.[1]??[];return hs.some(pairHit)&&!hs.some(h=>touches(h)&&!pairHit(h));});
+     const continuation=rounds.length-1;
+     list.push({a,b,k,rounds,kind,execution,center,start:center-1650,end:center+1650,score:(execution?5:kind==="parry"?4:kind==="bash"?3:2)+(reciprocal?.7:0)+continuation*1.5-nearby*2-distance*.15});
    }
  }
  const chosen=[];
@@ -50,5 +61,27 @@ function highlights(report,casualties,roundMs,limit=3,minStart=1650){
  return chosen.sort((a,b)=>a.start-b.start);
 }
 function cameraWeight(e,t){return Math.min(ease((t-e.start)/700),ease((e.end-t)/650));}
-return {profiles,frameGate,highlights,cameraWeight};
+// Slow the visual motion around the contact without shifting the committed
+// impact, bind or round endpoints. Monotonic, reversible under replay seeking.
+function contactPhase(t){
+ const knots=[[0,0],[.27,.27],[.46,.53],[.62,.62],[.75,.69],[1,1]];
+ let i=1;while(i<knots.length-1&&t>knots[i][0])i++;
+ const [a,x]=knots[i-1],[b,y]=knots[i];return x+(y-x)*clamp((t-a)/(b-a));
+}
+// Trace-indexed weapon staining: exact for seeking and independent of frame rate.
+function bladeHistory(report,initial=[]){
+ let counts=report.units.map((_,i)=>initial[i]??0);const rows=[counts.slice()];
+ for(const frame of report.frames.slice(1)){
+   counts=counts.slice();
+   for(const [a,b,d] of frame[1])if(d>0&&["infantry","shield","cavalry"].includes(report.units[a][1])&&!(report.units[a][1]==="shield"&&(rows.length-1+a)%3===0))counts[a]=Math.min(4,counts[a]+1);
+   rows.push(counts);
+ }
+ return rows;
+}
+function stain(key,age,kind){
+ const mature=clamp(age/2400),severe=["execution","arm","crawl"].includes(kind);
+ return {shape:key%6,color:mature>.65?0x782c27:0xa43b31,spread:Math.min(severe?.68:.48,.10+age*.00015)*(0.78+key%5*.09),aspect:.68+key%4*.12,angle:key%17*.37};
+}
+function cameraAlpha(ms){return 1-Math.exp(-Math.max(0,Math.min(ms,120))/340);}
+return {profiles,frameGate,highlights,cameraWeight,contactPhase,bladeHistory,stain,cameraAlpha};
 });

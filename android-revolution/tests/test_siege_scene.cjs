@@ -104,3 +104,18 @@ assert.equal(picked.length,3);assert.deepEqual(picked.map(e=>e.kind),["parry","b
 assert.equal(Policy.highlights(fixture,[],850,0).length,0);
 for(const e of picked){assert.equal(Policy.cameraWeight(e,e.start),0);assert.equal(Policy.cameraWeight(e,e.center),1);assert.equal(Policy.cameraWeight(e,e.end),0);}
 console.log("HIGHLIGHT_POLICY=PASS three real event types, both sides, timing, effect reset");
+for(const e of picked){assert.ok(e.rounds.includes(e.k));assert.ok(e.end-e.start>=3000);}
+const crowded=structuredClone(fixture);crowded.frames[6][1].push([2,1,1]);
+assert.ok(!Policy.highlights(crowded,[],850).some(e=>e.k===5));
+const adjacent=structuredClone(fixture);adjacent.frames[7][1]=[[1,0,2]];
+assert.ok(Policy.highlights(adjacent,[],850).find(e=>e.k===5).rounds.includes(6));
+for(const t of [0,.27,.62,1])assert.equal(Policy.contactPhase(t),t);
+for(let i=1;i<=1000;i++)assert.ok(Policy.contactPhase(i/1000)>=Policy.contactPhase((i-1)/1000));
+assert.ok(Policy.contactPhase(.62)-Policy.contactPhase(.52)<.10);
+const stains=Policy.bladeHistory(fixture,[0,1,0,0,0,0]);
+assert.equal(stains[5][1],1);assert.equal(stains[6][1],2);assert.equal(stains[6][0],0);assert.equal(stains[23][2],0);assert.equal(stains[46][5],1);
+assert.ok(Policy.stain(1,2000,"arm").spread>Policy.stain(1,2000,null).spread||Policy.stain(1,4000,"arm").spread>Policy.stain(1,4000,null).spread);
+assert.equal(new Set(Array.from({length:6},(_,i)=>Policy.stain(i,900,null).shape)).size,6);
+assert.ok(Math.abs((1-Policy.cameraAlpha(100))-(1-Policy.cameraAlpha(50))**2)<1e-12);
+assert.equal(Policy.cameraAlpha(0),0);
+console.log("BUILD16_PRESENTATION=PASS isolated committed highlights, adjacent exchange, monotonic contact timing, blade history, varied stain, delta-time camera");

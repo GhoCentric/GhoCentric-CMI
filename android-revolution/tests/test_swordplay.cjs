@@ -53,3 +53,14 @@ M.pose(idleRig,{idle:900,identity:3,guard:1});assert.ok(idleRig.shield.position.
 M.pose(idleRig,{idle:0,identity:7,fall:1,casualty:"kneel",crawlTime:0});const wounded=idleRig.torso.position.clone();
 M.pose(idleRig,{idle:800,identity:7,fall:1,casualty:"kneel",crawlTime:800});assert.ok(idleRig.torso.position.distanceTo(wounded)>.003);
 console.log("IDLE_AND_WOUNDED_BREATHING=PASS raised shield, independent torso motion");
+const fresh=M.create(new T.Group(),0),marked=M.create(new T.Group(),0);
+const clean=fresh.sword.children[3].material,rev=marked.poseRevision;
+M.tintSword(marked,1);assert.notEqual(marked.sword.children[3].material,clean);assert.ok(marked.sword.children[3].geometry.attributes.color);assert.equal(fresh.sword.children[3].material,clean);assert.ok(marked.poseRevision>rev);
+const light=marked.sword.children[3].material;M.tintSword(marked,2);assert.notEqual(marked.sword.children[3].material,light);
+M.tintSword(marked,0);assert.equal(marked.sword.children[3].material,clean);
+for(const style of M.styles){const params={t:.62,contact:V(0,.99,1.15),style};
+ M.pose(fresh,params);const ordinary=fresh.torso.rotation.y;
+ const featured=M.pose(fresh,{...params,featured:true});
+ assert.ok(featured.contactError<.015);assert.notEqual(fresh.torso.rotation.y,ordinary);
+}
+console.log("BUILD16_RIG=PASS isolated blade materials, reset, featured torso mechanics and rigid contact");

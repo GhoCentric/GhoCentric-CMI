@@ -66,6 +66,7 @@ function melee(style,t,shoulder,contact,bind=null){
  return {hand:handGoal,axis:swordAxis};
 }
 let swordGeometry,shieldGeometry;
+const bladeVariants=[];
 const shadowGeometry=new T.CircleGeometry(.38,16),shadowMaterial=new T.MeshBasicMaterial({color:0x302b22,transparent:true,opacity:.25,depthWrite:false});
 function makeSword(parent){
  const grip=group(parent);
@@ -140,6 +141,27 @@ function create(parent,side,royal=false){
  const rig={g,body,torso,head,lostHead,lostArm,crown,rankBadge,axe,arms,legs,sword,shield,bow,horse,horseLegs,horseKnees,side,role:"infantry",lastContact:null};
  setRole(rig,"infantry");pose(rig,{});return rig;
 }
+// Three shared blade materials, no additional mesh or per-soldier allocation.
+function tintSword(r,level){
+ level=Math.max(0,Math.min(2,level|0));if(r.bladeLevel===level)return;
+ r.bladeLevel=level;const blade=r.sword.children[3];
+ if(level===0){blade.geometry=swordGeometry;blade.material=material(0xd7e0e2,.7);}
+ else {
+   if(!bladeVariants[level]){
+     const geometry=swordGeometry.clone(),vertices=geometry.attributes.position,colors=[];
+     const steel=new T.Color(0xd7e0e2),stain=new T.Color(level===1?0x923e38:0x752d29);
+     for(let i=0;i<vertices.count;i++){const y=vertices.getY(i),x=vertices.getX(i),z=vertices.getZ(i);
+       const amount=y>.7?(level===1?.55:.9):level===2?(x<0||z<0?.72:.24):0;
+       colors.push(...steel.clone().lerp(stain,amount).toArray());
+     }
+     geometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+     const paint=new T.MeshStandardMaterial({color:0xffffff,metalness:.48,roughness:.55,vertexColors:true,flatShading:true});
+     bladeVariants[level]={geometry,material:paint};
+   }
+   Object.assign(blade,bladeVariants[level]);
+ }
+ r.poseRevision=(r.poseRevision??0)+1;
+}
 function setRole(r,role){r.role=role;r.sword.visible=role!=="archer";r.shield.visible=role==="shield";r.bow.visible=role==="archer";r.horse.visible=role==="cavalry"}
 function royalRole(r,role){
  if(!r.crown)return;
@@ -150,6 +172,7 @@ function pose(r,o){
  r.poseRevision=(r.poseRevision??0)+1;
  const {role}=r,mounted=role==="cavalry",t=o.t??0,step=o.step??0,fall=o.fall??0,hit=o.hit??0,attacking=!!o.contact,style=o.style??"diagonal";
  const phase=choreoTime(t,o.variant??0);
+ const paired=o.featured?1:0;
  const swing=attacking?smooth((phase-.14)/.48)*(1-smooth((phase-.69)/.31)):0;
  const wind=attacking?smooth(phase/.20)*(1-smooth((phase-.24)/.38)):0;
  const strike=swing;
@@ -157,9 +180,9 @@ function pose(r,o){
  const posture=seated?o.casualty:null,settle=posture?smooth(fall):0;
  const idle=o.idle??0,breath=Math.sin(idle*.0021+(o.identity??0)*2.17),shift=Math.sin(idle*.00093+(o.identity??0)*1.37);
  const relaxed=o.idle===undefined?0:(1-Math.min(1,Math.abs(step)))*(attacking?0:1)*(fall>0&&!posture?0:1);
- const upright=.745+(mounted?.055:0)-strike*.10-wind*.035+.012*breath*relaxed;
+ const upright=.745+(mounted?.055:0)-strike*(.10+.045*paired)-wind*(.035+.025*paired)+.012*breath*relaxed;
  const reaction=o.reaction??0,recoil=hit*.14+reaction*.055, pelvis=upright+(posture==="sit"?.24-upright:posture==="kneel"?.39-upright:0)*settle;
- const bend=attacking?strike*.17-wind*.06:0;
+ const bend=attacking?strike*(.17+.065*paired)-wind*.06:0;
  const chest=V(.018*shift*relaxed,pelvis+.27-recoil*.14+.018*breath*relaxed,bend-recoil*.24);
  r.body.position.set(0,(mounted?.64:0)*(1-fall)+fall*.10,0);
  r.body.rotation.set(posture==="sit"?-.29*settle:posture==="kneel"?.23*settle:-.19*hit,0,posture?0:(o.fallSide??1)*1.51*fall);
@@ -183,7 +206,7 @@ function pose(r,o){
   r.horse.position.y=lift;r.body.position.y+=lift;
  }
  r.torso.position.copy(chest);const yaw=o.bash?-.54:style==="horizontal"? .66:style==="diagonal"?.54:style==="reverse"?-.65:style==="overhead"?.15:style==="parry"?-.35:.17;
- r.torso.rotation.set(.32*strike-.20*wind-.24*hit+(posture?.24:0),attacking?yaw*(wind-strike):0,.14*hit-(attacking&&style==="diagonal"?.18*strike:0));
+ r.torso.rotation.set(.32*strike-.20*wind-.24*hit+(posture?.24:0),attacking?yaw*(wind-strike)*(1+.24*paired):0,.14*hit-(attacking&&style==="diagonal"?.18*strike:0));
  r.head.rotation.y=.12*shift*relaxed;
  const shoulder=(sign)=>V(sign*.239,.15,0).applyEuler(r.torso.rotation).add(chest);
  const hipY=pelvis-.035;
@@ -249,5 +272,5 @@ function pose(r,o){
  r.lastContact=attacking&&role!=="archer"?bladeDistance(o.contact,actualRight,axis):null;
  return {hilt:actualRight,axis,contactError:r.lastContact,bindError:o.bind?bladeDistance(o.bind,actualRight,axis):null,shoulder:rs};
 }
-return {create,setRole,royalRole,pose,solve,melee,bladeDistance,styles,IMPACT,BIND,BLADE,makeSword,choreoTime};
+return {create,setRole,royalRole,pose,solve,melee,bladeDistance,styles,IMPACT,BIND,BLADE,makeSword,choreoTime,tintSword};
 });
