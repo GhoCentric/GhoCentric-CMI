@@ -366,6 +366,72 @@ class WorldTests(unittest.TestCase):
         self.assertGreater(guarded,0);self.assertGreater(counter,0)
         print("V5_GUARD_FRAMES",guarded,"TOWER_COUNTER_SHOTS",counter)
 
+    def test_v6_actual_clash_routes_and_deterministic_trace(self):
+        from raid_battle import simulate, default_formation
+        from world_game import valid_report, surviving_roster
+        for seed in (0,1,4,12345):
+            for forge in (1,3,5):
+                r=simulate(default_formation(32),5,forge,seed,siege=True,flow=True)
+                self.assertEqual(r,simulate(default_formation(32),5,forge,seed,siege=True,flow=True))
+                self.assertTrue(valid_report(r,5,surviving_roster(r)))
+                first=next(k for k,f in enumerate(r["frames"]) if any(r["units"][i][1] in ("infantry","shield") and r["units"][j][1] in ("infantry","shield") for i,j,d in f[1]))
+                self.assertLessEqual(first,5)
+                if forge==1:
+                    self.assertEqual(r["reason"],"rout")
+                    at=r["withdraw_at"]
+                    a,b=(sum(p[2]>0 for p in r["frames"][at][0][sl]) for sl in (slice(32),slice(32,None)))
+                    self.assertTrue(1<=a<=3 and b>=max(6,3*a))
+                    self.assertTrue(any(4<=sum(p[2]>0 for p in f[0][:32])<=8 for f in r["frames"][:at]))
+                    self.assertTrue(any(q[1]>p[1] for f,g in zip(r["frames"][at:],r["frames"][at+1:]) for p,q in zip(f[0][:32],g[0][:32])))
+                    self.assertTrue(all(p[1]>=10 for p in r["frames"][-1][0][:32] if p[2]>0))
+        print("V6_CLASH_ROUT=PASS 12 deterministic matches, actual contact, fight past old cutoff and rearward retreat")
+
+    def test_v6_pending_withdrawal_commit_and_reload(self):
+        from world_game import roster_for,valid
+        s=self.w.state;s.update(troops=32,roster=roster_for(32),reserve=roster_for(32),royal=["knight"],food=100)
+        s["levels"].update(keep=5,barracks=5,forge=5)
+        f=self.ok("raid:start")["formation"]
+        with patch("world_game.randbits",return_value=12345):
+            a=self.ok("raid:battle",formation=f,interactive=True)
+        r=a["state"]["raid"]["report"]
+        self.assertEqual(a["state"]["raid"]["stage"],"active")
+        self.assertEqual(a["state"]["roster"],roster_for(32));self.assertEqual(a["state"]["victories"],0)
+        self.assertEqual(a["state"]["gold"],90)
+        self.w=World(self.path,True);self.assertEqual(self.w.state,a["state"])
+        raw=self.path.read_bytes()
+        for action,data in [("raid:return",{}),("raid:reinforce",{}),("raid:withdraw",{"frame":-1}),("raid:withdraw",{"frame":True}),("raid:withdraw",{"frame":len(r["frames"])-1})]:
+            self.assertFalse(self.call(action,**data)["ok"]);self.assertEqual(self.path.read_bytes(),raw)
+        b=self.ok("raid:withdraw",frame=5);first=b["state"]["raid"]["report"]
+        self.assertEqual(first["reason"],"ordered");self.assertEqual(first["frames"][:6],r["frames"][:6]);self.assertEqual(first["ram"][:6],r["ram"][:6])
+        self.assertEqual(b["state"]["victories"],0);self.assertEqual(b["state"]["gold"],90);self.assertTrue(b["can_reinforce"])
+        self.assertEqual(b["state"]["raid"]["stage"],"report")
+        self.assertEqual(b["state"]["troops"],first["survivors"])
+        self.assertEqual(b["state"]["reserve"],roster_for(32));self.assertEqual(b["state"]["royal"],["knight"])
+        self.assertTrue(valid(b["state"]));self.w=World(self.path,True)
+        raw=self.path.read_bytes();self.assertFalse(self.call("raid:complete")["ok"]);self.assertEqual(self.path.read_bytes(),raw)
+        with patch("world_game.randbits",return_value=12345):
+            c=self.ok("raid:reinforce",interactive=True)
+        second=c["state"]["raid"]["report"]
+        self.assertEqual(second["frames"][0][0][32:],first["frames"][-1][0][32:]);self.assertEqual(second["ram"][0],first["ram"][-1])
+        self.assertEqual(c["state"]["reserve"],roster_for(32));self.assertEqual(c["state"]["victories"],0)
+        d=self.ok("raid:complete");self.assertEqual(d["state"]["raid"]["stage"],"report")
+        self.assertEqual(d["state"]["victories"],int(second["outcome"]=="victory"))
+        self.assertEqual(d["state"]["roster"],b["state"]["roster"]);self.assertEqual(d["state"]["royal"],["knight"])
+        self.assertFalse(d["can_reinforce"]);self.assertFalse(self.call("raid:complete")["ok"])
+        self.assertEqual(World(self.path).state,d["state"])
+        print("V6_WITHDRAWAL=PASS saved pending plan, invalid requests atomic, carried wounds/deaths/ram, single reward")
+
+    def test_v6_withdraw_during_reserve_forces_return(self):
+        from world_game import roster_for
+        s=self.w.state;s.update(troops=12,roster=roster_for(12),reserve=roster_for(12),royal=["knight"],food=100)
+        f=self.ok("raid:start")["formation"]
+        self.ok("raid:battle",formation=f,interactive=True)
+        self.ok("raid:withdraw",frame=0)
+        self.ok("raid:reinforce",interactive=True)
+        r=self.ok("raid:withdraw",frame=0)
+        self.assertFalse(r["can_reinforce"]);self.assertEqual(r["state"]["royal"],["knight"])
+        self.assertFalse(self.call("raid:reinforce")["ok"]);self.ok("raid:return")
+
     def test_bad_save_preserved(self):
         self.path.write_text('{"version":1}')
         with self.assertRaises(ValueError): World(self.path)

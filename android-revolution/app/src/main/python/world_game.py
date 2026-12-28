@@ -4,7 +4,7 @@ import os
 from copy import deepcopy
 from pathlib import Path
 from secrets import randbits
-from raid_battle import valid_formation, default_formation, simulate, STATS, defender_count, RAM_DISTANCE, RAM_STRIKES
+from raid_battle import valid_formation, default_formation, simulate, STATS, defender_count, RAM_DISTANCE, RAM_STRIKES, withdraw_report
 
 BUILDINGS = ("keep", "barracks", "forge", "farm", "store", "mine", "camp")
 MAX_LEVEL = 5
@@ -65,15 +65,16 @@ def valid_legacy(s):
 def valid_report(report,tier,roster,old=False,prior=None):
     if type(report) is not dict:return False
     legacy_fields={"seed","units","frames","outcome","survivors","enemies","deployed","enemy_count"}
-    v5=report.get("rules")=="siege_v5"
+    v6=report.get("rules")=="siege_v6"
+    v5=v6 or report.get("rules")=="siege_v5"
     siege=v5 or report.get("rules") in ("siege_v1","siege_v2","siege_v3","siege_v4")
-    if set(report)!=(legacy_fields|{"rules","ram","guards"} if v5 else legacy_fields|{"rules"} if siege else legacy_fields) or (old and siege):return False
+    if set(report)!=(legacy_fields|{"rules","ram","guards","reason","withdraw_at"} if v6 else legacy_fields|{"rules","ram","guards"} if v5 else legacy_fields|{"rules"} if siege else legacy_fields) or (old and siege):return False
     if any(type(report[k]) is not int for k in ("seed","survivors","enemies","deployed","enemy_count")):return False
     n,m=report["deployed"],report["enemy_count"]
     if not 3<=n<=32 or not 6<=m<=(30 if siege else 16) or not 0<=report["survivors"]<=n or not 0<=report["enemies"]<=m or report["survivors"]!=len(roster) or report["outcome"] not in ("victory","defeat"):return False
     if siege and (m!=(prior["enemy_count"] if prior else defender_count(n,tier)) or report["outcome"]=="victory" and (report["enemies"]!=0 or report["survivors"]==0)):return False
     units,frames=report["units"],report["frames"]
-    if type(units) is not list or len(units)!=n+m or type(frames) is not list or not 2<=len(frames)<=(115 if v5 else 91 if siege else 37 if old else 61):return False
+    if type(units) is not list or len(units)!=n+m or type(frames) is not list or not 2<=len(frames)<=(135 if v6 else 115 if v5 else 91 if siege else 37 if old else 61):return False
     if any(type(u) is not list or len(u)!=3 or u[0]!=(0 if i<n else 1) or not isinstance(u[1],str) or u[1] not in STATS or u[2]!=STATS[u[1]][0] for i,u in enumerate(units)):return False
     for frame in frames:
         if type(frame) is not list or len(frame)!=2:return False
@@ -102,6 +103,21 @@ def valid_report(report,tier,roster,old=False,prior=None):
             if units[n:]!=prior["units"][prior["deployed"]:] or frames[0][0][n:]!=prior["frames"][-1][0][prior["deployed"]:]:return False
         elif any(p[2]!=units[i][2] for i,p in enumerate(frames[0][0])):return False
         if report["outcome"]=="victory" and ram[-1]!=[RAM_DISTANCE,RAM_STRIKES]:return False
+    if v6:
+        reason,at=report["reason"],report["withdraw_at"]
+        if reason not in ("victory","destroyed","rout","ordered","stalemate"):return False
+        if (reason=="victory")!=(report["outcome"]=="victory"):return False
+        if reason=="destroyed" and report["survivors"]:return False
+        if at is None:
+            if reason not in ("victory","destroyed"):return False
+        else:
+            if reason not in ("rout","ordered","stalemate") or type(at) is not int or not 0<=at<len(frames)-1:return False
+            if not any(p[2] for p in frames[at][0][:n]) or not any(p[2] for p in frames[at][0][n:]):return False
+            if any(track!=ram[at] for track in ram[at:]) or any(guards[at+1:]):return False
+            for a,b in zip(frames[at:],frames[at+1:]):
+                if any(i<n for i,j,d in b[1]) or b[0][n:]!=a[0][n:]:return False
+                if any(q[1]<p[1] or q[0]!=p[0] for p,q in zip(a[0][:n],b[0][:n])):return False
+            if any(p[2]>0 and p[1]<10 for p in frames[-1][0][:n]):return False
     return (old or surviving_roster(report)==roster) and sum(p[2]>0 for p in frames[-1][0][:n])==report["survivors"] and sum(p[2]>0 for p in frames[-1][0][n:])==report["enemies"]
 
 
@@ -117,19 +133,34 @@ def valid(s):
     if r is None:return True
     if type(r) is not dict or type(r.get("tier")) is not int or not 1<=r["tier"]<=5:return False
     if r.get("stage")=="deploy":return set(r)=={"tier","stage"} and s["troops"]>=3
+    if r.get("stage")=="active":
+        if set(r) not in ({"tier","stage","report"},{"tier","stage","report","first"}):return False
+        report=r["report"];first=r.get("first")
+        if type(report) is not dict or report.get("rules")!="siege_v6":return False
+        if "first" in r and (type(first) is not dict or first.get("rules") not in ("siege_v5","siege_v6") or first.get("outcome")!="defeat" or not valid_report(first,r["tier"],s["roster"])):return False
+        if not valid_report(report,r["tier"],surviving_roster(report),prior=first):return False
+        return [u[1] for u in report["units"][:report["deployed"]]]==(s["reserve"] if first else s["roster"])
     if r.get("stage")!="report":return False
     if set(r)=={"tier","stage","report"}:
         return valid_report(r["report"],r["tier"],s["roster"])
     if set(r)!={"tier","stage","report","first"}:return False
     first=r["first"]
-    return (type(first) is dict and first.get("rules")=="siege_v5" and first.get("outcome")=="defeat"
+    return (type(first) is dict and first.get("rules") in ("siege_v5","siege_v6") and first.get("outcome")=="defeat"
             and valid_report(first,r["tier"],s["roster"]) and type(r["report"]) is dict
-            and r["report"].get("rules")=="siege_v5" and valid_report(r["report"],r["tier"],s["reserve"],prior=first))
+            and r["report"].get("rules") in ("siege_v5","siege_v6") and valid_report(r["report"],r["tier"],s["reserve"],prior=first))
 
 def can_reinforce(s):
     r=s["raid"]
-    return bool(r and r.get("stage")=="report" and "first" not in r and r["report"].get("rules")=="siege_v5"
+    return bool(r and r.get("stage")=="report" and "first" not in r and r["report"].get("rules") in ("siege_v5","siege_v6")
                 and r["report"]["outcome"]=="defeat" and len(s["reserve"])>=3 and s["food"]>=5)
+
+def settle(s):
+    r=s["raid"];report=r["report"]
+    if "first" in r:s["reserve"]=surviving_roster(report)
+    else:s["troops"]=report["survivors"];s["roster"]=surviving_roster(report)
+    if report["outcome"]=="victory":
+        s["victories"]+=1;s["gold"]=min(cap(s),s["gold"]+45+10*r["tier"])
+    r["stage"]="report"
 
 class World:
     def __init__(self, path, developer=False):
@@ -199,7 +230,7 @@ class World:
             return self.view()
         s=deepcopy(self.sandbox if self.sandbox is not None else self.state)
         note, effect = "", None
-        if s["raid"] and action not in ("raid:battle","raid:retreat","raid:return","raid:reinforce"):
+        if s["raid"] and action not in ("raid:battle","raid:retreat","raid:return","raid:reinforce","raid:withdraw","raid:complete"):
             return self.view(False,"Finish or retreat from the raid")
         if action=="day":
             s["day"]+=1
@@ -245,24 +276,31 @@ class World:
             if not s["raid"] or s["raid"]["stage"]!="deploy":return self.view(False,"Battle already resolved or not deployed")
             formation=req.get("formation")
             if not valid_formation(formation,s["troops"]) or [u[0] for u in formation]!=s["roster"]:return self.view(False,"Use your trained roster; only positions may change")
-            report=simulate(formation,s["raid"]["tier"],s["levels"]["forge"],randbits(32),siege=True)
-            s["troops"]=report["survivors"];s["roster"]=surviving_roster(report)
-            if report["outcome"]=="victory":
-                s["victories"]+=1
-                s["gold"]=min(cap(s),s["gold"]+45+10*s["raid"]["tier"])
-            s["raid"]={"tier":s["raid"]["tier"],"stage":"report","report":report}
-            note="Battle resolved";effect="battle"
+            interactive=req.get("interactive") is True
+            report=simulate(formation,s["raid"]["tier"],s["levels"]["forge"],randbits(32),siege=True,flow=interactive)
+            s["raid"]={"tier":s["raid"]["tier"],"stage":"active" if interactive else "report","report":report}
+            if not interactive:settle(s)
+            note="Battle underway" if interactive else "Battle resolved";effect="battle"
         elif action=="raid:reinforce":
             if not can_reinforce(s):return self.view(False,"No reserve assault available")
             first=s["raid"]["report"];tier=s["raid"]["tier"]
             formation=[[role,i%8+2,i//8] for i,role in enumerate(s["reserve"])]
             s["food"]-=5
-            report=simulate(formation,tier,s["levels"]["forge"],randbits(32),siege=True,previous=first)
-            s["reserve"]=surviving_roster(report)
-            if report["outcome"]=="victory":
-                s["victories"]+=1;s["gold"]=min(cap(s),s["gold"]+45+10*tier)
-            s["raid"]={"tier":tier,"stage":"report","report":report,"first":first}
-            note="Reserve assault resolved";effect="battle"
+            interactive=req.get("interactive") is True or first.get("rules")=="siege_v6"
+            report=simulate(formation,tier,s["levels"]["forge"],randbits(32),siege=True,previous=first,flow=interactive)
+            s["raid"]={"tier":tier,"stage":"active" if interactive else "report","report":report,"first":first}
+            if not interactive:settle(s)
+            note="Reserve assault underway" if interactive else "Reserve assault resolved";effect="battle"
+        elif action in ("raid:withdraw","raid:complete"):
+            if not s["raid"] or s["raid"]["stage"]!="active":return self.view(False,"No active assault")
+            if action=="raid:withdraw":
+                r=s["raid"]["report"];at=req.get("frame")
+                if type(at) is not int or not 0<=at<len(r["frames"])-1 or r["withdraw_at"] is not None and at>=r["withdraw_at"]:
+                    return self.view(False,"Withdrawal unavailable")
+                try:s["raid"]["report"]=withdraw_report(r,at,s["raid"]["tier"])
+                except ValueError:return self.view(False,"Field already resolved")
+            settle(s)
+            note="Withdrawal ordered" if action=="raid:withdraw" else "Battle resolved";effect="withdraw" if action=="raid:withdraw" else "settled"
         elif action=="raid:return":
             if not s["raid"] or s["raid"]["stage"]!="report":return self.view(False,"No completed battle")
             s["raid"]=None;note="Returned to stronghold";effect="return"

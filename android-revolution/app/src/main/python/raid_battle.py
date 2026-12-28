@@ -3,6 +3,7 @@ The caller owns the committed result. No wall clock or UI input during combat.
 """
 from random import Random
 from math import hypot
+from copy import deepcopy
 
 # hp, attack, defense, distance, movement
 STATS = {"infantry": (15, 6, 2, 1.8, 1.15), "shield": (21, 4, 4, 1.6, 1.05),
@@ -53,12 +54,13 @@ def engagement_anchor(i, j, units, central):
 RAM_DISTANCE = 20
 RAM_STRIKES = 3
 
-def simulate(formation, tier, forge, seed, *, siege=False, previous=None):
+def simulate(formation, tier, forge, seed, *, siege=False, previous=None, flow=False):
     """Legacy v4 remains callable; v5 adds a committed siege track and carryover.
     The second wave keeps every defender slot, including the dead.
     """
     if previous is not None and not siege:
         raise ValueError("carryover requires siege rules")
+    if flow and not siege:raise ValueError("flow requires siege")
     rng=Random(seed)
     # Terrain positions in world coordinates; friendly front starts at z=4.
     count=len(formation); enemy_count=previous["enemy_count"] if previous else defender_count(count,tier)
@@ -116,7 +118,8 @@ def simulate(formation, tier, forge, seed, *, siege=False, previous=None):
     def frame(hits):
         return [ [[round(u["x"],2),round(u["z"],2),u["hp"]] for u in units], hits ]
     frames=[frame([])]
-    outcome=None
+    outcome=None; reason=None; retreat_at=None
+    clash_turn=None
     for turn in range(90):
         # All attacks in a round resolve together; no ordering advantage.
         living=[i for i,u in enumerate(units) if u["hp"]>0]
@@ -153,6 +156,15 @@ def simulate(formation, tier, forge, seed, *, siege=False, previous=None):
             else:
                 units[i]["descent"]=stage+1
         ground=[i for i in living if i not in walls]
+        # Front ranks first advance along their own lanes. Contact releases the
+        # formation into local engagements; rear ranks feed into the opening.
+        if flow and clash_turn is None:
+            foot0=[i for i in ground if i<count and units[i]["role"] in ("shield","infantry")]
+            foot1=[i for i in ground if i>=count and units[i]["role"] in ("shield","infantry")]
+            if not foot0 or not foot1 or turn>=7 or any(hypot(positions[i][0]-positions[j][0],positions[i][1]-positions[j][1])<=2.25 for i in foot0 for j in foot1):
+                clash_turn=turn
+        forming=flow and clash_turn is None
+        compress=flow and (forming or turn-(clash_turn or 0)<5)
         edges=[]
         for i in ground:
             if units[i]["side"]!=0:continue
@@ -163,8 +175,8 @@ def simulate(formation, tier, forge, seed, *, siege=False, previous=None):
                 # A central rank initially faces the opposite central rank;
                 # once engaged or after losses, nearby targets take precedence.
                 core_bias=(abs(central[i]-central[j])*.6-6.0 if i in central and j in central else
-                           4.0 if (i in central)!=(j in central) else 0) if turn<14 else 0
-                edges.append((d+core_bias-(3.0 if previous_pairs.get(i)==j else 0),i,j))
+                           4.0 if (i in central)!=(j in central) else 0) if (not flow and turn<14) or (flow and compress) else 0
+                edges.append((d+core_bias-((1.5 if flow else 3.0) if previous_pairs.get(i)==j else 0),i,j))
         pairs={}
         for _,i,j in sorted(edges):
             if i not in pairs and j not in pairs:pairs[i]=j;pairs[j]=i
@@ -186,7 +198,7 @@ def simulate(formation, tier, forge, seed, *, siege=False, previous=None):
             if i>j:continue
             pair=(i,j)
             if pair not in anchors:
-                anchors[pair]=engagement_anchor(i,j,units,central) if turn<8 else None
+                anchors[pair]=engagement_anchor(i,j,units,central) if not flow and turn<8 else None
         previous_pairs=pairs
         guards=set()
         if siege:
@@ -238,6 +250,13 @@ def simulate(formation, tier, forge, seed, *, siege=False, previous=None):
             distance=shot_distance((x,z),positions[j],i in walls,j in walls) if u["role"]=="archer" else dist
             pair=tuple(sorted((i,j)))
             anchor=anchors.get(pair) if u["role"]!="archer" and v["role"]!="archer" else None
+            if forming and u["role"] in ("shield","infantry") and distance>reach:
+                # Hold lane and use a common foot pace, closing longitudinally
+                # before splitting. Do not march past the opposing front.
+                front=min((abs(positions[k][1]-z) for k in opponents if k not in walls and units[k]["role"]!="archer" and abs(positions[k][0]-x)<2.1),default=abs(dz))
+                step=min(.93,max(0,front-1.32))
+                moves[i]=(x,z+(-1 if u["side"]==0 else 1)*step)
+                continue
             if distance<=reach:
                 if u["role"]=="archer":
                     if turn-last_shot.get(i,-ARCHER_RECOVERY)<ARCHER_RECOVERY:continue
@@ -248,6 +267,12 @@ def simulate(formation, tier, forge, seed, *, siege=False, previous=None):
                 bonus=2 if u["role"]=="cavalry" and v["role"]=="archer" else 0
                 hit=max(1,u["attack"]+bonus-v["defense"]-int(guard)-(2 if siege and i in walls and j in guards else 0)+rng.randint(-2,2))
                 hits.append([i,j,hit])
+                if flow and u["role"] in ("shield","infantry") and j not in walls and dist>.001:
+                    # Pressure steps are committed endpoints, not cosmetic slides.
+                    push=min(.32,max(0,(dist-1.15)*.52))
+                    flank=.12*(-1 if (i+turn//2)%2 else 1)
+                    moves[i]=(x+dx/dist*push+dz/dist*flank,z+dz/dist*push-dx/dist*flank)
+
             elif i not in walls:
                 travel=u["speed"]*(.68 if u["role"]=="archer" else .82)
                 if anchor is not None and pair not in reached and turn<18 and pairs.get(i)==j:
@@ -269,7 +294,8 @@ def simulate(formation, tier, forge, seed, *, siege=False, previous=None):
                 for k in living:
                     if k==i or k in walls:continue
                     ax,az=positions[k];dd=hypot(x-ax,z-az)
-                    if .001<dd<1.95:sx+=(x-ax)/dd*(1.95-dd)*.52;sz+=(z-az)/dd*(1.95-dd)*.52
+                    radius=1.48 if flow else 1.95
+                    if .001<dd<radius:sx+=(x-ax)/dd*(radius-dd)*.52;sz+=(z-az)/dd*(radius-dd)*.52
                 moves[i]=(max(-11,min(11,x+dx/dist*step+sx)),max(-10,min(10,z+dz/dist*step+sz)))
         # Resolve crowd pressure on endpoints; stationary attackers retain their footing.
         for _ in range(5):
@@ -281,6 +307,7 @@ def simulate(formation, tier, forge, seed, *, siege=False, previous=None):
                     dx,dz=x-ax,z-az;d=hypot(dx,dz)
                     roles=(units[i]["role"],units[k]["role"])
                     gap=(1.47 if units[i]["side"]!=units[k]["side"] else 1.78) if "cavalry" not in roles else 1.57 if roles.count("cavalry")==1 else 1.88
+                    if flow and "cavalry" not in roles:gap=(1.12 if units[i]["side"]!=units[k]["side"] else 1.45)
                     if d>=gap:continue
                     nx,nz=(dx/d,dz/d) if d>.0001 else (1,0)
                     shift=(gap-d)/(2 if i in moves and k in moves else 1)
@@ -308,13 +335,20 @@ def simulate(formation, tier, forge, seed, *, siege=False, previous=None):
             guard_track.append(sorted(guards))
         # A broken army retreats once it loses most of its original roster.
         a,b=len(alive(0)),len(alive(1))
-        if a==0:outcome="defeat";break
-        if b==0:outcome="victory";break
-        if a*4<=count and b*4>enemy_count:outcome="defeat";break
+        if a==0:outcome="defeat";reason="destroyed";break
+        if b==0:outcome="victory";reason="victory";break
+        if flow:
+            # A deliberately narrow morale proxy, not the future individual
+            # morale engine. A small losing remnant actually disengages.
+            if a<=3 and b>=max(6,3*a) and count-a>=max(2,count//2):
+                outcome="defeat";reason="rout";retreat_at=len(frames)-1;break
+        elif a*4<=count and b*4>enemy_count:outcome="defeat";break
 
     survivors=len(alive(0)); remaining=len(alive(1))
     if outcome is None:
         outcome="victory" if siege and survivors>0 and remaining==0 else "defeat"
+        reason="victory" if outcome=="victory" else "stalemate"
+        if flow and outcome=="defeat" and survivors:retreat_at=len(frames)-1
     if siege and outcome=="victory":
         # A cleared field does not award a breach until the ram reaches and breaks
         # the gate. Extra rounds have no attacks and cannot create troops.
@@ -329,10 +363,54 @@ def simulate(formation, tier, forge, seed, *, siege=False, previous=None):
                     u["x"]+=dx/dist*step;u["z"]+=dz/dist*step
             advance_ram(ram,units,count,enemy_count)
             frames.append(frame([]));ram_track.append(ram[:]);guard_track.append([i for i in survivors_idx if units[i]["role"]=="shield"])
-    result=dict(rules="siege_v5" if siege else "siege_v4",seed=seed, units=[[u["side"],u["role"],u["maxhp"]] for u in units],
+    result=dict(rules="siege_v6" if flow else "siege_v5" if siege else "siege_v4",seed=seed, units=[[u["side"],u["role"],u["maxhp"]] for u in units],
                 frames=frames, outcome=outcome, survivors=survivors, enemies=remaining,
                 deployed=count, enemy_count=enemy_count)
     if siege:result.update(ram=ram_track,guards=guard_track)
+    if flow:
+        result.update(reason=reason,withdraw_at=None)
+        if retreat_at is not None:return withdraw_report(result,retreat_at,tier,reason)
+    return result
+
+def withdraw_report(report, at, tier, reason="ordered"):
+    """Branch at a completed frame. Surviving defenders hold the field and
+    may strike fleeing units within reach; ram progress freezes. No new units,
+    healing, or replayed future damage. All retreat endpoints are persisted."""
+    if report.get("rules")!="siege_v6" or type(at) is not int or not 0<=at<len(report["frames"]):
+        raise ValueError("invalid withdrawal frame")
+    n=report["deployed"]; units=report["units"]
+    result=deepcopy(report)
+    for key in ("frames","ram","guards"):result[key]=result[key][:at+1]
+    p=result["frames"][-1][0]
+    if not any(u[2] for u in p[:n]) or not any(u[2] for u in p[n:]):raise ValueError("resolved field")
+    last_shot={i:k-1 for k,f in enumerate(result["frames"]) for i,j,d in f[1] if units[i][1]=="archer"}
+    # Walk/run to the rear boundary in lanes. Hold-ground defenders do not
+    # chase indefinitely; local strikes and arrows during the retreat still count.
+    for k in range(22):
+        p=result["frames"][-1][0]
+        fleeing=[i for i in range(n) if p[i][2]>0 and p[i][1]<10]
+        if not fleeing and k:break
+        q=deepcopy(p);hits=[];turn=at+k
+        for i in fleeing:
+            speed=STATS[units[i][1]][4]*1.35
+            q[i][1]=round(min(10,p[i][1]+speed),2)
+        for j in range(n,len(units)):
+            if not p[j][2] or not fleeing:continue
+            role=units[j][1];hp,attack,_,reach,_=STATS[role]
+            elevated=p[j][1]<=-10.70 and j-n in wall_slots(report["enemy_count"])
+            if role=="archer":
+                if turn-last_shot.get(j,-ARCHER_RECOVERY)<ARCHER_RECOVERY:continue
+                if elevated:reach=15.5
+            choices=[i for i in fleeing if shot_distance(p[i],p[j],False,elevated)<=reach]
+            if not choices:continue
+            i=min(choices,key=lambda i:(shot_distance(p[i],p[j],False,elevated),i))
+            if role=="archer":last_shot[j]=turn
+            damage=max(1,attack+(tier-1)//2-STATS[units[i][1]][2])
+            hits.append([j,i,damage])
+        for j,i,d in hits:q[i][2]=max(0,q[i][2]-d)
+        result["frames"].append([q,hits]);result["ram"].append(result["ram"][-1][:]);result["guards"].append([])
+    result.update(outcome="defeat",reason=reason,withdraw_at=at,
+                  survivors=sum(u[2]>0 for u in result["frames"][-1][0][:n]),enemies=sum(u[2]>0 for u in result["frames"][-1][0][n:]))
     return result
 
 def advance_ram(ram,units,count,enemy_count):

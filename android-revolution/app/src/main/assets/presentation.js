@@ -34,26 +34,26 @@ function highlights(report,casualties,roundMs,limit=3,minStart=1650){
      const bash=report.units[a][1]==="shield"&&damage>0&&(k+a)%3===0;
      const kill=q[b][2]===0&&damage>=p[b][2];
      const parry=damage===0&&reciprocal;
-     const kind=bash?"bash":kill?"finish":parry?"parry":null;
+     const kind=bash?"bash":kill?"finish":parry?"parry":report.rules==="siege_v6"&&reciprocal&&damage>0?"exchange":null;
      if(!kind)continue;
      const execution=kind==="finish"&&casualties[b]?.killer===a;
      // Score the entire pair, not simply the most spectacular hit. Reject
      // third-party contact in this exchange; prefer adjacent rounds with the same pair.
      const external=hits.some(h=>(h[0]===a||h[0]===b||h[1]===a||h[1]===b)&&!([a,b].includes(h[0])&&[a,b].includes(h[1])));
-     if(external)continue;
+     if(external&&report.rules!=="siege_v6")continue;
      const mx=(p[a][0]+p[b][0])/2,mz=(p[a][1]+p[b][1])/2;
      const nearby=p.filter((u,i)=>i!==a&&i!==b&&u[2]>0&&Math.hypot(u[0]-mx,u[1]-mz)<1.45).length;
-     if(nearby>1)continue;
+     if(nearby>(report.rules==="siege_v6"?3:1))continue;
      const pairHit=h=>(h[0]===a&&h[1]===b||h[0]===b&&h[1]===a);
      const touches=h=>[a,b].includes(h[0])||[a,b].includes(h[1]);
      const rounds=[k-1,k,k+1].filter(r=>{const hs=report.frames[r+1]?.[1]??[];return hs.some(pairHit)&&!hs.some(h=>touches(h)&&!pairHit(h));});
      const continuation=rounds.length-1;
-     list.push({a,b,k,rounds,kind,execution,center,start:center-1650,end:center+1650,score:(execution?5:kind==="parry"?4:kind==="bash"?3:2)+(reciprocal?.7:0)+continuation*1.5-nearby*2-distance*.15});
+     list.push({a,b,k,rounds,kind,execution,center,start:center-1650,end:center+1650,score:(execution?5:kind==="parry"?4:kind==="bash"?3:2)+(reciprocal?.7:0)+continuation*1.5-nearby*1.3-Number(external)*2-distance*.15});
    }
  }
  const chosen=[];
  while(chosen.length<limit){
-   const eligible=list.filter(e=>chosen.every(c=>e.start>=c.end+8000||c.start>=e.end+8000));
+   const eligible=list.filter(e=>chosen.every(c=>e.start>=c.end+(report.rules==="siege_v6"?4200:8000)||c.start>=e.end+(report.rules==="siege_v6"?4200:8000)));
    if(!eligible.length)break;
    eligible.sort((a,b)=>(b.score+(chosen.some(c=>c.kind===b.kind)?-2:0))-(a.score+(chosen.some(c=>c.kind===a.kind)?-2:0))||a.center-b.center||a.a-b.a||a.b-b.b);
    chosen.push(eligible[0]);

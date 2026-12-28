@@ -172,7 +172,7 @@ function pose(r,o){
  r.poseRevision=(r.poseRevision??0)+1;
  const {role}=r,mounted=role==="cavalry",t=o.t??0,step=o.step??0,fall=o.fall??0,hit=o.hit??0,attacking=!!o.contact,style=o.style??"diagonal";
  const phase=choreoTime(t,o.variant??0);
- const paired=o.featured?1:0;
+ const paired=o.featured?1:0,flow=o.flow?1:0;
  const swing=attacking?smooth((phase-.14)/.48)*(1-smooth((phase-.69)/.31)):0;
  const wind=attacking?smooth(phase/.20)*(1-smooth((phase-.24)/.38)):0;
  const strike=swing;
@@ -180,9 +180,9 @@ function pose(r,o){
  const posture=seated?o.casualty:null,settle=posture?smooth(fall):0;
  const idle=o.idle??0,breath=Math.sin(idle*.0021+(o.identity??0)*2.17),shift=Math.sin(idle*.00093+(o.identity??0)*1.37);
  const relaxed=o.idle===undefined?0:(1-Math.min(1,Math.abs(step)))*(attacking?0:1)*(fall>0&&!posture?0:1);
- const upright=.745+(mounted?.055:0)-strike*(.10+.045*paired)-wind*(.035+.025*paired)+.012*breath*relaxed;
+ const upright=.745+(mounted?.055:0)-strike*(.10+.045*paired+.045*flow)-wind*(.035+.025*paired+.025*flow)+.012*breath*relaxed;
  const reaction=o.reaction??0,recoil=hit*.14+reaction*.055, pelvis=upright+(posture==="sit"?.24-upright:posture==="kneel"?.39-upright:0)*settle;
- const bend=attacking?strike*(.17+.065*paired)-wind*.06:0;
+ const bend=attacking?strike*(.17+.065*paired+.09*flow)-wind*(.06+.045*flow):0;
  const chest=V(.018*shift*relaxed,pelvis+.27-recoil*.14+.018*breath*relaxed,bend-recoil*.24);
  r.body.position.set(0,(mounted?.64:0)*(1-fall)+fall*.10,0);
  r.body.rotation.set(posture==="sit"?-.29*settle:posture==="kneel"?.23*settle:-.19*hit,0,posture?0:(o.fallSide??1)*1.51*fall);
@@ -209,11 +209,11 @@ function pose(r,o){
  r.torso.rotation.set(.32*strike-.20*wind-.24*hit+(posture?.24:0),attacking?yaw*(wind-strike)*(1+.24*paired):0,.14*hit-(attacking&&style==="diagonal"?.18*strike:0));
  r.head.rotation.y=.12*shift*relaxed;
  const shoulder=(sign)=>V(sign*.239,.15,0).applyEuler(r.torso.rotation).add(chest);
- const hipY=pelvis-.035;
- for(let i=0;i<2;i++){const sign=i?1:-1,hip=V(sign*.11,hipY,0);
+ const hipY=pelvis-.035,hipYaw=attacking?yaw*(wind-strike)*.34*flow:0;
+ for(let i=0;i<2;i++){const sign=i?1:-1,hip=V(sign*.11,0,0).applyAxisAngle(UP,hipYaw).add(V(0,hipY,0));
   const lead=style==="horizontal"?1:-1;
   const foot=mounted?V(sign*.27,.30,-.08):
-    V(sign*(.15+.06*strike),.085+Math.max(0,sign*step)*.12+(sign===lead&&wind>.05?.04*wind:0),sign*step*.23-sign*.075+(sign===lead?.36:-.10)*strike);
+    V(sign*(.15+.06*strike),.085+Math.max(0,sign*step)*.12+(sign===lead&&wind>.05?.04*wind:0),sign*step*.23-sign*.075+(sign===lead?.36+.09*flow:-.10-.04*flow)*strike);
   if(posture)foot.lerp(posture==="sit"?V(sign*.17,.085,sign===1?.55:.30):V(sign*.15,.085,sign===1?.42:-.29),settle);
   const leg=solve(hip,foot,V(0,0,1),.337,.337);
   const l=r.legs[i];link(l.upper,leg.origin,leg.joint);link(l.lower,leg.joint,leg.end);l.knee.position.copy(leg.joint);l.boot.position.copy(leg.end).add(V(0,-.035,.055));
@@ -232,7 +232,8 @@ function pose(r,o){
  if(o.bash&&role==="shield"){
    const punch=smooth((phase-.12)/.50)*(1-smooth((phase-.65)/.35));left=ls.clone().add(V(-.035,-.09,.10+.47*punch));right=rs.clone().add(V(.16,-.24,-.17));axis=V(.24,.75,-.33).normalize();
  }
- else if(o.guard&&!attacking&&role!=="archer"){right=rs.clone().add(V(-.09,-.13,.36));axis=V(-.80,.53,.16).normalize()}
+ else if(o.guard&&!attacking&&role!=="archer"&&!o.routed){right=rs.clone().add(V(-.09,-.13,.36));axis=V(-.80,.53,.16).normalize()}
+ if(o.routed&&!mounted&&!attacking&&fall===0){right=rs.clone().add(V(.10,-.29,-.08-step*.10));left=ls.clone().add(V(-.04,-.22,.13+step*.14));axis=V(.2,.52,-.8).normalize()}
  if(reaction>0&&!attacking&&!posture&&fall<.1){
    left.add(V(-.035*reaction,.065*reaction,-.11*reaction));
    right.add(V(.10*reaction,.035*reaction,-.10*reaction));
