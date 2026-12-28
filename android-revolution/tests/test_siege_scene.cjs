@@ -41,11 +41,11 @@ const parent=new T.Group(),av=Army.create(parent);av.draw(reserves,0);av.sync();
 assert.equal(av.witness().rigs.length,45);
 assert.ok(av.witness().batches>0&&av.witness().parts>1000);
 const before=av.witness().parts;av.draw(reserves,900);av.sync();assert.equal(av.witness().parts,before);
-av.draw(reserves,30000,0,30000);av.sync();assert.equal(av.witness().parts,0);
+av.draw(reserves,90000,0,90000);av.sync();assert.equal(av.witness().parts,0);
 for(let rank=0;rank<77;rank++){
- const start=Army.entry(9,15,rank,0),end=Army.entry(9,15,rank,40000);
+ const start=Army.entry(9,15,rank,0),end=Army.entry(9,15,rank,90000);
  assert.equal(start.x,9);assert.equal(start.z,15);assert.equal(end.visible,false);
- for(let t=0;t<40000;t+=100){const q=Army.entry(9,15,rank,t);if(q.z<=-11.5&&q.z>=-12.8)assert.ok(Math.abs(q.x)<1.67);}
+ for(let t=0;t<60000;t+=100){const q=Army.entry(9,15,rank,t);if(q.z<=-11.5&&q.z>=-12.8)assert.ok(Math.abs(q.x)<1.67);}
 }
 const committed={rules:"siege_v5",outcome:"defeat",survivors:1,ram:[[19,0],[20,0],[20,1],[20,2],[20,3]],frames:[],enemy_count:5};
 let plan=S.timeline(committed,850,.62);
@@ -68,3 +68,39 @@ for(const r of rigs)r.traverseVisible(m=>{
 });
 assert.equal(exact,view.witness().parts);assert.ok(batches.length*8<exact);
 console.log("SHARED_RIG_GEOMETRY=PASS",exact,"original opaque parts",batches.length,"instanced draw batches");
+
+const cached= view.witness().uploads;view.sync();assert.equal(view.witness().uploads,0);assert.equal(view.witness().rebuilds,0);assert.equal(view.witness().reused,45);
+const entries=Array.from({length:77},(_,i)=>({x:(i%8-3.5)*1.65,z:i<9?-5:15+Math.floor(i/8)*1.95}));
+const schedule=Army.entryPlan(entries);
+for(let i=0;i<entries.length;i++){
+ const route=schedule.routes[i],r=entries[i];
+ if(i>=2)assert.ok(route.delay+route.gateTime>=schedule.routes[i-2].delay+schedule.routes[i-2].gateTime+Army.ENTRY_GAP-1e-6);
+ let prev=Army.entry(r.x,r.z,i,0,route);
+ for(let t=50;t<=schedule.duration+50;t+=50){const q=Army.entry(r.x,r.z,i,t,route);assert.ok(Math.hypot(q.x-prev.x,q.z-prev.z)<=Army.ENTRY_SPEED*.05+1e-6);assert.ok(q.speed<=Army.ENTRY_SPEED+1e-6);prev=q;}
+ assert.equal(prev.visible,false);
+}
+console.log("ENTRY_SPEED_AND_CACHE=PASS 77 distance-capped routes, gate spacing, unchanged matrix uploads 0 of",cached);
+const Policy=require('../app/src/main/assets/presentation.js');
+for(const refresh of [60,90,120,144]){
+ for(const p of Policy.profiles){
+   const gate=Policy.frameGate();let frames=0;
+   for(let i=0;i<refresh*10;i++)frames+=Number(gate.accept(i*1000/refresh,p.fps));
+   assert.ok(Math.abs(frames-p.fps*10)<=2,refresh+" "+p.name+" "+frames);
+ }
+}
+const gate=Policy.frameGate();assert.equal(gate.accept(0,30),true);assert.equal(gate.accept(5,30),false);assert.equal(gate.accept(1000,30),true);assert.equal(gate.accept(1001,30),false);gate.reset();assert.equal(gate.accept(1001,30),true);
+console.log("FRAME_BUDGET=PASS 30/60 FPS targets across 60/90/120/144 Hz callbacks, no catch-up burst");
+const victim=Motion.create(new T.Group(),0);
+Motion.pose(victim,{fall:1,casualty:"arm",crawlTime:800});assert.equal(victim.lostArm.visible,true);assert.equal(victim.arms[0].upper.visible,false);
+Motion.pose(victim,{fall:1,casualty:null});assert.equal(victim.lostArm.visible,false);assert.equal(victim.arms[0].upper.visible,true);
+const fixture={units:[[0,"infantry",20],[1,"infantry",20],[0,"shield",20],[1,"infantry",20],[0,"infantry",20],[1,"infantry",20]],frames:[]};
+for(let i=0;i<60;i++)fixture.frames.push([[[0,0,20],[1.4,0,20],[0,2,20],[1.4,2,20],[0,4,i>=46?0:20],[1.4,4,20]],[]]);
+fixture.frames[6][1]=[[0,1,0],[1,0,2]];
+// Round index 23 + shield index 2 is not divisible by 3, choose 22.
+fixture.frames[23][1]=[[2,3,4]];
+fixture.frames[46][1]=[[5,4,20]];
+const picked=Policy.highlights(fixture,[null,null,null,null,{killer:5},null],850);
+assert.equal(picked.length,3);assert.deepEqual(picked.map(e=>e.kind),["parry","bash","finish"]);assert.equal(picked[2].a,5);
+assert.equal(Policy.highlights(fixture,[],850,0).length,0);
+for(const e of picked){assert.equal(Policy.cameraWeight(e,e.start),0);assert.equal(Policy.cameraWeight(e,e.center),1);assert.equal(Policy.cameraWeight(e,e.end),0);}
+console.log("HIGHLIGHT_POLICY=PASS three real event types, both sides, timing, effect reset");

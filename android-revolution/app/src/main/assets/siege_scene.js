@@ -5,7 +5,7 @@ const clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>{x=clamp(x);return x*x*(3-2*x)}
 const GATE_Z=-11.5,RAM_START=11,RAM_END=-8.75;
 // Fixed-step path; casualties change target speed, never interpolate the ram to a deadline.
 const STEP_MS=50, MAX_SPEED=1.85, DIST=RAM_START-RAM_END;
-function timeline(report,roundMs,impact,entryCount=report.survivors){
+function timeline(report,roundMs,impact,entryCount=report.survivors,entryDuration=null){
  if(report.rules==="siege_v5"){
    const track=report.ram,fieldEnd=(track.length-1)*roundMs;
    const time=predicate=>{const i=track.findIndex(predicate);return i<0?Infinity:i*roundMs};
@@ -13,7 +13,7 @@ function timeline(report,roundMs,impact,entryCount=report.survivors){
    const initiallyOpen=track[0][1]===3,openingEnd=initiallyOpen?0:open+1350;
    const rushStart=cleared?Math.max(fieldEnd,openingEnd):Infinity;
    // Two lanes, independently queued. No battle logic is run for reserve visuals.
-   const rushDuration=7500+Math.ceil(entryCount/2)*420;
+   const rushDuration=entryDuration??(7500+Math.ceil(entryCount/2)*420);
    return {track,roundMs,fieldEnd,hit,open,initiallyOpen,rushStart,rushDuration,cleared,
       duration:cleared?rushStart+rushDuration:Math.max(fieldEnd,Number.isFinite(openingEnd)?openingEnd:0)};
  }

@@ -32,7 +32,7 @@ function harness(dev,initialTroops,reportPath,reinforcements=false,starved=false
   constructor(){this.shadowMap={};this.capabilities={isWebGL2:true};this.info={render:{calls:1}}}
   setPixelRatio(){}setSize(){}render(scene,camera){scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);renderCount++}
  }};
- delete global.StrongholdWitness;global.Swordplay=require(path.join(root,"swordplay.js"))(THREE);global.SiegeScene=require(path.join(root,"siege_scene.js"))(THREE,global.Swordplay);global.BattleMotion=require(path.join(root,"battle_motion.js"));global.ArmyView=require(path.join(root,"army_view.js"))(THREE,global.Swordplay);
+ delete global.StrongholdWitness;global.Swordplay=require(path.join(root,"swordplay.js"))(THREE);global.SiegeScene=require(path.join(root,"siege_scene.js"))(THREE,global.Swordplay);global.BattleMotion=require(path.join(root,"battle_motion.js"));global.ArmyView=require(path.join(root,"army_view.js"))(THREE,global.Swordplay);global.Presentation=require(path.join(root,"presentation.js"));
  require("node:vm").runInThisContext(fs.readFileSync(path.join(root,"stronghold.js"),"utf8"),{filename:"stronghold.js"});
  assert.equal(get("fault").hidden,true,get("faultText").textContent);
  assert.equal(typeof global.StrongholdWitness,"function");
@@ -42,9 +42,10 @@ function harness(dev,initialTroops,reportPath,reinforcements=false,starved=false
  return {get,w,tap,advance,time:()=>clock,sampleAt:(t)=>{clock=t;frames.shift()(t);now=t+16},nav,cleanup:()=>fs.rmSync(dir,{recursive:true,force:true})};
 }
 const dev=harness(true);
-assert.equal(dev.w().buildings.length,7);
+assert.equal(dev.w().buildings.length,7);assert.equal(dev.w().graphics,"Balanced");assert.equal(dev.w().frameTarget,30);dev.get("graphics").onclick();assert.equal(dev.w().frameTarget,60);dev.get("graphics").onclick();assert.equal(dev.w().graphics,"Battery saver");dev.get("graphics").onclick();assert.equal(dev.w().graphics,"Balanced");
 assert.equal(dev.get("loading").hidden,true);
 assert.equal(dev.get("dev").hidden,false);assert.equal(dev.get("baseActions").hidden,false);
+const beforeIdle=renderCount;dev.advance(120);assert.ok(renderCount-beforeIdle<65,"idle render cap");
 const barracks=dev.w().buildings.find(b=>b.id==="barracks");
 dev.tap(...barracks.screen);
 assert.equal(dev.w().selected,"barracks","picking must work after static batching");
@@ -93,7 +94,7 @@ dev.tap(...occupied.screen);dev.tap(...empty.screen);assert.deepEqual(dev.w().fo
 dev.get("clearDeploy").onclick();assert(dev.w().formation.every(u=>u[1]===-1));
 dev.get("autoDeploy").onclick();
 const replayEpoch=dev.time();dev.get("beginBattle").onclick();assert.equal(dev.w().state.raid.stage,"report");
-assert.equal(dev.get("skipBattle").hidden,false);assert.equal(dev.w().cinematic,false);dev.get("combatCamera").onclick();assert.equal(dev.w().cinematic,true);dev.get("combatCamera").onclick();assert.equal(dev.w().cinematic,false);
+assert.equal(dev.get("skipBattle").hidden,false);assert.equal(dev.w().highlightsEnabled,true);dev.get("combatCamera").onclick();assert.equal(dev.w().highlightsEnabled,false);dev.get("combatCamera").onclick();assert.equal(dev.w().highlightsEnabled,true);
 const report=dev.w().state.raid.report;assert.equal(dev.w().roundMs,850);
 dev.advance(160);assert.equal(dev.w().replayDone,false);
 let samples=0,maxError=0,shieldContacts=0,parries=0;
@@ -127,7 +128,13 @@ hungry.get("retreat").onclick();assert.equal(hungry.get("baseActions").hidden,fa
 hungry.cleanup();console.log("ZERO_FOOD_UI_RECOVERY=PASS collect, reserve recruit, raid, cancel and restore controls");
 const rest=harness(false,2);assert.equal(rest.get("dev").hidden,true);
 assert.equal(rest.get("raidQuick").textContent,"⚔ Raid · recruit 1");rest.get("raidQuick").onclick();assert.equal(rest.w().selected,"barracks");rest.get("train").onclick();assert.equal(rest.w().state.troops,3);rest.get("raidQuick").onclick();assert.equal(rest.w().raidActive,true);rest.get("retreat").onclick();assert.equal(rest.w().raidActive,false);
-const large=harness(true,32);large.get("raidQuick").onclick();large.get("autoDeploy").onclick();assert.equal(new Set(large.w().formation.map(u=>u.slice(1).join(","))).size,32);const epoch=large.time();large.get("beginBattle").onclick();const largeReport=large.w().state.raid.report;assert.equal(large.w().roundMs,850);
+const large=harness(true,32,undefined,true);large.get("raidQuick").onclick();large.get("autoDeploy").onclick();assert.equal(new Set(large.w().formation.map(u=>u.slice(1).join(","))).size,32);const epoch=large.time();large.get("beginBattle").onclick();const largeReport=large.w().state.raid.report;assert.equal(large.w().roundMs,850);
+const hl=large.w().highlights;
+assert.ok(hl.length>0&&hl.length<=3);
+for(const event of hl)assert.ok(largeReport.frames[event.k+1][1].some(h=>h[0]===event.a&&h[1]===event.b));
+for(let i=1;i<hl.length;i++)assert.ok(hl[i].start>=hl[i-1].end+8000);
+large.sampleAt(epoch+hl[0].center);assert.equal(large.w().cinematic,true);assert.ok(large.w().zoom>2);
+large.sampleAt(epoch+hl[0].end+100);assert.equal(large.w().cinematic,false);
 assert.equal(large.w().wallArchers,2);
 assert.deepEqual(large.w().unitPositions.filter(u=>u.role==="archer"&&u.xyz[1]>5).map(u=>u.xyz),[[-4.8,BattleMotion.TOWER_Y,-12],[4.8,BattleMotion.TOWER_Y,-12]]);
 let largeSamples=0,largeMax=0,bindCount=0,bindMax=0;
@@ -143,6 +150,12 @@ assert.ok(new Set(large.w().casualtyKinds.filter(Boolean)).size>=2);
  console.log("CASUALTY_VARIANTS",new Set(large.w().casualtyKinds.filter(Boolean)).size,"DETACHED_HEADS",headCount);
  assert.equal(largeReport.outcome,"victory");assert.equal(largeReport.enemies,0);
 large.sampleAt(epoch+tl.rushStart+2400);assert.equal(large.w().siegeState.phase,"rush");assert.ok(large.w().droppedWeapons>0);assert.equal(large.w().ramPosition[0],0);assert.equal(large.w().replayDone,false);
+const ew=large.w().entryWitness;
+const assaultEnd=Math.max(2500,...ew.filter(e=>e.kind==="assault").map(e=>e.gateAt+500));
+const reserveEnd=Math.max(assaultEnd,...ew.filter(e=>e.kind==="reserve"||e.kind==="retired").map(e=>e.gateAt+400));
+assert.ok(reserveEnd>assaultEnd);
+large.sampleAt(epoch+tl.rushStart+(assaultEnd+reserveEnd)/2);assert.equal(large.w().victoryCameraStage,"reserve");
+large.sampleAt(epoch+tl.rushStart+reserveEnd+100);assert.equal(large.w().victoryCameraStage,"royal");
 large.get("skipBattle").onclick();assert.equal(large.w().siegeState.opening,1);assert.equal(large.w().siegeState.rush,1);large.get("returnBase").onclick();assert.equal(large.w().raidActive,false);
 large.cleanup();
 const waves=harness(true,5,undefined,true);
@@ -160,7 +173,7 @@ assert.deepEqual(wave2.frames[0][0].slice(32),wave1.frames.at(-1)[0].slice(5));
 assert.equal(waves.get("reinforce").hidden,true);
 assert.equal(waves.w().inactiveCounts.fallen,5-wave1.survivors);assert.equal(waves.w().inactiveCounts.retired,wave1.survivors);
 assert.equal(waves.w().inactiveCounts.reserve,0);
-assert.equal(waves.w().reinforceLeadIn,5600);
+assert.equal(waves.w().reinforceLeadIn,5600);assert.ok(waves.w().highlightUsed<=3);
 const staged=waves.w().unitPositions.slice(0,32);
 assert.ok(staged.every(u=>u.xyz[2]>=15));
 waves.sampleAt(wave2epoch+2800);

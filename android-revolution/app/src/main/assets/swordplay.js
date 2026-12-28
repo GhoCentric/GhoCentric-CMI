@@ -132,8 +132,12 @@ function create(parent,side,royal=false){
  const crown=royal?group(head):null;if(crown){part(crown,"cyl",0xc9a24e,0,.17,0,.13,.065,.13,.45);for(const x of [-.09,0,.09])part(crown,"box",0xc9a24e,x,.22,.055,.045,.07,.045,.45);crown.visible=false;}
  const rankBadge=royal?part(torso,"box",0xc9a24e,0,.22,.17,.27,.055,.035,.45):null;
  const axe=royal?group(sword):null;if(axe){part(axe,"cyl",0x6b4930,0,.37,0,.043,.90,.043);part(axe,"box",0x87969a,.13,.75,0,.28,.29,.06,.55);axe.visible=false;}
+ const lostArm=group(g);
+ const armUpper=segment(lostArm,cloth,.069),armLower=segment(lostArm,steel,.058,.28);
+ link(armUpper,V(0,0,0),V(.26,0,0));link(armLower,V(.26,0,0),V(.44,0,.14));
+ part(lostArm,"sphere",leather,.44,0,.14,.054,.067,.055);lostArm.visible=false;
  const lostHead=head.clone(true);g.add(lostHead);lostHead.visible=false;
- const rig={g,body,torso,head,lostHead,crown,rankBadge,axe,arms,legs,sword,shield,bow,horse,horseLegs,horseKnees,side,role:"infantry",lastContact:null};
+ const rig={g,body,torso,head,lostHead,lostArm,crown,rankBadge,axe,arms,legs,sword,shield,bow,horse,horseLegs,horseKnees,side,role:"infantry",lastContact:null};
  setRole(rig,"infantry");pose(rig,{});return rig;
 }
 function setRole(r,role){r.role=role;r.sword.visible=role!=="archer";r.shield.visible=role==="shield";r.bow.visible=role==="archer";r.horse.visible=role==="cavalry"}
@@ -143,6 +147,7 @@ function royalRole(r,role){
  r.axe.visible=role==="executioner";r.sword.children[3].visible=role!=="executioner";
 }
 function pose(r,o){
+ r.poseRevision=(r.poseRevision??0)+1;
  const {role}=r,mounted=role==="cavalry",t=o.t??0,step=o.step??0,fall=o.fall??0,hit=o.hit??0,attacking=!!o.contact,style=o.style??"diagonal";
  const phase=choreoTime(t,o.variant??0);
  const swing=attacking?smooth((phase-.14)/.48)*(1-smooth((phase-.69)/.31)):0;
@@ -153,7 +158,7 @@ function pose(r,o){
  const idle=o.idle??0,breath=Math.sin(idle*.0021+(o.identity??0)*2.17),shift=Math.sin(idle*.00093+(o.identity??0)*1.37);
  const relaxed=o.idle===undefined?0:(1-Math.min(1,Math.abs(step)))*(attacking?0:1)*(fall>0&&!posture?0:1);
  const upright=.745+(mounted?.055:0)-strike*.10-wind*.035+.012*breath*relaxed;
- const recoil=hit*.14, pelvis=upright+(posture==="sit"?.24-upright:posture==="kneel"?.39-upright:0)*settle;
+ const reaction=o.reaction??0,recoil=hit*.14+reaction*.055, pelvis=upright+(posture==="sit"?.24-upright:posture==="kneel"?.39-upright:0)*settle;
  const bend=attacking?strike*.17-wind*.06:0;
  const chest=V(.018*shift*relaxed,pelvis+.27-recoil*.14+.018*breath*relaxed,bend-recoil*.24);
  r.body.position.set(0,(mounted?.64:0)*(1-fall)+fall*.10,0);
@@ -205,6 +210,10 @@ function pose(r,o){
    const punch=smooth((phase-.12)/.50)*(1-smooth((phase-.65)/.35));left=ls.clone().add(V(-.035,-.09,.10+.47*punch));right=rs.clone().add(V(.16,-.24,-.17));axis=V(.24,.75,-.33).normalize();
  }
  else if(o.guard&&!attacking&&role!=="archer"){right=rs.clone().add(V(-.09,-.13,.36));axis=V(-.80,.53,.16).normalize()}
+ if(reaction>0&&!attacking&&!posture&&fall<.1){
+   left.add(V(-.035*reaction,.065*reaction,-.11*reaction));
+   right.add(V(.10*reaction,.035*reaction,-.10*reaction));
+ }
  if(posture){const pulse=Math.sin((o.crawlTime??0)*(.004+(o.identity??0)%3*.0007))* .032;
    left.lerp(V(-.08,pelvis+.05+pulse,.30),settle);right.lerp(V(.14,pelvis+.01,.40),settle);
  }
@@ -218,6 +227,10 @@ function pose(r,o){
  r.shield.position.copy(r.arms[0].hand.position).add(V(0,0,.04));r.shield.rotation.set(-.12+.22*(o.guard??0),0,0);
  r.bow.position.copy(r.arms[0].hand.position);
  // Wounded units are cosmetic casualties; no additional body can enter the combat simulation.
+ const armLost=o.casualty==="arm"&&fall>.48&&!mounted;
+ r.lostArm.visible=armLost;
+ for(const [i,a] of r.arms.entries())for(const m of [a.upper,a.lower,a.joint,a.hand])m.visible=!(armLost&&i===0);
+ if(armLost){const u=clamp((o.crawlTime??0)/620,0,1);r.lostArm.position.set(-.25-.65*u,.08+.52*(1-u)+.2*Math.sin(Math.PI*u),.12+.32*u);r.lostArm.rotation.set(u*2.3,u*.8,u*.35);}
  const severed=o.casualty==="crawl"&&fall>.78&&!mounted;
  for(const [i,l] of r.legs.entries())for(const part of [l.upper,l.lower,l.knee,l.boot])part.visible=!(severed&&i===1);
  if(severed){r.body.rotation.set(Math.PI/2,0,0);r.body.position.set(0,.17,0);
@@ -231,6 +244,7 @@ function pose(r,o){
    r.head.rotation.y=.18*pulse;
  }
  if(posture||o.casualty==="execution"&&fall>.05){r.sword.visible=false;r.shield.visible=false;r.bow.visible=false;}
+ if(armLost)r.shield.visible=false;
  if(o.disarmed)r.sword.visible=false;
  r.lastContact=attacking&&role!=="archer"?bladeDistance(o.contact,actualRight,axis):null;
  return {hilt:actualRight,axis,contactError:r.lastContact,bindError:o.bind?bladeDistance(o.bind,actualRight,axis):null,shoulder:rs};

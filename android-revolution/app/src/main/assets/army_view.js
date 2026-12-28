@@ -29,12 +29,35 @@ function pathPose(points,t){
  if(k>0&&v<.25){const prev=points[k-1],old=Math.atan2(a[0]-prev[0],a[1]-prev[1]);heading=old+Math.atan2(Math.sin(heading-old),Math.cos(heading-old))*ease(v/.25);}
  return {x:mix(a[0],b[0],v),z:mix(a[1],b[1],v),heading};
 }
-function entry(x,z,rank,ms){
+const ENTRY_SPEED=2.7,ENTRY_GAP=700,RAMP=.35;
+function entryRoute(x,z,rank){
  const lane=rank%2?.69:-.69,side=Math.sign(lane);
- const t=clamp((ms-Math.floor(rank/2)*420)/7500);
- const q=pathPose([[x,z],[side*2.25,-6.2],[side*2.05,-10.1],[lane,-11.45],[lane,-17.4]],ease(t));
- return {...q,moving:t>0&&t<1,visible:t<1,phase:t};
+ const points=[[x,z]];if(z>-6.2)points.push([side*2.25,-6.2]);
+ if(z>-10.1)points.push([side*2.05,-10.1]);
+ points.push([lane,-11.45],[lane,-17.4]);
+ const lengths=points.slice(1).map((p,i)=>Math.hypot(p[0]-points[i][0],p[1]-points[i][1]));
+ const length=lengths.reduce((a,b)=>a+b,0),gateDistance=length-lengths.at(-1);
+ // Constant travel speed through the gate, with acceleration and deceleration.
+ return {points,length,gateTime:(gateDistance<ENTRY_SPEED*RAMP/2?Math.sqrt(2*RAMP*gateDistance/ENTRY_SPEED):gateDistance/ENTRY_SPEED+RAMP/2)*1000,duration:(length/ENTRY_SPEED+RAMP)*1000,delay:0};
 }
+function entryPlan(records){
+ const arrival=[-Infinity,-Infinity],routes=records.map((r,i)=>{
+   const route=entryRoute(r.x,r.z,i),lane=i%2;
+   route.delay=Math.max(0,arrival[lane]+ENTRY_GAP-route.gateTime);
+   arrival[lane]=route.delay+route.gateTime;return route;
+ });
+ return {routes,duration:Math.max(0,...routes.map(r=>r.delay+r.duration))+100};
+}
+function entry(x,z,rank,ms,route=null){
+ if(!route){route=entryRoute(x,z,rank);route.delay=Math.floor(rank/2)*ENTRY_GAP;}
+ const t=Math.max(0,Math.min(route.duration/1000,(ms-route.delay)/1000)),end=route.duration/1000;
+ const speed=ENTRY_SPEED*Math.min(1,t/RAMP,(end-t)/RAMP);
+ const distance=t<RAMP?ENTRY_SPEED*t*t/(2*RAMP):t>end-RAMP?route.length-ENTRY_SPEED*(end-t)**2/(2*RAMP):ENTRY_SPEED*(t-RAMP/2);
+ const q=pathPose(route.points,clamp(distance/route.length));
+ return {...q,distance,speed,moving:speed>.001,visible:t<end,phase:t/end};
+}
+function gait(q,role,identity){return {step:q.moving?Math.sin(q.distance*(role==="cavalry"?6.2:9.2)+identity*1.7)*Math.min(1,q.speed/1.8):0,
+ gallop:role==="cavalry"?{phase:q.distance*6.2+identity*1.7,weight:Math.min(1,q.speed/ENTRY_SPEED)}:null};}
 function march(start,end,index,elapsed){
  const delay=Math.floor(index/8)*180,t=clamp((elapsed-delay)/(REINFORCE_MS-delay));
  const q=pathPose([start,end],ease(t));
@@ -42,13 +65,13 @@ function march(start,end,index,elapsed){
 }
 function create(parent){
  const pool=[],batches=new Map(),identity=new T.Matrix4(),matrix=new T.Matrix4();
- let activeCount=0;
+ let activeCount=0;const cache=new WeakMap();let rebuilds=0,reused=0,uploads=0;
  function getRig(i,royal){
    let a=pool[i];if(a&&a.royal!==royal){parent.remove(a.g);a=null;}
    if(!a){a=Motion.create(parent,0,royal);a.royal=royal;pool[i]=a;}
    return a;
  }
- function draw(records,elapsed,rankOffset=0,entryMs=null,transition=null){
+ function draw(records,elapsed,rankOffset=0,entryMs=null,transition=null,plan=null,idlePose=125){
    activeCount=records.length;let rank=rankOffset;
    for(let i=0;i<records.length;i++){
      const r=records[i],a=getRig(i,r.kind==="royal"),role=r.role==="royal_guard"?"shield":r.kind==="royal"?"infantry":r.role;
@@ -58,15 +81,15 @@ function create(parent){
      let q={x:r.x,z:r.z,heading:Math.PI,moving:false,visible:true};
      if(fallen&&r.pose){q={...q,x:r.pose.xyz[0],z:r.pose.xyz[2],heading:r.pose.heading};}
      if(!fallen&&r.kind==="retired"&&transition!==null&&r.from)q=march(r.from,[r.x,r.z],r.priorIndex,transition);
-     if(!fallen&&entryMs!==null)q=entry(r.x,r.z,rank++,entryMs);
+     if(!fallen&&entryMs!==null){q=entry(r.x,r.z,rank,entryMs,plan?.routes[rank]);rank++;}
      a.g.visible=q.visible;a.g.position.set(q.x,fallen&&r.pose?r.pose.xyz[1]:0,q.z);a.g.rotation.set(0,q.heading,0);
      if(!q.visible)continue;
      // Idle limbs have a small, staggered update cadence; root travel remains per-frame.
-     const tick=Math.floor((elapsed+i*19)/83),injured=fallen&&["sit","kneel","pain"].includes(r.pose?.params?.casualty);
+     const tick=Math.floor((elapsed+i*19)/idlePose),injured=fallen&&["sit","kneel","pain"].includes(r.pose?.params?.casualty);
      const key=fallen?("fallen:"+r.id+":"+r.effects+":"+(injured?tick:0)):q.moving?null:tick;
      if(key===null||a.poseKey!==key||a.record!==r){
        Motion.pose(a,fallen?{...(r.pose?.params??{fall:1,fallSide:i%2?1:-1}),contact:null,bind:null,step:0,hit:0,bash:false,casualty:r.effects===false?null:r.pose?.params?.casualty,idle:elapsed,crawlTime:(r.pose?.params?.crawlTime??0)+(injured?Math.max(0,elapsed):0)}:{
-         step:q.moving?Math.sin(elapsed/105+i*1.7)*.85:0,idle:elapsed,identity:i,guard:role==="shield"?.35:0});
+         ...(entryMs!==null&&!fallen?gait(q,role,i):{step:q.moving?Math.sin(elapsed/105+i*1.7)*.85:0}),idle:elapsed,identity:i,guard:role==="shield"?.35:0});
        a.poseKey=key;a.record=r;
      }
    }
@@ -75,31 +98,47 @@ function create(parent){
  // Opaque parts retain the exact original geometry and material. Only their
  // draw submission changes. Transparent shadows stay ordinary meshes.
  function sync(rigs=[]){
+   rebuilds=0;reused=0;uploads=0;
    for(const b of batches.values())b.rows.length=0;
+   parent.updateWorldMatrix(true,false);identity.copy(parent.matrixWorld).invert();
    for(const a of [...rigs,...pool.slice(0,activeCount)]){
      if(!a.g.visible)continue;
-     a.g.updateMatrixWorld(true);
-     a.g.traverseVisible(m=>{
-       if(!m.isMesh||m.material.transparent||Array.isArray(m.material))return;
-       m.layers.disable(0);
-       const key=m.geometry.uuid+":"+m.material.uuid;
-       let b=batches.get(key);
-       if(!b){b={geometry:m.geometry,material:m.material,rows:[],mesh:null,capacity:0};batches.set(key,b);}
-       b.rows.push(m.matrixWorld);
-     });
+     const p=a.g.position,r=a.g.quaternion,sc=a.g.scale;
+     const state=[a.poseRevision??0,p.x,p.y,p.z,r.x,r.y,r.z,r.w,sc.x,sc.y,sc.z];
+     let saved=cache.get(a);
+     if(!saved||state.some((v,i)=>v!==saved.state[i])||!saved.parent.equals(identity)){
+       a.g.updateMatrixWorld(true);const rows=[];
+       a.g.traverseVisible(m=>{
+         if(!m.isMesh||m.material.transparent||Array.isArray(m.material))return;
+         m.layers.disable(0);
+         const key=m.geometry.uuid+":"+m.material.uuid;
+         let b=batches.get(key);
+         if(!b){b={geometry:m.geometry,material:m.material,rows:[],previous:[],mesh:null,capacity:0};batches.set(key,b);}
+         rows.push({b,matrix:new T.Matrix4().multiplyMatrices(identity,m.matrixWorld)});
+       });
+       saved={state,rows,parent:identity.clone()};cache.set(a,saved);rebuilds++;
+     }else reused++;
+     for(const row of saved.rows)row.b.rows.push(row.matrix);
    }
-   parent.updateWorldMatrix(true,false);identity.copy(parent.matrixWorld).invert();
    for(const b of batches.values()){
      const n=b.rows.length;
      if(n>b.capacity){if(b.mesh){parent.remove(b.mesh);b.mesh.dispose();}
        b.capacity=Math.max(64,2**Math.ceil(Math.log2(n)));b.mesh=new T.InstancedMesh(b.geometry,b.material,b.capacity);
-       b.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);b.mesh.castShadow=false;b.mesh.receiveShadow=false;parent.add(b.mesh);}
-     if(!b.mesh)continue;b.mesh.count=n;b.mesh.visible=n>0;
-     for(let i=0;i<n;i++){matrix.multiplyMatrices(identity,b.rows[i]);b.mesh.setMatrixAt(i,matrix);}
-     if(n){b.mesh.instanceMatrix.needsUpdate=true;b.mesh.computeBoundingSphere();}
+       b.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);b.mesh.castShadow=false;b.mesh.receiveShadow=false;parent.add(b.mesh);b.previous=[];}
+     if(!b.mesh)continue;
+     let dirty=n!==b.previous.length;
+     b.mesh.count=n;b.mesh.visible=n>0;
+     for(let i=0;i<n;i++)if(b.previous[i]!==b.rows[i]&&!b.previous[i]?.equals(b.rows[i])){b.mesh.setMatrixAt(i,b.rows[i]);dirty=true;uploads++;}
+     if(dirty&&n){b.mesh.instanceMatrix.needsUpdate=true;b.mesh.computeBoundingSphere();}
+     b.previous=b.rows.slice();
    }
  }
- return {draw,sync,witness:()=>({rigs:pool.slice(0,activeCount).map(a=>({role:a.role,visible:a.g.visible,xyz:a.g.position.toArray(),heading:a.g.rotation.y})),batches:[...batches.values()].filter(b=>b.mesh?.visible).length,parts:[...batches.values()].reduce((n,b)=>n+b.rows.length,0)})};
+ function focusFor(kind){
+   let x=0,z=0,n=0;
+   for(let i=0;i<activeCount;i++){const a=pool[i];if(a.g.visible&&a.record?.kind===kind){x+=a.g.position.x;z+=a.g.position.z;n++;}}
+   return n?{x:x/n,z:z/n,n}:null;
+ }
+ return {draw,sync,focusFor,witness:()=>({rebuilds,reused,uploads,rigs:pool.slice(0,activeCount).map(a=>({role:a.role,visible:a.g.visible,xyz:a.g.position.toArray(),heading:a.g.rotation.y})),batches:[...batches.values()].filter(b=>b.mesh?.visible).length,parts:[...batches.values()].reduce((n,b)=>n+b.rows.length,0)})};
 }
-return {formation,entry,march,create,REINFORCE_MS};
+return {formation,entry,entryPlan,gait,march,create,REINFORCE_MS,ENTRY_SPEED,ENTRY_GAP};
 });

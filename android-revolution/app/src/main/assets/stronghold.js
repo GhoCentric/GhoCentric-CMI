@@ -27,15 +27,26 @@ const T=window.THREE;
 const Motion=window.Swordplay;
 const Siege=window.SiegeScene;
 const Travel=window.BattleMotion;
+const Policy=window.Presentation,frameGate=Policy.frameGate();
+let profileIndex=1,profile=Policy.profiles[1],highlightsEnabled=true;
+try{const saved=Number(localStorage.getItem("revolution.graphics"));if(localStorage.getItem("revolution.graphics")!==null&&Number.isInteger(saved)&&Policy.profiles[saved])profileIndex=saved;highlightsEnabled=localStorage.getItem("revolution.highlights")!=="off";}catch(_){}
+profile=Policy.profiles[profileIndex];
 if(!T)throw Error("Bundled renderer did not load.");
-const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:"high-performance"});
-renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.3;
+const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:"low-power"});
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,profile.ratio));renderer.shadowMap.enabled=profile.shadows;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.3;
 const scene=new T.Scene();scene.background=new T.Color(0x34473b);scene.fog=new T.Fog(0x34473b,65,112);
 const camera=new T.OrthographicCamera(-1,1,1,-1,.1,180);
 const focus=new T.Vector3(0,0,0);let zoom=1,viewH=31,cinematic=false;
-function updateCamera(){const w=canvas.clientWidth,h=canvas.clientHeight;viewH= w/h<1.1?34:27;const aspect=w/Math.max(1,h);camera.left=-viewH*aspect/2/zoom;camera.right=-camera.left;camera.top=viewH/2/zoom;camera.bottom=-camera.top;camera.position.set(focus.x+35,cinematic?26:37,focus.z+40);camera.lookAt(focus);camera.updateProjectionMatrix()}
+function updateCamera(){const w=canvas.clientWidth,h=canvas.clientHeight;viewH= w/h<1.1?34:27;const aspect=w/Math.max(1,h);camera.left=-viewH*aspect/2/zoom;camera.right=-camera.left;camera.top=viewH/2/zoom;camera.bottom=-camera.top;camera.position.set(focus.x+35,37,focus.z+40);camera.lookAt(focus);camera.updateProjectionMatrix()}
 function resize(){renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);updateCamera()}
 window.addEventListener("resize",resize);
+function applyProfile(){
+ profile=Policy.profiles[profileIndex];renderer.setPixelRatio(Math.min(devicePixelRatio||1,profile.ratio));
+ renderer.shadowMap.enabled=profile.shadows;renderer.shadowMap.needsUpdate=true;resize();frameGate.reset();
+ $("graphics").textContent="Graphics: "+profile.name;$("quality").textContent="Shadows: "+(renderer.shadowMap.enabled?"on":"off");
+}
+$("graphics").onclick=()=>{profileIndex=(profileIndex+1)%Policy.profiles.length;try{localStorage.setItem("revolution.graphics",String(profileIndex));}catch(_){}applyProfile();};
+applyProfile();
 const hemi=new T.HemisphereLight(0xffedc9,0x415a43,2.3);scene.add(hemi);
 const sun=new T.DirectionalLight(0xffe3b5,3.3);sun.position.set(-22,35,-15);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-27,right:27,top:27,bottom:-27,near:1,far:85});sun.shadow.normalBias=.04;sun.shadow.bias=-.0002;scene.add(sun);
 const fill=new T.DirectionalLight(0xb4d9ff,.65);fill.position.set(14,12,24);scene.add(fill);
@@ -215,17 +226,17 @@ function cast(x,y){const r=canvas.getBoundingClientRect();mouse.set((x-r.left)/r
 function tap(x,y){if(raidActive){tapFormation(x,y);return}cast(x,y);let hit=ray.intersectObjects(buildings.map(b=>b.g),true).find(h=>h.object.userData.building);if(hit){const b=buildings.find(b=>b.id===hit.object.userData.building);select(b);return}if(ray.ray.intersectPlane(plane,worldPoint)){clearSelection();go(worldPoint.x,worldPoint.z)}}
 const pointers=new Map();let drag=false,previous=null;
 function pinchData(){const [a,b]=[...pointers.values()];return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)}}
-function pan(dx,dy){if(cinematic)setCombatCamera(false);let amount=viewH/Math.max(1,canvas.clientHeight)/zoom;const right=new T.Vector3(1,0,0).applyQuaternion(camera.quaternion);right.y=0;right.normalize();const up=new T.Vector3(right.z,0,-right.x);focus.addScaledVector(right,-dx*amount);focus.addScaledVector(up,dy*amount*1.35);focus.x=T.MathUtils.clamp(focus.x,-13,13);focus.z=T.MathUtils.clamp(focus.z,raidActive?-24:-11,raidActive?24:11);updateCamera()}
+function pan(dx,dy){if(replay&&!replayDone&&highlightsEnabled)setCombatCamera(false);let amount=viewH/Math.max(1,canvas.clientHeight)/zoom;const right=new T.Vector3(1,0,0).applyQuaternion(camera.quaternion);right.y=0;right.normalize();const up=new T.Vector3(right.z,0,-right.x);focus.addScaledVector(right,-dx*amount);focus.addScaledVector(up,dy*amount*1.35);focus.x=T.MathUtils.clamp(focus.x,-13,13);focus.z=T.MathUtils.clamp(focus.z,raidActive?-24:-11,raidActive?24:11);updateCamera()}
 function setZoom(v){zoom=T.MathUtils.clamp(v,.75,cinematic?4.5:1.9);updateCamera()}
 canvas.addEventListener("pointerdown",e=>{canvas.setPointerCapture(e.pointerId);if(!pointers.size)drag=false;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY});if(pointers.size===2){drag=true;previous=pinchData()}});
 canvas.addEventListener("pointermove",e=>{let p=pointers.get(e.pointerId);if(!p)return;let dx=e.clientX-p.x,dy=e.clientY-p.y;if(Math.hypot(e.clientX-p.startX,e.clientY-p.startY)>7)drag=true;p.x=e.clientX;p.y=e.clientY;if(pointers.size===2){let now=pinchData();if(previous&&previous.d>0){setZoom(zoom*now.d/previous.d);pan(now.x-previous.x,now.y-previous.y)}previous=now}else if(drag&&pointers.size===1)pan(dx,dy)});
 function end(e,cancel=false){if(!pointers.has(e.pointerId))return;const isTap=!cancel&&!drag&&pointers.size===1;pointers.delete(e.pointerId);previous=null;if(isTap)tap(e.clientX,e.clientY)}
-canvas.addEventListener("pointerup",e=>end(e));canvas.addEventListener("pointercancel",e=>end(e,true));canvas.addEventListener("wheel",e=>{e.preventDefault();setZoom(zoom*Math.exp(-e.deltaY*.002))},{passive:false});
-$("zoomIn").onclick=()=>{if(cinematic)setCombatCamera(false);setZoom(zoom*1.2)};$("zoomOut").onclick=()=>{if(cinematic)setCombatCamera(false);setZoom(zoom/1.2)};$("center").onclick=()=>{if(cinematic)setCombatCamera(false);focus.set(0,0,0);setZoom(raidActive?1.65:1)};
+canvas.addEventListener("pointerup",e=>end(e));canvas.addEventListener("pointercancel",e=>end(e,true));canvas.addEventListener("wheel",e=>{e.preventDefault();if(replay&&!replayDone&&highlightsEnabled)setCombatCamera(false);setZoom(zoom*Math.exp(-e.deltaY*.002))},{passive:false});
+$("zoomIn").onclick=()=>{if(replay&&!replayDone&&highlightsEnabled)setCombatCamera(false);setZoom(zoom*1.2)};$("zoomOut").onclick=()=>{if(replay&&!replayDone&&highlightsEnabled)setCombatCamera(false);setZoom(zoom/1.2)};$("center").onclick=()=>{if(replay&&!replayDone&&highlightsEnabled)setCombatCamera(false);focus.set(0,0,0);setZoom(raidActive?1.65:1)};
 $("dev").hidden=!dev;$("dev").onclick=()=>{if(dev)$("developer").hidden=!$("developer").hidden};$("closeDev").onclick=()=>{$("developer").hidden=true};
 $("sandbox").onclick=()=>{if(dev&&snapshot)command(snapshot.sandbox?"dev:close":"dev:open")};
 $("supplies").onclick=()=>{if(dev)command("dev:supplies")};
-$("quality").onclick=()=>{if(dev){renderer.shadowMap.enabled=!renderer.shadowMap.enabled;$("quality").textContent="Shadows: "+(renderer.shadowMap.enabled?"on":"off")}};
+$("quality").onclick=()=>{if(dev){renderer.shadowMap.enabled=!renderer.shadowMap.enabled;renderer.shadowMap.needsUpdate=true;$("quality").textContent="Shadows: "+(renderer.shadowMap.enabled?"on":"off")}};
 // A second fully rendered map, not a page or text battle. The base is retained.
 const baseObjects=scene.children.filter(o=>!o.isLight);
 const savedVisibility=new Map();
@@ -270,8 +281,8 @@ let soundCtx=null,lastSoundRound=-1,lastRamSound=-1;
 function enableBattleAudio(){try{const C=window.AudioContext||window.webkitAudioContext;if(C){soundCtx=soundCtx||new C();soundCtx.resume().catch(()=>{})}}catch(_){}}
 function effectSound(kind){if(!soundCtx||soundCtx.state!=="running")return;try{const t=soundCtx.currentTime,g=soundCtx.createGain();g.connect(soundCtx.destination);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(kind==="ram"?.09:.035,t+.007);g.gain.exponentialRampToValueAtTime(.0001,t+(kind==="ram"?.32:.20));for(const [f,end] of kind==="ram"?[[100,35],[190,60]]:[[730,380],[1540,830],[2450,1300]]){const o=soundCtx.createOscillator();o.type="triangle";o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(end,t+.17);o.connect(g);o.start(t);o.stop(t+.33)}}catch(_){}}
 
-let cameraPair=null,cameraRound=-1,contactWitness=[],siegePlan=null,siegeState=null,casualties=[],effects=true,aftermath=false;
-$("effects").onclick=()=>{effects=!effects;$("effects").textContent=effects?"Effects on":"Effects off";for(const r of inactiveRecords)r.effects=effects;priorEffects.visible=effects;};
+let highlightPlan=[],highlightUsed=0,highlightBase=null,entrySchedule=null,victoryCameraStage="gate",contactWitness=[],siegePlan=null,siegeState=null,casualties=[],effects=true,aftermath=false;
+$("effects").onclick=()=>{frameGate.reset();effects=!effects;$("effects").textContent=effects?"Effects on":"Effects off";for(const r of inactiveRecords)r.effects=effects;priorEffects.visible=effects;};
 const pools=[],pieces=[],blood=[],dropped=[];
 function ensureEffects(n){while(pools.length<n){const pool=mesh(raidTerrain,new T.CircleGeometry(1,12),0x7e2726,0,.045,0,.25,.25,.25,false);pool.rotation.x=-Math.PI/2;pool.visible=false;pools.push(pool);
  const piece=group(0,0,raidTerrain);box(piece,0x444847,0,.09,0,.15,.15,.38,false);box(piece,0x60352d,0,.095,.20,.14,.14,.12,false);box(piece,0x3c2d25,0,.085,-.19,.17,.15,.18,false);piece.visible=false;pieces.push(piece);const sword=Motion.makeSword(raidTerrain);sword.visible=false;dropped.push(sword)}}
@@ -281,12 +292,27 @@ function casualtyPlan(report){return report.units.map((u,i)=>{
  const p=report.frames[frame][0][i],hits=report.frames[frame][1],before=report.frames[frame-1][0][i][2];
  const killer=hits.find(h=>h[1]===i&&h[2]>=before&&["infantry","shield"].includes(report.units[h[0]][1])&&!(report.units[h[0]][1]==="shield"&&(frame-1+h[0])%3===0));
  const key=((report.seed>>>0)+i*73+frame*29)>>>0,newRules=["siege_v4","siege_v5"].includes(report.rules);
- const variety=u[1]==="cavalry"||p[1]<-10.67?null:newRules?(killer&&key%9===0?"execution":["crawl","sit","kneel","pain",null,null][key%6]):key%3===0?"crawl":null;
- return {time:(frame-1+Motion.IMPACT)*ROUND_MS,x:p[0],z:p[1],disarm:u[1]!=="archer"&&hits.some(h=>h[1]===i&&h[2]>0&&report.units[h[0]][1]!=="archer"),kind:variety,killer:variety==="execution"?killer[0]:null,key};
+ const variety=u[1]==="cavalry"||p[1]<-10.67?null:newRules?(killer&&key%9===0?"execution":killer&&key%7===0?"arm":["crawl","sit","kneel","pain",null,null][key%6]):key%3===0?"crawl":null;
+ return {time:(frame-1+Motion.IMPACT)*ROUND_MS,x:p[0],z:p[1],disarm:u[1]!=="archer"&&hits.some(h=>h[1]===i&&h[2]>0&&report.units[h[0]][1]!=="archer"),kind:variety,killer:variety==="execution"?killer[0]:null,finisher:killer?.[0]??null,key};
  });}
 
-function setCombatCamera(on){cinematic=on;cameraPair=null;cameraRound=-1;$("combatCamera").textContent=on?"Wide view":"Sword view";if(!on){focus.set(0,0,replay?.rules==="siege_v5"?4:-2.4);setZoom(replay?.rules==="siege_v5"?.83:1.35)}}
-$("combatCamera").onclick=()=>{if(replay&&!replayDone)setCombatCamera(!cinematic)};
+function restoreWide(){
+ if(highlightBase){focus.copy(highlightBase.focus);zoom=highlightBase.zoom;highlightBase=null;}
+ cinematic=false;updateCamera();
+}
+function setCombatCamera(on){
+ highlightsEnabled=on;if(!on)restoreWide();
+ $("combatCamera").textContent=on?"Highlights on":"Highlights off";
+}
+$("combatCamera").onclick=()=>{if(replay&&!replayDone){setCombatCamera(!highlightsEnabled);try{localStorage.setItem("revolution.highlights",highlightsEnabled?"on":"off");}catch(_){}}};
+function drawHighlight(elapsed){
+ const event=highlightsEnabled?highlightPlan.find(e=>elapsed>=e.start&&elapsed<=e.end&&(!e.execution||effects)):null;
+ if(!event){if(highlightBase)restoreWide();return;}
+ if(!highlightBase)highlightBase={focus:focus.clone(),zoom};
+ const a=battleUnits[event.a],b=battleUnits[event.b];if(!a||!b)return;
+ const w=Policy.cameraWeight(event,elapsed),middle=new T.Vector3((a.g.position.x+b.g.position.x)/2,.78,(a.g.position.z+b.g.position.z)/2);
+ cinematic=true;focus.copy(highlightBase.focus).lerp(middle,w);zoom=highlightBase.zoom+(2.85-highlightBase.zoom)*w;updateCamera();
+}
 const bolts=[],sparks=[];
 for(let i=0;i<12;i++){const drop=mesh(raidTerrain,rockGeo,0x8c2928,0,0,0,.035,.035,.035,false);drop.visible=false;blood.push(drop);const bolt=box(raidTerrain,0xf4d38c,0,0,0,.045,.045,.85,false);bolt.visible=false;bolts.push(bolt);const spark=mesh(raidTerrain,rockGeo,0xffd988,0,0,0,.09,.09,.09,false);spark.visible=false;sparks.push(spark)}
 function ensureBolts(n){while(bolts.length<n){const bolt=box(raidTerrain,0xf4d38c,0,0,0,.045,.045,.85,false);bolt.visible=false;bolts.push(bolt)}}
@@ -361,6 +387,7 @@ function tapFormation(x,y){
  refreshFormation();
 }
 function startReplay(report){
+ frameGate.reset();
  const first=snapshot.state.raid.first,isReinforcement=!!first;
  // Capture the rendered first wave before reusing its combat rig pool.
  if(isReinforcement&&replay&&replay.seed===first.seed&&replay.deployed===first.deployed){
@@ -371,15 +398,21 @@ function startReplay(report){
  leadIn=isReinforcement?ArmyView.REINFORCE_MS:0;
  ROUND_MS=["siege_v4","siege_v5"].includes(report.rules)?850:1100;
  formation=null;picked=-1;board.visible=false;selectUnitRing.visible=false;replay=report;travelTrack=Travel.make(report,Motion.IMPACT);replayStart=performance.now()+leadIn;replayDone=false;
- updateInactive();lastSoundRound=-1;lastRamSound=-1;siegePlan=Siege.timeline(report,ROUND_MS,Motion.IMPACT,report.survivors+inactiveRecords.filter(r=>r.kind!=="fallen").length);siegeState=Siege.sample(siegePlan,0);aftermath=false;casualties=casualtyPlan(report);
+ updateInactive();inactiveRecords.sort((a,b)=>({fallen:0,retired:1,reserve:2,royal:3}[a.kind]-({fallen:0,retired:1,reserve:2,royal:3}[b.kind])));lastSoundRound=-1;lastRamSound=-1;
+ const entries=report.frames.at(-1)[0].slice(0,report.deployed).filter(u=>u[2]>0).map(u=>({x:u[0],z:u[1],kind:"assault"})).concat(inactiveRecords.filter(r=>r.kind!=="fallen"));
+ entrySchedule=ArmyView.entryPlan(entries);entrySchedule.entries=entries;
+ siegePlan=Siege.timeline(report,ROUND_MS,Motion.IMPACT,entries.length,entrySchedule.duration);victoryCameraStage="gate";siegeState=Siege.sample(siegePlan,0);aftermath=false;casualties=casualtyPlan(report);
  if(first){const old=casualtyPlan(first),offset=(first.frames.length-1)*ROUND_MS;
    for(let j=0;j<report.enemy_count;j++){const c=old[first.deployed+j];if(c&&report.frames[0][0][report.deployed+j][2]===0)casualties[report.deployed+j]={...c,time:c.time-offset,killer:null};}
  }
+ if(!isReinforcement)highlightUsed=0;
+ highlightPlan=Policy.highlights(report,casualties,ROUND_MS,Math.max(0,3-highlightUsed),isReinforcement&&highlightUsed?3000:1650);highlightUsed+=highlightPlan.length;
+ highlightBase=null;cinematic=false;
  ensureEffects(report.units.length);ensureBolts(report.units.filter(u=>u[1]==="archer").length);resetEffects();$("effects").hidden=false;
  ensureUnits(report.deployed,report.enemy_count);report.units.forEach((u,i)=>unitRole(battleUnits[i],u[1]));
  $("formationTools").hidden=true;$("beginBattle").hidden=true;$("retreat").hidden=true;$("skipBattle").hidden=false;$("returnBase").hidden=true;$("reinforce").hidden=true;
  $("objective").textContent=snapshot.state.raid.first?"Reserve advancing":"Battle underway";$("gold").textContent="—";$("day").textContent="FIELD BATTLE";$("enemyName").textContent=snapshot.state.raid.first?"Reserve assault":"Royal defenders";
- focus.set(0,0,0);setZoom(1.65);$("combatCamera").hidden=false;setCombatCamera(false);drawReplay(0);drawSiege(0);if(leadIn)drawReinforcement(-leadIn);formationsView.draw(inactiveRecords,0,0,null,leadIn?0:null);formationsView.sync(battleUnits);
+ focus.set(0,0,report.rules==="siege_v5"?4:-2.4);setZoom(report.rules==="siege_v5"?.83:1.35);$("combatCamera").hidden=false;setCombatCamera(highlightsEnabled);drawReplay(0);drawSiege(0);if(leadIn)drawReinforcement(-leadIn);formationsView.draw(inactiveRecords,0,0,null,leadIn?0:null);formationsView.sync(battleUnits);
 }
 function drawReinforcement(elapsed){
  const t=Math.max(0,leadIn+elapsed);
@@ -394,11 +427,18 @@ function drawReinforcement(elapsed){
  for(let i=replay.deployed;i<battleUnits.length;i++){const a=battleUnits[i];if(replay.frames[0][0][i][2]>0)Motion.pose(a,{idle:t,identity:i,guard:a.role==="shield"?.65:0});}
  $("objective").textContent="Reserve advancing · first wave regrouping";
 }
+function poseSettled(a,o){
+ const stable=o.fall===1&&!o.contact&&(!o.casualty||["execution","arm"].includes(o.casualty)&&(o.crawlTime??0)>700);
+ const key=stable?[o.casualty,o.fallSide,o.disarmed].join(":"):null;
+ if(key&&a.settledKey===key&&a.settledRevision===a.poseRevision)return;
+ Motion.pose(a,o);a.settledKey=key;a.settledRevision=a.poseRevision;
+}
 function drawReplay(elapsed){
  if(!replay)return;
  const lifeTime=elapsed;elapsed=Math.max(0,Math.min(elapsed,siegePlan.fieldEnd));
  const f=replay.frames,idx=Math.min(f.length-2,Math.floor(elapsed/ROUND_MS)),v=Math.min(1,(elapsed-idx*ROUND_MS)/ROUND_MS),p=f[idx][0],q=f[idx+1][0],hits=f[idx+1][1];
  const impact=v>=Motion.IMPACT, ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)},attackBy=new Map(hits.map(h=>[h[0],h]));
+ const selected=highlightPlan.find(e=>e.k===idx);
  const incoming=new Set(hits.map(h=>h[1])),injured=new Set(hits.filter(h=>h[2]>0).map(h=>h[1])),shooters=[],poses=[];
  const newRules=["siege_v4","siege_v5"].includes(replay.rules),modern=newRules||replay.rules==="siege_v3",ramState=Siege.sample(siegePlan,elapsed),rz=Siege.RAM_START+(Siege.RAM_END-Siege.RAM_START)*ramState.route;
  // Resolve world positions before solving blades. A unit under active contact holds its ground until impact.
@@ -483,12 +523,17 @@ function drawReplay(elapsed){
      point=a.g.worldToLocal(world.clone());point.y-=o.mounted?.64:0;
      if(a.role==="archer")shooters.push([a,world]);
    }
+   const targetReaction=selected&&selected.b===i&&!o.dead?ease((v-.36)/.26)*(1-ease((v-.70)/.30)):0;
+   if(targetReaction&&!o.attack){const source=battleUnits[selected.a];a.g.rotation.y=Travel.turn(a.g.rotation.y,Math.atan2(source.g.position.x-a.g.position.x,source.g.position.z-a.g.position.z),targetReaction);}
    const step=o.dead||o.smooth?.knockback?0:o.smooth?Math.sin(elapsed/(o.mounted?85:125)+i*1.7)*Math.min(1,o.smooth.speed*(o.mounted?.55:1.05)):o.moving?Math.sin(elapsed/(o.mounted?65:107)+i*1.7)*Math.min(1,Math.hypot(q[i][0]-p[i][0],q[i][1]-p[i][1])*1.6):0;
-   o.params={t:v,step,idle:lifeTime,identity:i,gallop:modern&&o.mounted?{phase:elapsed/94+i*1.7,weight:Math.min(1,(o.smooth?.speed??0)*.55)}:null,archerDraw:o.smooth?.draw,contact:point,bash:o.bash,style:o.attack?.[2]===0?"parry":effects&&o.attack&&casualties[o.attack[1]]?.killer===i&&q[o.attack[1]][2]===0&&p[o.attack[1]][2]>0?"horizontal":Motion.styles[(i+idx)%(replay.rules==="siege_v5"?Motion.styles.length:3)],
-    variant:newRules?((i*13+idx*7)%5-2)/2:0,casualty:o.crawl?"crawl":o.kind==="crawl"?null:o.kind,crawlTime:o.age,disarmed:o.disarmed,fall:o.fall,fallSide:i%2?1:-1,hit:o.hit,guard:replay.rules==="siege_v5"&&replay.guards[idx+1].includes(i)?1:incoming.has(i)?ease(v/.40):0};
+   o.params={t:v,step,idle:lifeTime,identity:i,gallop:modern&&o.mounted?{phase:elapsed/94+i*1.7,weight:Math.min(1,(o.smooth?.speed??0)*.55)}:null,archerDraw:o.smooth?.draw,contact:point,bash:o.bash,style:selected?.a===i&&selected.kind==="finish"?(casualties[selected.b]?.kind==="crawl"?"diagonal":"horizontal"):o.attack?.[2]===0?"parry":effects&&o.attack&&casualties[o.attack[1]]?.killer===i&&q[o.attack[1]][2]===0&&p[o.attack[1]][2]>0?"horizontal":Motion.styles[(i+idx)%(replay.rules==="siege_v5"?Motion.styles.length:3)],
+    variant:selected&&(selected.a===i||selected.b===i)?0:newRules?((i*13+idx*7)%5-2)/2:0,reaction:targetReaction,casualty:o.crawl?"crawl":o.kind==="crawl"?null:o.kind,crawlTime:o.age,disarmed:o.disarmed,fall:o.fall,fallSide:i%2?1:-1,hit:o.hit,guard:replay.rules==="siege_v5"&&replay.guards[idx+1].includes(i)?1:incoming.has(i)?ease(v/.40):0};
    const saved=snapshot.state.raid.first&&p[i][2]===0&&f[0][0][i][2]===0&&i>=replay.deployed?priorPoses.get(snapshot.state.raid.first.deployed+i-replay.deployed):null;
    if(saved){a.g.position.fromArray(saved.xyz);a.g.rotation.y=saved.heading;o.params={...saved.params,casualty:effects?saved.params.casualty:null};}
-   Motion.pose(a,o.params);a.lastPose=o.params;
+   const quiet=!o.attack&&!incoming.has(i)&&!o.moving&&!o.dead&&!o.fall&&!o.params.archerDraw;
+   const idleKey=quiet?Math.floor((lifeTime+i*23)/(Math.hypot(a.g.position.x-focus.x,a.g.position.z-focus.z)>9?profile.idlePose:Math.min(profile.idlePose,83)))+":"+o.params.guard:null;
+   if(idleKey===null||a.idleKey!==idleKey||a.idleRevision!==a.poseRevision){poseSettled(a,o.params);a.idleKey=idleKey;a.idleRevision=a.poseRevision;}
+   a.lastPose=o.params;
  }
  // Use the posed opponent's real geometry for the final sword contact, rather than center coordinates.
  for(let i=0;i<battleUnits.length;i++){
@@ -500,7 +545,9 @@ function drawReplay(elapsed){
    const guarded=target.role==="shield"&&toward.dot(forward)>.72;
    const parry=o.attack[2]===0;
    const execution=newRules&&effects&&casualties[o.attack[1]]?.killer===i&&p[o.attack[1]][2]>0&&q[o.attack[1]][2]===0;
-   const world=execution?target.head.localToWorld(new T.Vector3(0,-.08,0)):parry?new T.Vector3((a.g.position.x+target.g.position.x)/2,1.23,(a.g.position.z+target.g.position.z)/2):guarded?target.shield.localToWorld(new T.Vector3(0,.035,.09)):
+   const limbFinish=effects&&selected?.a===i&&selected.b===o.attack[1]&&selected.kind==="finish"&&casualties[o.attack[1]]?.finisher===i;
+   const limb=limbFinish?casualties[o.attack[1]].kind:null;
+   const world=execution?target.head.localToWorld(new T.Vector3(0,-.08,0)):limb==="arm"?target.arms[0].upper.localToWorld(new T.Vector3()):limb==="crawl"?target.legs[1].upper.localToWorld(new T.Vector3()):parry?new T.Vector3((a.g.position.x+target.g.position.x)/2,1.23,(a.g.position.z+target.g.position.z)/2):guarded?target.shield.localToWorld(new T.Vector3(0,.035,.09)):
        target.torso.localToWorld(new T.Vector3(0,.10,0)).addScaledVector(toward,.13);
    const local=a.body.worldToLocal(world.clone());
    const reciprocal=attackBy.get(o.attack[1])?.[1]===i&&!poses[o.attack[1]].bash&&["infantry","shield"].includes(a.role)&&["infantry","shield"].includes(target.role);
@@ -524,20 +571,10 @@ function drawReplay(elapsed){
     if(spark.visible){const age=early?(v-Motion.BIND)/.10:(v-Motion.IMPACT)/.16; spark.position.fromArray(clash.world);spark.position.x+=Math.sin(i*3.1)*age*.30;spark.position.y+=Math.sin(age*Math.PI)*.25;spark.position.z+=Math.cos(i*3.1)*age*.30;spark.scale.setScalar(.09*(1-age)+.02)}}
 
  const surviving=current.slice(0,replay.deployed).filter(u=>u[2]>0).length;$("troops").textContent=String(surviving);$("tell").textContent=surviving+" rebels · "+current.slice(replay.deployed).filter(u=>u[2]>0).length+" defenders";
- // Close camera follows a real melee event (not a separate scripted duel). Wide view can always be restored.
- if(cinematic&&modern&&elapsed<1800){
-   // Establish the full battlefield and tower positions before the close camera follows a fight.
-   focus.set(0,.45,replay.rules==="siege_v5"?4.0:-2.5);zoom=replay.rules==="siege_v5"?.83:1.13;updateCamera();
- }else if(cinematic){
-   if(cameraRound!==idx){cameraRound=idx;const melee=hits.filter(h=>battleUnits[h[0]].role!=="archer");
-     cameraPair=melee.find(h=>cameraPair&&h[0]===cameraPair[0]&&h[1]===cameraPair[1])??melee.find(h=>cameraPair&&(h[0]===cameraPair[0]||h[1]===cameraPair[1]))??melee.sort((a,b)=>((battleUnits[a[0]].role==="cavalry"||battleUnits[a[1]].role==="cavalry")?3:0)-((battleUnits[b[0]].role==="cavalry"||battleUnits[b[1]].role==="cavalry")?3:0)+Math.hypot(p[a[0]][0]-focus.x,p[a[0]][1]-focus.z)-Math.hypot(p[b[0]][0]-focus.x,p[b[0]][1]-focus.z))[0]??null}
-   if(cameraPair){const a=battleUnits[cameraPair[0]],b=battleUnits[cameraPair[1]];focus.lerp(new T.Vector3((a.g.position.x+b.g.position.x)/2,.78,(a.g.position.z+b.g.position.z)/2),.075);zoom+=((newRules?3.0:4.0)-zoom)*.075;}
-   else {focus.lerp(new T.Vector3(0,0,0),.08);zoom+=(1.65-zoom)*.08;}
-   updateCamera();
- }
+ drawHighlight(elapsed);
 }
 function drawSiege(elapsed){
- siegeState=Siege.sample(siegePlan,elapsed);siege.update(siegeState,elapsed);
+ const prevPhase=siegeState?.phase;siegeState=Siege.sample(siegePlan,elapsed);siege.update(siegeState,elapsed);if(prevPhase!==siegeState.phase)renderer.shadowMap.needsUpdate=true;
  const stage=siegeState.phase;
  if(stage==="strike"&&siegeState.stroke>.88){const cycle=Math.floor((elapsed-siegePlan.hit)/1250);if(cycle!==lastRamSound){lastRamSound=cycle;effectSound("ram")}}
  if(stage==="ready")$("objective").textContent=siegeState.speed>0.001?"Ram advancing":"Hold the field · ram waiting";
@@ -548,23 +585,31 @@ function drawSiege(elapsed){
  else if(stage==="rush")$("objective").textContent="Through the gate!";
  if(replay.rules==="siege_v5"&&siegePlan.cleared&&elapsed>=siegePlan.rushStart){
     for(const m of [...bolts,...sparks,...blood])m.visible=false;
-    if(!aftermath){aftermath=true;cinematic=false;$("combatCamera").hidden=true;cameraPair=null;}
+    if(!aftermath){aftermath=true;restoreWide();cinematic=false;$("combatCamera").hidden=true;}
     const end=replay.frames.at(-1)[0];let rank=0;
     for(let i=0;i<replay.deployed;i++){
       if(end[i][2]<=0)continue;
-      const a=battleUnits[i],q=ArmyView.entry(end[i][0],end[i][1],rank++,elapsed-siegePlan.rushStart);
+      const a=battleUnits[i],q=ArmyView.entry(end[i][0],end[i][1],rank,elapsed-siegePlan.rushStart,entrySchedule.routes[rank]);rank++;
       a.g.visible=q.visible;a.g.position.set(q.x,0,q.z);a.g.rotation.y=q.heading;
-      if(q.visible)Motion.pose(a,{step:q.moving?Math.sin(elapsed/105+i)*.9:0,idle:elapsed,identity:i});
+      if(q.visible)Motion.pose(a,{...ArmyView.gait(q,a.role,i),idle:elapsed,identity:i});
     }
     for(let i=0;i<battleUnits.length;i++)if(end[i][2]===0){
       const a=battleUnits[i],o=a.lastPose;
-      if(o&&o.fall>0)Motion.pose(a,{...o,contact:null,bind:null,bash:false,hit:0,step:0,idle:elapsed,crawlTime:o.crawlTime+elapsed-siegePlan.rushStart});
+      if(o&&o.fall>0)poseSettled(a,{...o,contact:null,bind:null,bash:false,hit:0,step:0,idle:elapsed,crawlTime:o.crawlTime+elapsed-siegePlan.rushStart});
     }
-    formationsView.draw(inactiveRecords,elapsed,rank,elapsed-siegePlan.rushStart);
-    focus.lerp(new T.Vector3(0,.65,Siege.GATE_Z-1.3),.09);zoom+=(1.55-zoom)*.09;updateCamera();
+    formationsView.draw(inactiveRecords,elapsed,rank,elapsed-siegePlan.rushStart,null,entrySchedule,profile.idlePose);
+    const time=elapsed-siegePlan.rushStart;
+    const gateAt=i=>entrySchedule.routes[i].delay+entrySchedule.routes[i].gateTime;
+    const assaultEnd=Math.max(2500,...entrySchedule.entries.map((e,i)=>e.kind==="assault"?gateAt(i)+500:0));
+    const reserveEnd=Math.max(assaultEnd,...entrySchedule.entries.map((e,i)=>e.kind==="reserve"||e.kind==="retired"?gateAt(i)+400:0));
+    let target={x:0,z:Siege.GATE_Z-1.3};
+    victoryCameraStage=time<assaultEnd?"gate":time<reserveEnd?"reserve":"royal";
+    if(victoryCameraStage==="reserve")target=formationsView.focusFor("reserve")??formationsView.focusFor("retired")??target;
+    if(victoryCameraStage==="royal")target=formationsView.focusFor("royal")??{x:0,z:-16.5};
+    focus.lerp(new T.Vector3(target.x,.65,target.z),.085);zoom+=(1.55-zoom)*.085;updateCamera();
  }else if(elapsed>=siegePlan.fieldEnd&&siegePlan.cleared&&replay.rules!=="siege_v5"){
     for(const m of [...bolts,...sparks,...blood])m.visible=false;
-    if(!aftermath){aftermath=true;cinematic=false;$("combatCamera").hidden=true;cameraPair=null;}
+    if(!aftermath){aftermath=true;restoreWide();cinematic=false;$("combatCamera").hidden=true;}
     const end=replay.frames.at(-1)[0],rush=siegeState.rush,gate=Siege.GATE_Z;
     let rank=0;
     for(let i=0;i<replay.deployed;i++){const a=battleUnits[i];if(end[i][2]<=0)continue;
@@ -587,7 +632,7 @@ function finishReplay(){
  if(!replay||replayDone)return;drawReplay(siegePlan.fieldEnd);drawSiege(siegePlan.duration);replayDone=true;
  const r=replay;
  formationsView.sync(battleUnits);
- setCombatCamera(false);$("combatCamera").hidden=true;$("effects").hidden=true;if(siegePlan.cleared){focus.set(0,.65,Siege.GATE_Z-2.8);setZoom(1.6)}
+ restoreWide();$("combatCamera").hidden=true;$("effects").hidden=true;if(siegePlan.cleared){focus.set(0,.65,-16.5);setZoom(1.6)}
  for(const bolt of [...bolts,...sparks,...blood])bolt.visible=false;
  $("skipBattle").hidden=true;$("reinforce").hidden=!snapshot.can_reinforce;$("returnBase").hidden=false;$("returnBase").textContent=r.outcome==="defeat"?(snapshot.can_reinforce?"Retreat":"Return · retreat"):"Return to base";$("gold").textContent=String(snapshot.state.gold);$("troops").textContent=String(snapshot.state.troops);$("day").textContent="DAY "+snapshot.state.day+" · "+snapshot.state.victories+" WINS";
  $("enemyName").textContent=siegePlan.cleared?"Gate breached":r.outcome==="victory"?"Field won":"Army defeated";
@@ -599,7 +644,7 @@ function finishReplay(){
 raidTerrain.visible=false;
 function setRaid(active){
  if(active===raidActive)return;
- raidActive=active;cinematic=false;$("combatCamera").hidden=true;$("effects").hidden=true;clearSelection();player.route=[];player.routeIndex=0;
+ raidActive=active;renderer.shadowMap.needsUpdate=true;frameGate.reset();cinematic=false;highlightBase=null;$("combatCamera").hidden=true;$("effects").hidden=true;clearSelection();player.route=[];player.routeIndex=0;
  for(const o of baseObjects){if(active){savedVisibility.set(o,o.visible);o.visible=false}else{o.visible=savedVisibility.get(o)??true}}
  if(!active)savedVisibility.clear();
  raidTerrain.visible=active;$("dev").disabled=active;if(active)$("developer").hidden=true;if(!active){formation=null;replay=null;replayDone=false;picked=-1;inactiveRecords=[];priorPoses.clear();priorEffects.clear();reinforceOrigins=[];leadIn=0;formationsView.draw([],0);formationsView.sync([]);$("reinforce").hidden=true;for(const bolt of [...bolts,...sparks,...blood,...dropped])bolt.visible=false;}
@@ -641,16 +686,24 @@ function command(action,fields={}){
  rpc(action,fields,data=>syncWorld(data));
 }
 canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();$("faultText").textContent="The graphics context was interrupted. Reopen the app to restore the scene.";$("fault").hidden=false});
-let last=0,frames=0,windowTime=performance.now(),fps=0,frameTimes=[],perfInfo=null;
+let last=0,frames=0,windowTime=performance.now(),fps=0,frameTimes=[],perfInfo=null,lastShadow=0,pausedAt=null;
+document.addEventListener?.("visibilitychange",()=>{
+ const now=performance.now();
+ if(document.hidden){pausedAt=now;}
+ else {if(pausedAt!==null&&replay&&!replayDone)replayStart+=now-pausedAt;pausedAt=null;last=0;windowTime=now;frames=0;frameTimes=[];frameGate.reset();}
+});
 $("perfToggle").onclick=()=>{if(dev){$("perfHud").hidden=!$("perfHud").hidden;$("perfToggle").textContent=$("perfHud").hidden?"Performance overlay: off":"Performance overlay: on"}};
 $("perfHud").hidden=true;
-function animate(t){const raw=last?Math.max(0,t-last):0,dt=Math.min(.05,raw/1000);last=t;if(raw>0&&dev)frameTimes.push(raw);
+function animate(t){
+ const active=raidActive&&!replayDone||pointers.size>0||!raidActive&&player.route.length>0;
+ if(document.hidden||!frameGate.accept(t,active?profile.fps:profile.idle)){requestAnimationFrame(animate);return;}
+ const raw=last?Math.max(0,t-last):0,dt=Math.min(.085,raw/1000);last=t;if(raw>0&&dev)frameTimes.push(raw);
 for(let a of actors){if(raidActive||friends.includes(a)||enemies.includes(a))continue;let moving=false;if(a.route.length&&a.routeIndex<a.route.length){let [x,z]=a.route[a.routeIndex],dx=x-a.g.position.x,dz=z-a.g.position.z,dist=Math.hypot(dx,dz);if(dist<Math.max(.05,a.speed*dt)){a.g.position.set(x,0,z);a.routeIndex++;if(a.routeIndex===a.route.length&&a.kind!=="player")a.routeIndex=0;else if(a.routeIndex===a.route.length){a.route=[];a.routeIndex=0}}else{a.g.rotation.y=Math.atan2(dx,dz);a.g.position.x+=dx/dist*a.speed*dt;a.g.position.z+=dz/dist*a.speed*dt;moving=true}}
 const swing=moving?Math.sin(t/100+a.offset)*.57:(a.kind==="soldier"?Math.sin(t/420+a.offset)*.12:0);a.legL.rotation.x=a.role==="cavalry"?-.65:swing;a.legR.rotation.x=a.role==="cavalry"?-.65:-swing;a.armL.rotation.x=-swing*.8;a.armR.rotation.x=swing*.8;a.body.position.y=(a.role==="cavalry"?.66:0)+(moving?Math.abs(Math.sin(t/100+a.offset))*.045:Math.sin(t/500+a.offset)*.018)}
-if(raidActive&&(!replay||replay.rules!=="siege_v5"||!siegePlan.cleared||!replayDone&&performance.now()-replayStart<siegePlan.rushStart))formationsView.draw(inactiveRecords,t,0,null,leadIn?Math.min(leadIn,Math.max(0,performance.now()-replayStart+leadIn)):null);
+if(raidActive&&(!replay||replay.rules!=="siege_v5"||!siegePlan.cleared||!replayDone&&performance.now()-replayStart<siegePlan.rushStart))formationsView.draw(inactiveRecords,t,0,null,leadIn?Math.min(leadIn,Math.max(0,performance.now()-replayStart+leadIn)):null,null,profile.idlePose);
 if(raidActive&&formation&&!replay)for(let i=0;i<formation.length;i++){if(formation[i][1]>=0)Motion.pose(friends[i],{idle:t,identity:i})}
 if(raidActive&&replayDone&&replay.rules==="siege_v5")for(let i=0;i<battleUnits.length;i++){
- const a=battleUnits[i],o=a.lastPose;if(a.g.visible&&o)Motion.pose(a,{...o,contact:null,bind:null,step:0,hit:0,bash:false,idle:t,crawlTime:o.crawlTime+Math.max(0,performance.now()-replayStart-siegePlan.duration)});
+ const a=battleUnits[i],o=a.lastPose;if(a.g.visible&&o)poseSettled(a,{...o,contact:null,bind:null,step:0,hit:0,bash:false,idle:t,crawlTime:o.crawlTime+Math.max(0,performance.now()-replayStart-siegePlan.duration)});
 }
 if(raidActive&&replay&&!replayDone){
  const elapsed=performance.now()-replayStart;
@@ -661,10 +714,11 @@ for(let [i,m] of ripples.entries())m.position.z=-14+((i*1.75+t*.001)%28);
 for(let {m,origin,index} of smokePuffs){let v=(t/3400+index/5)%1;m.position.set(origin.x+v*.6,origin.y+v*1.9,origin.z+v*.25);m.scale.setScalar(.16+v*.33);m.material.opacity=Math.sin(v*Math.PI)*.23}
 flame.scale.y=.8+Math.sin(t/95)*.16;flame.rotation.y=t*.001;}
 if(raidActive)formationsView.sync(battleUnits);
-renderer.render(scene,camera);frames++;if(t-windowTime>1000){fps=Math.round(frames*1000/(t-windowTime));frames=0;windowTime=t;if(dev){const times=frameTimes.sort((a,b)=>a-b);perfInfo={fps,p95:Math.round(times[Math.max(0,Math.ceil(times.length*.95)-1)]??0),max:Math.round(times.at(-1)??0),calls:renderer.info.render.calls,units:raidActive?battleUnits.length+inactiveRecords.filter(r=>r.kind!=="fallen").length:actors.length};frameTimes=[];const line=perfInfo.fps+" FPS · p95 "+perfInfo.p95+" ms · max "+perfInfo.max+" ms · "+perfInfo.calls+" draws · "+perfInfo.units+" actors";$("metrics").textContent=line;$("perfHud").textContent=line}}
+if(renderer.shadowMap.enabled&&(!raidActive&&t-lastShadow>500||raidActive&&t-lastShadow>1500)){renderer.shadowMap.needsUpdate=true;lastShadow=t;}
+ renderer.render(scene,camera);frames++;if(t-windowTime>1000){fps=Math.round(frames*1000/(t-windowTime));frames=0;windowTime=t;if(dev){const times=frameTimes.sort((a,b)=>a-b);perfInfo={fps,p95:Math.round(times[Math.max(0,Math.ceil(times.length*.95)-1)]??0),max:Math.round(times.at(-1)??0),calls:renderer.info.render.calls,units:raidActive?battleUnits.length+inactiveRecords.filter(r=>r.kind!=="fallen").length:actors.length};frameTimes=[];const line=perfInfo.fps+" FPS · p95 "+perfInfo.p95+" ms · max "+perfInfo.max+" ms · "+perfInfo.calls+" draws · "+perfInfo.units+" actors";$("metrics").textContent=line;$("perfHud").textContent=line}}
 requestAnimationFrame(animate)}
 resize();renderer.render(scene,camera);requestAnimationFrame(animate);rpc("state",{},data=>{syncWorld(data);$("loading").hidden=true});
 // Read-only test witness; no game state mutation and no external API.
-window.StrongholdWitness=()=>({buildings:buildings.map(b=>({id:b.id,door:[b.door.x,b.door.z],screen:(()=>{const v=b.g.position.clone().add(new T.Vector3(0,1.3,0)).project(camera);return [(v.x+1)*canvas.clientWidth/2,(1-v.y)*canvas.clientHeight/2]})()})),player:[player.g.position.x,player.g.position.z],actors:actors.length,selected:selected?.id??null,zoom,route:player.route.length,focus:[focus.x,focus.z],fps,raidActive,replayDone,cinematic,siegeState:siegeState?{...siegeState}:null,siegeDuration:siegePlan?siegePlan.duration+leadIn:null,reinforceLeadIn:leadIn,armyPresentation:formationsView.witness(),performance:perfInfo,unitPositions:battleUnits.map(a=>({role:a.role,xyz:a.g.position.toArray(),heading:a.g.rotation.y})),contactWitness:JSON.parse(JSON.stringify(contactWitness)),roundMs:ROUND_MS,casualtyKinds:casualties.map(c=>c?.kind??null),visibleDetachedHeads:battleUnits.filter(a=>a.lostHead?.visible).length,reserveCounts:formation?Object.fromEntries(roles.map(r=>[r,formation.filter(u=>u[0]===r&&u[1]<0).length])):null,wallArchers:battleUnits.filter(a=>a.role==="archer"&&a.g.position.y>3).length,droppedWeapons:dropped.filter(x=>x.visible).length,ramPosition:siege.ram.position.toArray(),formation:formation?JSON.parse(JSON.stringify(formation)):null,slots:slots.map(tile=>{const v=tile.position.clone().project(camera);return {slot:tile.userData.slot,screen:[(v.x+1)*canvas.clientWidth/2,(1-v.y)*canvas.clientHeight/2]}}),visibleCombatActors:battleUnits.filter(a=>a.g.visible).length,inactiveCounts:Object.fromEntries(["reserve","royal","retired","fallen"].map(k=>[k,inactiveRecords.filter(r=>r.kind===k).length])),state:snapshot?JSON.parse(JSON.stringify(snapshot.state)):null,renderer:renderer.capabilities.isWebGL2?"WebGL2":"WebGL1"});
+window.StrongholdWitness=()=>({buildings:buildings.map(b=>({id:b.id,door:[b.door.x,b.door.z],screen:(()=>{const v=b.g.position.clone().add(new T.Vector3(0,1.3,0)).project(camera);return [(v.x+1)*canvas.clientWidth/2,(1-v.y)*canvas.clientHeight/2]})()})),player:[player.g.position.x,player.g.position.z],actors:actors.length,selected:selected?.id??null,zoom,route:player.route.length,focus:[focus.x,focus.z],fps,raidActive,replayDone,cinematic,highlightsEnabled,highlights:highlightPlan.map(e=>({...e})),highlightUsed,victoryCameraStage,entryWitness:entrySchedule?entrySchedule.entries.map((e,i)=>({kind:e.kind,gateAt:entrySchedule.routes[i].delay+entrySchedule.routes[i].gateTime})):[],graphics:profile.name,frameTarget:profile.fps,siegeState:siegeState?{...siegeState}:null,siegeDuration:siegePlan?siegePlan.duration+leadIn:null,reinforceLeadIn:leadIn,armyPresentation:formationsView.witness(),performance:perfInfo,unitPositions:battleUnits.map(a=>({role:a.role,xyz:a.g.position.toArray(),heading:a.g.rotation.y})),contactWitness:JSON.parse(JSON.stringify(contactWitness)),roundMs:ROUND_MS,casualtyKinds:casualties.map(c=>c?.kind??null),visibleDetachedHeads:battleUnits.filter(a=>a.lostHead?.visible).length,reserveCounts:formation?Object.fromEntries(roles.map(r=>[r,formation.filter(u=>u[0]===r&&u[1]<0).length])):null,wallArchers:battleUnits.filter(a=>a.role==="archer"&&a.g.position.y>3).length,droppedWeapons:dropped.filter(x=>x.visible).length,ramPosition:siege.ram.position.toArray(),formation:formation?JSON.parse(JSON.stringify(formation)):null,slots:slots.map(tile=>{const v=tile.position.clone().project(camera);return {slot:tile.userData.slot,screen:[(v.x+1)*canvas.clientWidth/2,(1-v.y)*canvas.clientHeight/2]}}),visibleCombatActors:battleUnits.filter(a=>a.g.visible).length,inactiveCounts:Object.fromEntries(["reserve","royal","retired","fallen"].map(k=>[k,inactiveRecords.filter(r=>r.kind===k).length])),state:snapshot?JSON.parse(JSON.stringify(snapshot.state)):null,renderer:renderer.capabilities.isWebGL2?"WebGL2":"WebGL1"});
 } catch (err) {$("loading").hidden=true;$("fault").hidden=false;$("faultText").textContent="This device could not start the 3D scene. "+String(err.message||err).slice(0,160);console.error(err)}
 })();

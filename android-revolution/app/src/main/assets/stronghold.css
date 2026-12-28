@@ -26,3 +26,5 @@
 #battle{align-self:center}
 #trainingStatus{font-size:10px;color:#f2d59a;line-height:1.2}
 @media(max-height:350px){.bottom{gap:3px}#baseActions button{min-height:34px}}
+
+.headerTools{display:flex;align-items:center;gap:5px}.headerTools #graphics{font-size:11px;min-height:36px;padding:5px 8px;white-space:nowrap}.headerTools #graphics:active{background:#815c33}@media(max-width:700px){.headerTools{gap:3px}.headerTools #graphics{font-size:9px;padding:4px 5px;min-height:30px}}
