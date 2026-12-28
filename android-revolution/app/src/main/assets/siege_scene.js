@@ -41,7 +41,11 @@ function timeline(report,roundMs,impact,entryCount=report.survivors){
 function sample(tl,elapsed){
  if(tl.track){
    const t=Math.max(0,elapsed),u=Math.min(t/tl.roundMs,tl.track.length-1),i=Math.floor(u),a=tl.track[i],b=tl.track[Math.min(i+1,tl.track.length-1)];
-   const route=(a[0]+(b[0]-a[0])*(u-i))/20,damage=a[1];
+   const f=u-i,d=b[0]-a[0],m=d&&a[0]>tl.track[Math.max(0,i-1)][0]?d:0,
+     n=d&&tl.track[Math.min(i+2,tl.track.length-1)][0]>b[0]?d:0;
+   const progress=a[0]+d*(3*f*f-2*f*f*f)+m*(f*f*f-2*f*f+f)+n*(f*f*f-f*f);
+   const velocity=d*(6*f-6*f*f)+m*(3*f*f-4*f+1)+n*(3*f*f-2*f);
+   const route=progress/20,damage=a[1];
    const opening=tl.initiallyOpen?1:ease((t-tl.open)/1350),rush=tl.cleared?clamp((t-tl.rushStart)/tl.rushDuration):0;
    const stroke=b[1]>a[1]?Math.sin(Math.PI*(u-i)):0;
    let phase=route>0?"approach":"ready";
@@ -49,7 +53,7 @@ function sample(tl,elapsed){
    if(opening>0)phase=opening===1?"breached":"opening";
    if(t>=tl.rushStart)phase="rush";
    if(!tl.cleared&&t>=tl.fieldEnd)phase="held";
-   return {route,damage,opening,rush,phase,stroke,speed:(b[0]-a[0])*DIST/20*1000/tl.roundMs,committed:true};
+   return {route,damage,opening,rush,phase,stroke,speed:velocity*DIST/20*1000/tl.roundMs,committed:true};
  }
  const t=Math.max(0,elapsed),at=Math.min(t,tl.cleared?t:tl.fieldEnd),i=Math.min(tl.path.length-1,Math.floor(at/STEP_MS));
  const a=tl.path[i],b=tl.path[Math.min(i+1,tl.path.length-1)],dist=a+(b-a)*clamp(at/STEP_MS-i);

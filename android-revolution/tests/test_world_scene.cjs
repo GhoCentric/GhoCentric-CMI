@@ -32,7 +32,7 @@ function harness(dev,initialTroops,reportPath,reinforcements=false,starved=false
   constructor(){this.shadowMap={};this.capabilities={isWebGL2:true};this.info={render:{calls:1}}}
   setPixelRatio(){}setSize(){}render(scene,camera){scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);renderCount++}
  }};
- delete global.StrongholdWitness;global.Swordplay=require(path.join(root,"swordplay.js"))(THREE);global.SiegeScene=require(path.join(root,"siege_scene.js"))(THREE,global.Swordplay);global.BattleMotion=require(path.join(root,"battle_motion.js"));global.ArmyView=require(path.join(root,"army_view.js"))(THREE);
+ delete global.StrongholdWitness;global.Swordplay=require(path.join(root,"swordplay.js"))(THREE);global.SiegeScene=require(path.join(root,"siege_scene.js"))(THREE,global.Swordplay);global.BattleMotion=require(path.join(root,"battle_motion.js"));global.ArmyView=require(path.join(root,"army_view.js"))(THREE,global.Swordplay);
  require("node:vm").runInThisContext(fs.readFileSync(path.join(root,"stronghold.js"),"utf8"),{filename:"stronghold.js"});
  assert.equal(get("fault").hidden,true,get("faultText").textContent);
  assert.equal(typeof global.StrongholdWitness,"function");
@@ -93,7 +93,7 @@ dev.tap(...occupied.screen);dev.tap(...empty.screen);assert.deepEqual(dev.w().fo
 dev.get("clearDeploy").onclick();assert(dev.w().formation.every(u=>u[1]===-1));
 dev.get("autoDeploy").onclick();
 const replayEpoch=dev.time();dev.get("beginBattle").onclick();assert.equal(dev.w().state.raid.stage,"report");
-assert.equal(dev.get("skipBattle").hidden,false);assert.equal(dev.w().cinematic,true);dev.get("combatCamera").onclick();assert.equal(dev.w().cinematic,false);dev.get("combatCamera").onclick();assert.equal(dev.w().cinematic,true);
+assert.equal(dev.get("skipBattle").hidden,false);assert.equal(dev.w().cinematic,false);dev.get("combatCamera").onclick();assert.equal(dev.w().cinematic,true);dev.get("combatCamera").onclick();assert.equal(dev.w().cinematic,false);
 const report=dev.w().state.raid.report;assert.equal(dev.w().roundMs,850);
 dev.advance(160);assert.equal(dev.w().replayDone,false);
 let samples=0,maxError=0,shieldContacts=0,parries=0;
@@ -160,8 +160,19 @@ assert.deepEqual(wave2.frames[0][0].slice(32),wave1.frames.at(-1)[0].slice(5));
 assert.equal(waves.get("reinforce").hidden,true);
 assert.equal(waves.w().inactiveCounts.fallen,5-wave1.survivors);assert.equal(waves.w().inactiveCounts.retired,wave1.survivors);
 assert.equal(waves.w().inactiveCounts.reserve,0);
+assert.equal(waves.w().reinforceLeadIn,5600);
+const staged=waves.w().unitPositions.slice(0,32);
+assert.ok(staged.every(u=>u.xyz[2]>=15));
+waves.sampleAt(wave2epoch+2800);
+assert.ok(waves.w().unitPositions.slice(0,32).some((u,i)=>u.xyz[2]<staged[i].xyz[2]-1));
+assert.match(waves.get("objective").textContent,/Reserve advancing/);
+assert.equal(waves.w().state.raid.report.frames[0][0].slice(32).length,wave1.enemy_count);
+assert.ok(waves.w().armyPresentation.batches>0);
+assert.ok(waves.w().armyPresentation.parts>waves.w().armyPresentation.batches*4);
+assert.ok(waves.w().armyPresentation.rigs.filter(r=>r.visible).length>=3);
 waves.get("skipBattle").onclick();assert.equal(waves.w().siegeState.rush,1);assert.equal(waves.get("reinforce").hidden,true);
 assert.equal(waves.w().visibleCombatActors,wave2.units.length-wave2.survivors);
+assert.match(waves.get("tell").textContent,new RegExp((wave1.survivors+wave2.survivors)+" survived"));
 waves.get("returnBase").onclick();assert.equal(waves.w().raidActive,false);
 assert.equal(waves.w().state.royal.length,2);assert.equal(waves.w().state.victories,1);
 waves.cleanup();

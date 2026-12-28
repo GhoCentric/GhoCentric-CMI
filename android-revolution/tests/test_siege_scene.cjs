@@ -33,14 +33,15 @@ assert.equal(S.sample(long,long.open+1350).phase,"breached");
 assert.equal(S.sample(long,long.open+1350).rush,0);
 assert.equal(S.sample(long,long.rushStart+500).phase,"rush");
 console.log("BREACH_CONCURRENT_WITH_COMBAT=PASS");
-const Army=require('../app/src/main/assets/army_view.js')(T);
+const Army=require('../app/src/main/assets/army_view.js')(T,Motion);
 const reserves=Army.formation(Array(32).fill("shield"),Array(12).fill("knight"),null);
 assert.equal(reserves.length,45);assert.equal(reserves.filter(x=>x.role==="king").length,1);
 assert.equal(new Set(reserves.map(x=>[x.x,x.z].join(","))).size,45);
-const parent=new T.Group(),av=Army.create(parent);av.draw(reserves,0);
-assert.equal(parent.children.length,7);
-const before=parent.children.map(x=>x.count);av.draw(reserves,900);assert.deepEqual(parent.children.map(x=>x.count),before);
-av.draw(reserves,30000,0,30000);assert.equal(parent.children.reduce((n,x)=>n+x.count,0),0);
+const parent=new T.Group(),av=Army.create(parent);av.draw(reserves,0);av.sync();
+assert.equal(av.witness().rigs.length,45);
+assert.ok(av.witness().batches>0&&av.witness().parts>1000);
+const before=av.witness().parts;av.draw(reserves,900);av.sync();assert.equal(av.witness().parts,before);
+av.draw(reserves,30000,0,30000);av.sync();assert.equal(av.witness().parts,0);
 for(let rank=0;rank<77;rank++){
  const start=Army.entry(9,15,rank,0),end=Army.entry(9,15,rank,40000);
  assert.equal(start.x,9);assert.equal(start.z,15);assert.equal(end.visible,false);
@@ -52,4 +53,18 @@ assert.equal(S.sample(plan,0).route,.95);assert.equal(S.sample(plan,plan.duratio
 model.update(S.sample(plan,plan.duration),plan.duration);assert(model.doors.every(x=>!x.visible));
 plan=S.timeline({...committed,ram:[[20,3],[20,3]],outcome:"victory"},850,.62,77);
 assert.equal(S.sample(plan,0).opening,1);assert.equal(S.sample(plan,plan.duration).rush,1);
-console.log("COMMITTED_RAM_AND_ARMY_VIEW=PASS carryover, broken gate, 77 queued entrances, 7 instanced batches");
+console.log("COMMITTED_RAM_AND_ARMY_VIEW=PASS carryover, broken gate, 77 queued entrances, shared rig batches");
+const mixed=Army.formation(Array.from({length:32},(_,i)=>["infantry","shield","archer","cavalry"][i%4]),Array.from({length:12},(_,i)=>["knight","warlord","executioner","royal_guard"][i%4]),null);
+const stage=new T.Group(),view=Army.create(stage);
+view.draw(mixed,1234);view.sync();
+const batches=stage.children.filter(m=>m.isInstancedMesh&&m.visible),rigs=stage.children.filter(m=>m.isGroup&&m.visible);
+let exact=0;const mat=new T.Matrix4();
+for(const r of rigs)r.traverseVisible(m=>{
+ if(!m.isMesh||m.material.transparent)return;
+ assert.equal(m.layers.isEnabled(0),false,"opaque originals must not render twice");
+ const b=batches.find(b=>b.geometry===m.geometry&&b.material===m.material);assert.ok(b,"original geometry and material preserved");
+ let found=false;for(let i=0;i<b.count;i++){b.getMatrixAt(i,mat);if(mat.elements.every((x,j)=>Math.abs(x-m.matrixWorld.elements[j])<1e-5)){found=true;break;}}
+ assert.ok(found,"exact mesh pose retained");exact++;
+});
+assert.equal(exact,view.witness().parts);assert.ok(batches.length*8<exact);
+console.log("SHARED_RIG_GEOMETRY=PASS",exact,"original opaque parts",batches.length,"instanced draw batches");

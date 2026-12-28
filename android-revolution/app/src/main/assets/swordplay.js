@@ -65,6 +65,8 @@ function melee(style,t,shoulder,contact,bind=null){
  const handGoal=curve(handKeys,t),swordAxis=curve(axisKeys,t).normalize();
  return {hand:handGoal,axis:swordAxis};
 }
+let swordGeometry,shieldGeometry;
+const shadowGeometry=new T.CircleGeometry(.38,16),shadowMaterial=new T.MeshBasicMaterial({color:0x302b22,transparent:true,opacity:.25,depthWrite:false});
 function makeSword(parent){
  const grip=group(parent);
  part(grip,"cyl",0x4b3121,0,-.045,0,.035,.17,.035);
@@ -73,13 +75,13 @@ function makeSword(parent){
  // Diamond-cross-section forged blade, tapered point; local +Y is blade axis.
  const verts=[-.044,.085,0,0,.085,.018,.044,.085,0,0,.085,-.018,-.029,.78,0,0,.78,.012,.029,.78,0,0,.78,-.012,0,BLADE,0];
  const indices=[0,4,5,0,5,1,1,5,6,1,6,2,2,6,7,2,7,3,3,7,4,3,4,0,4,8,5,5,8,6,6,8,7,7,8,4,0,1,2,0,2,3];
- const geometry=new T.BufferGeometry();geometry.setAttribute("position",new T.Float32BufferAttribute(verts,3));geometry.setIndex(indices);geometry.computeVertexNormals();
+ const geometry=swordGeometry??new T.BufferGeometry();if(!swordGeometry){geometry.setAttribute("position",new T.Float32BufferAttribute(verts,3));geometry.setIndex(indices);geometry.computeVertexNormals();swordGeometry=geometry;}
  const m=new T.Mesh(geometry,material(0xd7e0e2,.7));grip.add(m);
  return grip;
 }
-function create(parent,side){
+function create(parent,side,royal=false){
  const g=group(parent),body=group(g),torso=group(body),head=group(torso);
- const cloth=side?0x9b4139:0x23766c,steel=0x87969a,dark=0x343b39,leather=0x5b4637,skin=0xc69770;
+ const cloth=side?0x9b4139:royal?0x394b68:0x23766c,steel=0x87969a,dark=0x343b39,leather=0x5b4637,skin=0xc69770;
  part(torso,"sphere",cloth,0,.02,0,.245,.28,.15);
  part(torso,"sphere",steel,0,.12,.055,.209,.22,.12,.38);
  part(torso,"box",leather,0,-.16,0,.37,.075,.23);
@@ -101,7 +103,7 @@ function create(parent,side){
  const shield=group(body);
  // Curved heater shield silhouette.
  const shape=new T.Shape();shape.moveTo(-.22,.26);shape.lineTo(.22,.26);shape.lineTo(.19,-.07);shape.quadraticCurveTo(.10,-.22,0,-.31);shape.quadraticCurveTo(-.10,-.22,-.19,-.07);shape.closePath();
- const shieldMesh=new T.Mesh(new T.ExtrudeGeometry(shape,{depth:.045,bevelEnabled:true,bevelThickness:.018,bevelSize:.015,bevelSegments:1}),material(cloth));shield.add(shieldMesh);
+ const shieldMesh=new T.Mesh((shieldGeometry??=new T.ExtrudeGeometry(shape,{depth:.045,bevelEnabled:true,bevelThickness:.018,bevelSize:.015,bevelSegments:1})),material(cloth));shield.add(shieldMesh);
  part(shield,"box",0xb7a069,0,.035,.065,.055,.34,.022,.4);
  part(shield,"sphere",steel,0,.035,.085,.080,.080,.039,.5);
  const bow=group(body);for(let sign of [-1,1]){const limb=part(bow,"box",0x9a7047,0,sign*.17,.025,.04,.34,.052);limb.rotation.x=sign*-.35;const tip=part(bow,"box",0x9a7047,0,sign*.36,-.045,.035,.13,.045);tip.rotation.x=sign*-.6}part(bow,"box",0xd3c5a5,0,0,-.079,.012,.79,.012);
@@ -125,12 +127,21 @@ function create(parent,side){
  }
  const tail=part(horse,"box",0x3c2e24,0,.49,-.72,.08,.42,.10);tail.rotation.x=.45;
  for(let x of [-.08,.08])part(horse,"box",0x75523c,x,1.28,.41,.06,.18,.06);
- const shadow=new T.Mesh(new T.CircleGeometry(.38,16),new T.MeshBasicMaterial({color:0x302b22,transparent:true,opacity:.25,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.022;g.add(shadow);
+ const shadow=new T.Mesh(shadowGeometry,shadowMaterial);shadow.rotation.x=-Math.PI/2;shadow.position.y=.022;g.add(shadow);
+ if(royal){part(torso,"box",0xc9a24e,0,.11,.18,.15,.06,.035,.45);}
+ const crown=royal?group(head):null;if(crown){part(crown,"cyl",0xc9a24e,0,.17,0,.13,.065,.13,.45);for(const x of [-.09,0,.09])part(crown,"box",0xc9a24e,x,.22,.055,.045,.07,.045,.45);crown.visible=false;}
+ const rankBadge=royal?part(torso,"box",0xc9a24e,0,.22,.17,.27,.055,.035,.45):null;
+ const axe=royal?group(sword):null;if(axe){part(axe,"cyl",0x6b4930,0,.37,0,.043,.90,.043);part(axe,"box",0x87969a,.13,.75,0,.28,.29,.06,.55);axe.visible=false;}
  const lostHead=head.clone(true);g.add(lostHead);lostHead.visible=false;
- const rig={g,body,torso,head,lostHead,arms,legs,sword,shield,bow,horse,horseLegs,horseKnees,side,role:"infantry",lastContact:null};
+ const rig={g,body,torso,head,lostHead,crown,rankBadge,axe,arms,legs,sword,shield,bow,horse,horseLegs,horseKnees,side,role:"infantry",lastContact:null};
  setRole(rig,"infantry");pose(rig,{});return rig;
 }
 function setRole(r,role){r.role=role;r.sword.visible=role!=="archer";r.shield.visible=role==="shield";r.bow.visible=role==="archer";r.horse.visible=role==="cavalry"}
+function royalRole(r,role){
+ if(!r.crown)return;
+ r.crown.visible=role==="king";r.rankBadge.visible=role==="king"||role==="warlord";
+ r.axe.visible=role==="executioner";r.sword.children[3].visible=role!=="executioner";
+}
 function pose(r,o){
  const {role}=r,mounted=role==="cavalry",t=o.t??0,step=o.step??0,fall=o.fall??0,hit=o.hit??0,attacking=!!o.contact,style=o.style??"diagonal";
  const phase=choreoTime(t,o.variant??0);
@@ -224,5 +235,5 @@ function pose(r,o){
  r.lastContact=attacking&&role!=="archer"?bladeDistance(o.contact,actualRight,axis):null;
  return {hilt:actualRight,axis,contactError:r.lastContact,bindError:o.bind?bladeDistance(o.bind,actualRight,axis):null,shoulder:rs};
 }
-return {create,setRole,pose,solve,melee,bladeDistance,styles,IMPACT,BIND,BLADE,makeSword,choreoTime};
+return {create,setRole,royalRole,pose,solve,melee,bladeDistance,styles,IMPACT,BIND,BLADE,makeSword,choreoTime};
 });
