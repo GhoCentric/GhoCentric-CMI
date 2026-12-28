@@ -69,7 +69,7 @@ const original=dev.w().formation;
 assert.equal(dev.w().slots.length,48);assert.equal(dev.get("beginBattle").disabled,true);
 dev.get("beginBattle").onclick();assert.equal(dev.w().state.raid.stage,"deploy");
 const slot=dev.w().slots.find(s=>s.slot[0]===5&&s.slot[1]===0);
-dev.tap(...slot.screen);assert.deepEqual(dev.w().formation[0].slice(1),[5,0]);
+dev.get("deploy-archer").onclick();const archerIndex=original.findIndex(u=>u[0]==="archer");dev.tap(...slot.screen);assert.deepEqual(dev.w().formation[archerIndex].slice(1),[5,0]);assert.equal(dev.w().reserveCounts.archer,original.filter(u=>u[0]==="archer").length-1);assert.equal(dev.w().wallArchers,1);
 assert.equal(dev.w().formation[0][0],original[0][0]);assert.equal(dev.get("archer").onclick,undefined);
 dev.get("autoDeploy").onclick();assert.equal(dev.get("beginBattle").disabled,false);
 const full=dev.w().formation;assert.equal(new Set(full.map(u=>u.slice(1).join(","))).size,full.length);
@@ -84,7 +84,7 @@ const report=dev.w().state.raid.report;
 dev.advance(160);assert.equal(dev.w().replayDone,false);
 let samples=0,maxError=0,shieldContacts=0,parries=0;
 for(let i=0;i<report.frames.length-1;i++){
- dev.sampleAt(replayEpoch+(i+.62)*900);
+ dev.sampleAt(replayEpoch+(i+.62)*1100);
  for(const h of dev.w().contactWitness){samples++;shieldContacts+=Number(h.guarded);parries+=Number(h.parry);maxError=Math.max(maxError,h.error)}
 }
 console.log("BLADE_CONTACT",samples,maxError,"SHIELD_CONTACTS",shieldContacts,"PARRIES",parries);
@@ -100,13 +100,13 @@ const rest=harness(false,2);assert.equal(rest.get("dev").hidden,true);
 assert.equal(rest.get("raidQuick").textContent,"Recruit 1 more");rest.get("raidQuick").onclick();assert.equal(rest.w().selected,"barracks");rest.get("train").onclick();assert.equal(rest.w().state.troops,3);rest.get("raidQuick").onclick();assert.equal(rest.w().raidActive,true);rest.get("retreat").onclick();assert.equal(rest.w().raidActive,false);
 const large=harness(true,32);large.get("raidQuick").onclick();large.get("autoDeploy").onclick();assert.equal(new Set(large.w().formation.map(u=>u.slice(1).join(","))).size,32);const epoch=large.time();large.get("beginBattle").onclick();const largeReport=large.w().state.raid.report;
 let largeSamples=0,largeMax=0,bindCount=0,bindMax=0;
-for(let i=0;i<largeReport.frames.length-1;i++){large.sampleAt(epoch+(i+.27)*900);for(const h of large.w().contactWitness.filter(h=>h.bind)){bindCount++;bindMax=Math.max(bindMax,h.bindError)}
- large.sampleAt(epoch+(i+.62)*900);for(const h of large.w().contactWitness){largeSamples++;largeMax=Math.max(largeMax,h.error)}}
+for(let i=0;i<largeReport.frames.length-1;i++){large.sampleAt(epoch+(i+.27)*1100);for(const h of large.w().contactWitness.filter(h=>h.bind)){bindCount++;bindMax=Math.max(bindMax,h.bindError)}
+ large.sampleAt(epoch+(i+.62)*1100);for(const h of large.w().contactWitness){largeSamples++;largeMax=Math.max(largeMax,h.error)}}
 console.log("LARGE_BLADE_CONTACT",largeSamples,largeMax);
 console.log("EARLY_BIND",bindCount,bindMax);assert.ok(bindCount>0);assert.ok(bindMax<.10);assert.ok(largeSamples>0);assert.ok(largeMax<.10,"large battle contact error "+largeMax);
-const tl=SiegeScene.timeline(largeReport,900,.62);
+const tl=SiegeScene.timeline(largeReport,1100,.62);assert(tl.hit<tl.fieldEnd);assert(tl.open<tl.fieldEnd);large.sampleAt(epoch+tl.open+1350);assert.equal(large.w().siegeState.opening,1);assert.equal(large.w().replayDone,false);
 assert.equal(largeReport.outcome,"victory");assert.equal(largeReport.enemies,0);
-large.sampleAt(epoch+tl.open+1350+2400);assert.equal(large.w().siegeState.phase,"rush");assert.ok(large.w().droppedWeapons>0);assert.equal(large.w().ramPosition[0],0);assert.equal(large.w().replayDone,false);
+large.sampleAt(epoch+tl.rushStart+2400);assert.equal(large.w().siegeState.phase,"rush");assert.ok(large.w().droppedWeapons>0);assert.equal(large.w().ramPosition[0],0);assert.equal(large.w().replayDone,false);
 large.get("skipBattle").onclick();assert.equal(large.w().siegeState.opening,1);assert.equal(large.w().siegeState.rush,1);large.get("returnBase").onclick();assert.equal(large.w().raidActive,false);
 large.cleanup();
 assert.ok(renderCount>800);

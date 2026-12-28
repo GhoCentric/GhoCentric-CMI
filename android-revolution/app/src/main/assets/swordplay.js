@@ -135,6 +135,9 @@ function pose(r,o){
  else if(attacking){const m=melee(style,t,rs,o.contact,o.bind);right=m.hand;axis=m.axis;left=ls.clone().add(V(-.10,-.19,.27+strike*.08))}
  if(o.carry){r.sword.visible=false;left=ls.clone().add(V(.03,-.13,.30+(o.work??0)*.13));right=rs.clone().add(V(-.03,-.13,.30+(o.work??0)*.13));}
  if(role==="shield")left=ls.clone().add(V(-.025,-.13,.35+(o.guard??0)*.10));
+ if(o.bash&&role==="shield"){
+   const punch=smooth(t/.53)*(1-smooth((t-.65)/.35));left=ls.clone().add(V(-.015,-.12,.14+.43*punch));right=rs.clone().add(V(.16,-.24,-.17));axis=V(.24,.75,-.33).normalize();
+ }
  else if(o.guard&&!attacking&&role!=="archer"){right=rs.clone().add(V(-.09,-.13,.36));axis=V(-.80,.53,.16).normalize()}
  const goals=[left,right];
  let actualRight;
@@ -153,6 +156,11 @@ function pose(r,o){
    for(let i=0;i<2;i++){const shoulderPos=i?rs:ls,a=r.arms[i],arm=solve(shoulderPos,shoulderPos.clone().add(V(i?.08:-.08,.23+(i?cycle:-cycle)*.12,.16)),V(i?1:-1,-.5,0),ARM1,ARM2);link(a.upper,arm.origin,arm.joint);link(a.lower,arm.joint,arm.end);a.joint.position.copy(arm.joint);a.hand.position.copy(arm.end);}
    r.sword.visible=false;r.shield.visible=false;r.bow.visible=false;
  }else if(!o.carry){r.sword.visible=role!=="archer";r.shield.visible=role==="shield";r.bow.visible=role==="archer"}
+ if(o.casualty==="pain"&&fall>.98&&!mounted){
+   const pulse=Math.sin((o.crawlTime??0)*.008)*Math.exp(-Math.max(0,(o.crawlTime??0)-400)/18000);
+   r.body.rotation.z=(o.fallSide??1)*(1.49+.06*pulse);
+   r.head.rotation.y=.18*pulse;
+ }
  if(o.disarmed)r.sword.visible=false;
  r.lastContact=attacking&&role!=="archer"?bladeDistance(o.contact,actualRight,axis):null;
  return {hilt:actualRight,axis,contactError:r.lastContact,bindError:o.bind?bladeDistance(o.bind,actualRight,axis):null,shoulder:rs};

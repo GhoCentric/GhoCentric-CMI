@@ -4,9 +4,9 @@
 const clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>{x=clamp(x);return x*x*(3-2*x)};
 const GATE_Z=-11.5,RAM_START=11,RAM_END=-8.75;
 // Fixed-step path; casualties change target speed, never interpolate the ram to a deadline.
-const STEP_MS=50, MAX_SPEED=1.65, DIST=RAM_START-RAM_END;
+const STEP_MS=50, MAX_SPEED=1.85, DIST=RAM_START-RAM_END;
 function timeline(report,roundMs,impact){
- const fieldEnd=(report.frames.length-1)*roundMs,n=report.enemy_count,legacy=report.rules!=="siege_v1";
+ const fieldEnd=(report.frames.length-1)*roundMs,n=report.enemy_count,legacy=!["siege_v1","siege_v2"].includes(report.rules);
  const first=predicate=>{for(let i=1;i<report.frames.length;i++){const n=report.frames[i][0].slice(report.deployed).filter(u=>u[2]>0).length;if(predicate(n))return (i-1+impact)*roundMs;}return Infinity};
  const start=legacy?Infinity:first(a=>4*a<=3*n),half=legacy?Infinity:first(a=>2*a<=n),below=legacy?Infinity:first(a=>2*a<n);
  const cleared=!legacy&&report.outcome==="victory"&&report.enemies===0&&report.survivors>0;
@@ -16,7 +16,7 @@ function timeline(report,roundMs,impact){
    for(let t=STEP_MS;t<=limit+STEP_MS;t+=STEP_MS){
      const f=report.frames[Math.min(report.frames.length-1, Math.max(0,Math.floor(t/roundMs+1-impact)))][0];
      const z=RAM_START-dist,pressure=f.slice(report.deployed).filter(u=>u[2]>0&&Math.abs(u[0])<1.65&&u[1]<z+.5&&u[1]>z-3.8).length;
-     const target=(t>=half?MAX_SPEED:t>=start?1.02:.47)*Math.max(.30,1-pressure*.23);
+     const target=(t>=half?MAX_SPEED:t>=start?1.42:.85)*Math.max(.30,1-pressure*.23);
      speed+=Math.max(-.95*STEP_MS/1000,Math.min(.40*STEP_MS/1000,target-speed));
      // Before half the defenders fall, keep the ram outside striking distance.
      const cap=t>=half?DIST:DIST-1.35;
@@ -24,8 +24,8 @@ function timeline(report,roundMs,impact){
      if(dist>=DIST){arrival=t;break;}
    }
  }
- const hit=arrival,open=cleared?Math.max(fieldEnd,hit+1500):Infinity;
- return {start,half,below,hit,open,fieldEnd,cleared,path,duration:cleared?open+6500:fieldEnd};
+ const hit=arrival,open=cleared?hit+2500:Infinity,rushStart=cleared?Math.max(fieldEnd,open+1350):Infinity;
+ return {start,half,below,hit,open,rushStart,fieldEnd,cleared,path,duration:cleared?rushStart+5150:fieldEnd};
 }
 function sample(tl,elapsed){
  const t=Math.max(0,elapsed),at=Math.min(t,tl.cleared?t:tl.fieldEnd),i=Math.min(tl.path.length-1,Math.floor(at/STEP_MS));
@@ -36,7 +36,8 @@ function sample(tl,elapsed){
   if(t>=tl.below){const cycle=((since%1250)+1250)%1250;stroke=cycle<750?ease(1-cycle/750):ease((cycle-750)/500);}
  }
  if(t>=tl.open){phase="opening";stroke=0;opening=ease((t-tl.open)/1350);
-   if(t>=tl.open+1350){phase="rush";rush=clamp((t-tl.open-1350)/5150);}
+   if(t>=tl.open+1350)phase="breached";
+   if(t>=tl.rushStart){phase="rush";rush=clamp((t-tl.rushStart)/5150);}
  }
  if(!tl.cleared&&t>=tl.fieldEnd){phase="held";stroke=0;}
  return {phase,route,stroke,opening,rush,speed};
@@ -85,6 +86,11 @@ function create(parent){
    box(pivot,iron,-s*1.43,1.13,.23,.14,.18,.12,.4);
  }
  batched(fort,records,boxGeo);
+ // Wall sentries have a visible descent ladder on the front face.
+ for(const x of [-8.3,8.3]){
+   for(const side of [-1,1])box(site,wood,x+side*.24,2.0,-11.37,.075,4.0,.085);
+   for(let j=0;j<12;j++)box(site,wood,x,.16+j*.32,-11.31,.54,.065,.09);
+ }
  // Mixed ground patches, ruts, stones and scrub; avoid the repetitive flat strip.
  const terrain=new T.PlaneGeometry(38,42,64,70);terrain.rotateX(-Math.PI/2);
  const colors=[],pos=terrain.attributes.position;const low=new T.Color(0x667347),high=new T.Color(0x92945b),dry=new T.Color(0xa29567);

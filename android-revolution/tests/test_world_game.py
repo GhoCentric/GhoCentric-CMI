@@ -138,6 +138,31 @@ class WorldTests(unittest.TestCase):
         report=simulate(f,4,5,12345)
         self.assertAlmostEqual(report["frames"][0][0][0][0],8.525,places=2)
         self.assertEqual([u[1] for u in report["units"][:32]],[u[0] for u in f])
+    def test_paired_melee_and_wall_archers(self):
+        from collections import Counter
+        from raid_battle import wall_slots, STATS
+        n=32
+        r=simulate(default_formation(n),4,5,12345)
+        self.assertEqual(r["rules"],"siege_v2")
+        self.assertEqual(r["outcome"],"victory")
+        self.assertGreater(STATS["cavalry"][4],2*STATS["infantry"][4])
+        wall=[n+i for i in wall_slots(r["enemy_count"])]
+        self.assertEqual(len(wall),2)
+        self.assertTrue(all(r["frames"][0][0][i][1]==-12 for i in wall))
+        wall_shots=0; bashes=0
+        for turn,(a,b) in enumerate(zip(r["frames"],r["frames"][1:])):
+            melee=Counter(j for i,j,d in b[1] if r["units"][i][1]!="archer")
+            self.assertLessEqual(max(melee.values(),default=0),1)
+            for i,j,d in b[1]:
+                if i in wall and a[0][i][1]==-12 and d>0:wall_shots+=1
+                if r["units"][i][1]=="shield" and d>0 and (turn+i)%3==0:bashes+=1
+            for i in wall:
+                if a[0][i][1]==-12:
+                    self.assertTrue(all(r["units"][h[0]][1]=="archer" for h in b[1] if h[1]==i))
+        self.assertGreater(wall_shots,0)
+        self.assertGreater(bashes,0)
+        self.assertTrue(all(r["frames"][-1][0][i][2]==0 for i in wall))
+        print("PAIRED_MELEE_WALL_SHOTS",wall_shots,"SHIELD_BASHES",bashes)
     def test_bad_save_preserved(self):
         self.path.write_text('{"version":1}')
         with self.assertRaises(ValueError): World(self.path)

@@ -23,3 +23,5 @@ M.pose(r,{fall:1});assert.ok(Math.abs(r.body.rotation.z)>1.4);
 console.log("SWORDPLAY_ASSET=PASS",samples,"poses; fixed bone lengths, distinct clips, rigid blade and impact geometry");
 
 M.pose(r,{fall:1,disarmed:true});assert.equal(r.sword.visible,false);M.pose(r,{});assert.equal(r.sword.visible,true);
+
+M.setRole(r,"shield");M.pose(r,{t:.62,bash:true,contact:V(0,1.0,1.1)});assert(r.shield.position.z>.35);
