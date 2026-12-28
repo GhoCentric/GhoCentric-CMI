@@ -162,7 +162,9 @@ const start=key(sx,sz),end=key(tx,tz),open=[{a:sx,b:sz,g:0,f:0}],best=new Map([[
 for(let [da,db] of [[1,0],[-1,0],[0,1],[0,-1]]){let a=n.a+da,b=n.b+db,k2=key(a,b),g=n.g+1;if(blocked(a*step,b*step)||g>=(best.get(k2)??Infinity))continue;best.set(k2,g);prev.set(k2,k);open.push({a,b,g,f:g+Math.abs(a-tx)+Math.abs(b-tz)})}}return null}
 function go(x,z){const route=plan(player.g.position.x,player.g.position.z,x,z);if(route===null){$("objective").textContent="Choose a clear path";return false}player.route=route;player.routeIndex=0;marker.position.set(Math.round(x*2)/2,.10,Math.round(z*2)/2);$("objective").textContent=route.length?"Moving":"Ready";return true}
 let selected=null, raidActive=false;
-clearSelection=()=>{selected=null;selectionRing.visible=false;$("selection").hidden=true;};
+clearSelection=()=>{selected=null;selectionRing.visible=false;$("selection").hidden=true;
+ for(const id of ["armyTraining","training","royalTraining","raidStart"])$(id).hidden=true;
+};
 function select(b){if(raidActive)return;selected=b;selectionRing.position.set(b.x,.10,b.door.z);selectionRing.visible=true;$("selection").hidden=false;$("name").textContent=b.name;$("symbol").textContent=({keep:"♜",barracks:"⚔",forge:"⚒",farm:"♧",mine:"◆",store:"▣",camp:"⚑"})[b.id];go(b.door.x,b.door.z);refreshPanel()}
 let trainGroup="assault";
 function refreshPanel(){
@@ -172,12 +174,20 @@ function refreshPanel(){
  $("description").textContent=({mine:"+"+p.gold+" gold / day",farm:"+"+p.food+" food / day",forge:"+"+p.arms+" arms / day",barracks:"Train and organize formations",store:snapshot.capacity+" storage",camp:"Deploy your rebels",keep:"Unlock building upgrades"})[b];
  $("upgrade").textContent=l===5?"Max level":"Upgrade · "+snapshot.upgrade_costs[b]+" ◆";
  $("upgrade").disabled=l===5||(b!=="keep"&&l>=s.levels.keep)||s.gold<snapshot.upgrade_costs[b];
- $("armyTraining").hidden=b!=="barracks";$("training").hidden=trainGroup==="royal";$("royalTraining").hidden=trainGroup!=="royal";
+ const barracks=b==="barracks";
+ $("armyTraining").hidden=!barracks;$("training").hidden=!barracks||trainGroup==="royal";$("royalTraining").hidden=!barracks||trainGroup!=="royal";
  const roster=trainGroup==="reserve"?s.reserve:s.roster;
  for(const [id,group] of [["trainAssault","assault"],["trainReserve","reserve"],["trainRoyal","royal"]])$(id).className=trainGroup===group?"roleSelected":"";
  $("armyCounts").textContent="Assault "+s.troops+"/"+snapshot.troop_cap+" · Reserve "+(s.reserve?.length??0)+"/"+snapshot.troop_cap+" · Royal "+(s.royal?.length??0)+"/"+(snapshot.royal_cap??12)+(trainGroup==="royal"?" · 15 gold / 6 food / 5 arms":" · 3 food / 2 arms");
  for(const id of ["train","trainShield","trainArcher","trainCavalry"])$(id).disabled=(roster?.length??0)>=snapshot.troop_cap||s.food<3||s.arms<2;
  for(const id of ["trainKnight","trainWarlord","trainExecutioner","trainRoyalGuard"])$(id).disabled=(s.royal?.length??0)>=(snapshot.royal_cap??12)||s.food<6||s.arms<5||s.gold<15;
+ const elite=trainGroup==="royal",activeRoster=elite?s.royal:roster,limit=elite?snapshot.royal_cap:snapshot.troop_cap;
+ const missing=[];
+ if(s.food<(elite?6:3))missing.push((elite?6:3)-s.food+" food");
+ if(s.arms<(elite?5:2))missing.push((elite?5:2)-s.arms+" arms");
+ if(elite&&s.gold<15)missing.push(15-s.gold+" gold");
+ $("trainingStatus").textContent=activeRoster.length>=limit?"This formation is full.":missing.length?"Need "+missing.join(", ")+" · Collect supplies.":"";
+ $("trainingStatus").hidden=!barracks||!$("trainingStatus").textContent;
  $("swapArmy").disabled=!(s.reserve?.length);
 
  $("raidStart").hidden=b!=="camp"&&b!=="keep";
@@ -544,10 +554,11 @@ function setRaid(active){
 const upgrades=new Map();
 function syncWorld(data){
  snapshot=data;const s=data.state;
+ $("baseActions").hidden=!!s.raid;$("battle").hidden=!s.raid;
  for(const k of ["gold","food","arms","troops"])$(k).textContent=String(s[k]);
  $("day").textContent=(data.sandbox?"SANDBOX · ":"DAY ")+(data.sandbox?s.day:s.day)+" · "+s.victories+" WINS";
  $("sandbox").textContent=data.sandbox?"Exit sandbox":"Open sandbox";$("supplies").disabled=!data.sandbox;
- for(const id of ["raidQuick","raidStart"]){$(id).disabled=false;$(id).textContent=s.troops<3?"Recruit "+(3-s.troops)+" more":s.food<5?"Need 5 food":"⚔ Raid";}
+ for(const id of ["raidQuick","raidStart"]){$(id).disabled=false;$(id).textContent=s.troops<3?"⚔ Raid · recruit "+(3-s.troops):s.food<5?"⚔ Raid · need 5 food":"⚔ Raid";}
  const count=Math.min(s.troops,20);
  while(army.length<count){const unit=trainingUnit(army.length);army.push(unit);baseObjects.push(unit.g);unit.g.visible=!raidActive}
  for(let i=0;i<army.length;i++){army[i].g.visible=!raidActive&&i<count;if(i<count)unitRole(army[i],s.roster[i]);}

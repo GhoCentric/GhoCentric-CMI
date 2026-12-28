@@ -6,7 +6,7 @@ const THREE=require(path.join(root,"vendor/three.min.js"));
 let renderCount=0;
 const os=require("node:os"),cp=require("node:child_process");
 class Element {constructor(id){this.id=id;this.hidden=true;this.clientWidth=960;this.clientHeight=540;this.textContent="";this.events={}}addEventListener(n,fn){this.events[n]=fn}setPointerCapture(){}getBoundingClientRect(){return {left:0,top:0,width:this.clientWidth,height:this.clientHeight}}}
-function harness(dev,initialTroops,reportPath,reinforcements=false){
+function harness(dev,initialTroops,reportPath,reinforcements=false,starved=false){
  const elements=new Map();const get=id=>{if(!elements.has(id))elements.set(id,new Element(id));return elements.get(id)};
  const frames=[];let nav=[];let clock=1000;
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"revscene-")), save=path.join(dir,"world.json");
@@ -14,6 +14,9 @@ function harness(dev,initialTroops,reportPath,reinforcements=false){
  if(initialTroops!==undefined){const initial=cp.spawnSync("python",["-c","import sys;from world_game import World;w=World(sys.argv[1]);w.state['troops']=int(sys.argv[2]);from world_game import roster_for;w.state['roster']=roster_for(w.state['troops']);w.state['levels'].update(keep=5,barracks=5,forge=5) if w.state['troops']>12 else None;w.state['victories']=4 if w.state['troops']>12 else 0;w.save(w.state)",save,String(initialTroops)],{encoding:"utf8",env:{...process.env,PYTHONPATH:python,PYTHONDONTWRITEBYTECODE:"1"}});assert.equal(initial.status,0,initial.stderr)}
  if(reinforcements){
  const initial=cp.spawnSync("python",["-c","import sys;from world_game import World,roster_for;w=World(sys.argv[1]);w.state.update(reserve=roster_for(32),royal=['knight','royal_guard'],food=100);w.state['levels'].update(keep=5,barracks=5);w.save(w.state)",save],{encoding:"utf8",env:{...process.env,PYTHONPATH:python,PYTHONDONTWRITEBYTECODE:"1"}});assert.equal(initial.status,0,initial.stderr);
+ }
+ if(starved){
+ const initial=cp.spawnSync("python",["-c","import sys;from world_game import World,roster_for;w=World(sys.argv[1]);w.state.update(troops=10,roster=roster_for(10),reserve=roster_for(16),royal=['knight','warlord','executioner','royal_guard']*3,food=0,gold=20,arms=58,day=211,victories=18);w.state['levels'].update(keep=5,barracks=5);w.save(w.state)",save],{encoding:"utf8",env:{...process.env,PYTHONPATH:python,PYTHONDONTWRITEBYTECODE:"1"}});assert.equal(initial.status,0,initial.stderr);
  }
  if(reportPath){
  const initial=cp.spawnSync("python",["-c","import sys,json;from world_game import World,surviving_roster;w=World(sys.argv[1]);r=json.load(open(sys.argv[2]));w.state.update(troops=r['survivors'],roster=surviving_roster(r),raid={'tier':3 if r.get('rules')=='siege_v4' else 1,'stage':'report','report':r});w.state['levels'].update(keep=5,barracks=5) if w.state['troops']>12 else None;w.save(w.state)",save,reportPath],{encoding:"utf8",env:{...process.env,PYTHONPATH:python,PYTHONDONTWRITEBYTECODE:"1"}});assert.equal(initial.status,0,initial.stderr);
@@ -41,11 +44,15 @@ function harness(dev,initialTroops,reportPath,reinforcements=false){
 const dev=harness(true);
 assert.equal(dev.w().buildings.length,7);
 assert.equal(dev.get("loading").hidden,true);
-assert.equal(dev.get("dev").hidden,false);
+assert.equal(dev.get("dev").hidden,false);assert.equal(dev.get("baseActions").hidden,false);
 const barracks=dev.w().buildings.find(b=>b.id==="barracks");
 dev.tap(...barracks.screen);
 assert.equal(dev.w().selected,"barracks","picking must work after static batching");
 assert.ok(dev.w().route>0);
+assert.equal(dev.get("baseActions").hidden,false);
+dev.get("trainRoyal").onclick();assert.equal(dev.get("royalTraining").hidden,false);
+dev.get("close").onclick();assert.equal(dev.get("baseActions").hidden,false);assert.equal(dev.get("armyTraining").hidden,true);assert.equal(dev.get("royalTraining").hidden,true);
+dev.tap(...barracks.screen);dev.get("trainAssault").onclick();
 dev.advance(420);
 assert.ok(Math.hypot(dev.w().player[0]-barracks.door[0],dev.w().player[1]-barracks.door[1])<.3,"player reaches building");
 const keep=dev.w().buildings.find(b=>b.id==="keep");dev.tap(...keep.screen);
@@ -70,7 +77,7 @@ dev.tap(...keep.screen);
 dev.get("upgrade").onclick();assert.equal(dev.w().state.levels.keep,2);
 dev.tap(...barracks.screen);dev.get("trainArcher").onclick();assert.equal(dev.w().state.troops,8);assert.equal(dev.w().state.roster.at(-1),"archer");
 dev.get("collect").onclick();assert.equal(dev.w().state.day,2);
-dev.get("raidQuick").onclick();assert.equal(dev.w().raidActive,true);
+dev.get("raidQuick").onclick();assert.equal(dev.w().raidActive,true);assert.equal(dev.get("baseActions").hidden,true);
 assert.equal(dev.get("battle").hidden,false);
 const original=dev.w().formation;
 assert.equal(dev.w().slots.length,48);assert.equal(dev.get("beginBattle").disabled,true);
@@ -103,8 +110,23 @@ assert.equal(dev.w().state.victories,report.outcome==="victory"?1:0);
 assert.equal(dev.w().state.levels.keep,2);assert.equal(dev.w().state.troops,report.survivors);
 if(report.survivors>=3){dev.get("raidQuick").onclick();assert.equal(dev.w().state.raid.stage,"deploy");dev.get("retreat").onclick();assert.equal(dev.w().raidActive,false)}
 assert.deepEqual(dev.nav,[]);
+const hungry=harness(true,undefined,undefined,false,true);
+hungry.tap(...hungry.w().buildings.find(b=>b.id==="barracks").screen);
+assert.equal(hungry.get("train").disabled,true);assert.match(hungry.get("trainingStatus").textContent,/Need 3 food/);
+hungry.get("trainReserve").onclick();assert.equal(hungry.get("train").disabled,true);
+hungry.get("trainRoyal").onclick();assert.match(hungry.get("trainingStatus").textContent,/formation is full/);
+hungry.get("close").onclick();assert.equal(hungry.get("baseActions").hidden,false);
+assert.match(hungry.get("raidQuick").textContent,/Raid.*need 5 food/);
+hungry.get("raidQuick").onclick();assert.equal(hungry.w().raidActive,false);
+hungry.get("collect").onclick();assert.equal(hungry.w().state.food,8);
+hungry.tap(...hungry.w().buildings.find(b=>b.id==="barracks").screen);
+hungry.get("trainReserve").onclick();assert.equal(hungry.get("train").disabled,false);
+hungry.get("train").onclick();assert.equal(hungry.w().state.reserve.length,17);assert.equal(hungry.w().state.troops,10);
+hungry.get("raidQuick").onclick();assert.equal(hungry.w().raidActive,true);assert.equal(hungry.get("baseActions").hidden,true);
+hungry.get("retreat").onclick();assert.equal(hungry.get("baseActions").hidden,false);assert.equal(hungry.w().state.food,5);
+hungry.cleanup();console.log("ZERO_FOOD_UI_RECOVERY=PASS collect, reserve recruit, raid, cancel and restore controls");
 const rest=harness(false,2);assert.equal(rest.get("dev").hidden,true);
-assert.equal(rest.get("raidQuick").textContent,"Recruit 1 more");rest.get("raidQuick").onclick();assert.equal(rest.w().selected,"barracks");rest.get("train").onclick();assert.equal(rest.w().state.troops,3);rest.get("raidQuick").onclick();assert.equal(rest.w().raidActive,true);rest.get("retreat").onclick();assert.equal(rest.w().raidActive,false);
+assert.equal(rest.get("raidQuick").textContent,"⚔ Raid · recruit 1");rest.get("raidQuick").onclick();assert.equal(rest.w().selected,"barracks");rest.get("train").onclick();assert.equal(rest.w().state.troops,3);rest.get("raidQuick").onclick();assert.equal(rest.w().raidActive,true);rest.get("retreat").onclick();assert.equal(rest.w().raidActive,false);
 const large=harness(true,32);large.get("raidQuick").onclick();large.get("autoDeploy").onclick();assert.equal(new Set(large.w().formation.map(u=>u.slice(1).join(","))).size,32);const epoch=large.time();large.get("beginBattle").onclick();const largeReport=large.w().state.raid.report;assert.equal(large.w().roundMs,850);
 assert.equal(large.w().wallArchers,2);
 assert.deepEqual(large.w().unitPositions.filter(u=>u.role==="archer"&&u.xyz[1]>5).map(u=>u.xyz),[[-4.8,BattleMotion.TOWER_Y,-12],[4.8,BattleMotion.TOWER_Y,-12]]);

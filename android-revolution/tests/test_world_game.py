@@ -267,6 +267,35 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(w.state,dict(s,version=3,reserve=[],royal=[]))
         self.assertFalse(w.view()["can_reinforce"]);self.assertTrue(w.dispatch({"action":"raid:return"})["ok"])
 
+    def test_reported_zero_food_recovery_full_independent_armies(self):
+        from world_game import roster_for, ROYALS, valid
+        s=self.w.state
+        s.update(troops=10,roster=roster_for(10),reserve=roster_for(16),royal=list(ROYALS)*3,
+                 gold=20,food=0,arms=58,day=211,victories=18)
+        s["levels"].update(keep=5,barracks=5)
+        self.w.save(s);self.w=World(self.path,True)
+        original=self.path.read_bytes()
+        for group in ("assault","reserve"):
+            self.assertFalse(self.call("train",group=group,role="infantry")["ok"])
+        self.assertFalse(self.call("raid:start")["ok"])
+        self.assertEqual(self.path.read_bytes(),original)
+        # Collect actual production, no grants or modifications to the economy.
+        for _ in range(16):self.ok("day")
+        for i in range(22):self.ok("train",group="assault",role="infantry")
+        for i in range(16):self.ok("train",group="reserve",role="shield")
+        state=self.w.state
+        self.assertEqual((state["troops"],len(state["roster"]),len(state["reserve"]),len(state["royal"])),(32,32,32,12))
+        self.assertEqual(state["food"],14)
+        self.assertTrue(valid(state));self.assertEqual(World(self.path).state,state)
+        raw=self.path.read_bytes()
+        for group in ("assault","reserve","royal"):
+            role="knight" if group=="royal" else "infantry"
+            self.assertFalse(self.call("train",group=group,role=role)["ok"])
+        self.assertEqual(self.path.read_bytes(),raw)
+        form=self.ok("raid:start")["formation"]
+        self.assertEqual(len(form),32);self.assertEqual(len(self.w.state["reserve"]),32)
+        self.ok("raid:retreat");self.assertEqual(self.w.state["food"],14)
+
     def test_independent_training_and_swap(self):
         self.ok("train",role="archer",group="reserve")
         self.ok("train",role="knight",group="royal")
