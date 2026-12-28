@@ -5,6 +5,13 @@ const css=fs.readFileSync(path.join(asset,"stronghold.css"),"utf8");
 // The previous sibling selector matched descendants of even a hidden selection.
 assert.doesNotMatch(css,/\.selection[^{}]*~\s*\.actions\s*\{[^}]*display\s*:\s*none/i,"selection state must not control the global actions");
 console.log("BASE_CONTROLS_CSS=PASS no selection-dependent hiding");
+const markup=fs.readFileSync(path.join(asset,"stronghold.html"),"utf8");
+for(const id of ["train","trainShield","trainArcher","trainCavalry","trainKnight","trainWarlord","trainExecutioner","trainRoyalGuard"]){
+ const card=markup.match(new RegExp('<button id="'+id+'"[^>]*>(.*?)</button>'))?.[1];
+ assert.ok(card&&card.includes('id="count-'+id+'"'),id+" count badge");
+ const src=card.match(/<img src="([^"]+)"/)?.[1];assert.ok(src&&fs.existsSync(path.join(asset,src)),id+" portrait");
+}
+console.log("BUILD18_TRAINING_PORTRAITS=PASS eight buttons with local images and live count targets");
 const browsers=["chromium","chromium-browser","google-chrome","google-chrome-stable"];
 const browser=browsers.find(b=>cp.spawnSync(b,["--version"],{encoding:"utf8"}).status===0);
 if(!browser){
@@ -19,7 +26,8 @@ const $=id=>document.getElementById(id);
 function check(ok,msg){if(!ok)throw Error(msg)}
 try{
  for(const id of ["loading","fault","developer","perfHud"])$(id).hidden=true;
- $("armyCounts").textContent="Assault 10/32 · Reserve 16/32 · Royal 12/12 · 3 food / 2 arms";
+ $("armyCounts").textContent="✿ 3   ⚒ 2";
+ $("trainAssault").textContent="Assault 10/32";$("trainReserve").textContent="Reserve 16/32";$("trainRoyal").textContent="Royal 12/12";
  if($("trainingStatus"))$("trainingStatus").textContent="Need 3 food · Collect supplies.";
  $("raidQuick").textContent="⚔ Raid · need 5 food";
  function actions(label){
@@ -42,6 +50,16 @@ try{
  $("selection").hidden=false;$("armyTraining").hidden=true;actions("keep");
  $("selection").hidden=true;$("baseActions").hidden=true;$("battle").hidden=false;
  check($("baseActions").getBoundingClientRect().height===0,"actions visible in raid");
+ const panel=$("battle").getBoundingClientRect();
+ check(panel.left>=0&&panel.right<=innerWidth&&panel.top>=0,"deployment clipping");
+ check(panel.height<innerHeight*.35,"deployment panel too large");
+ for(const id of ["deploy-infantry","deploy-archer","deploy-shield","deploy-cavalry","beginBattle","retreat"]){
+   const r=$(id).getBoundingClientRect();check(r.width>0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight,"deployment action clipped "+id);
+ }
+ $("formationTools").hidden=true;$("beginBattle").hidden=true;$("retreat").hidden=true;
+ for(const id of ["effects","combatCamera","withdrawAssault","skipBattle"])$(id).hidden=false;
+ check($("battle").getBoundingClientRect().height<innerHeight*.25,"combat toolbar too large");
+
  $("baseActions").hidden=false;$("battle").hidden=true;actions("after raid");
  document.body.dataset.test="PASS";
 }catch(e){document.body.dataset.test="FAIL: "+e.message;}

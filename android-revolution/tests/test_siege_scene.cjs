@@ -119,3 +119,23 @@ assert.equal(new Set(Array.from({length:6},(_,i)=>Policy.stain(i,900,null).shape
 assert.ok(Math.abs((1-Policy.cameraAlpha(100))-(1-Policy.cameraAlpha(50))**2)<1e-12);
 assert.equal(Policy.cameraAlpha(0),0);
 console.log("BUILD16_PRESENTATION=PASS isolated committed highlights, adjacent exchange, monotonic contact timing, blade history, varied stain, delta-time camera");
+
+// Build 18: rally positions are unique and never overlap the reserve ranks.
+for(const n of [0,3,16,31,32]){
+ const slots=Army.formation(Array(n).fill("infantry"),[],null).filter(r=>r.kind==="reserve").map(r=>[r.x,r.z].join(","));
+ for(let j=0;j<32;j++){
+  const goal=Army.rallySlot(n,j),str=goal.join(",");assert(!slots.includes(str));slots.push(str);
+  const start=[0,10],q=Army.rallyPose(start,goal,0,0),end=Army.rallyPose(start,goal,60000,0);
+  assert.deepEqual([q.x,q.z],start);assert.deepEqual([end.x,end.z],goal);assert.equal(end.moving,false);
+ }
+}
+const rushModel=S.create(new T.Group()),startZ=[];
+rushModel.update({phase:"rush",route:1,stroke:0,opening:1,rush:0,rushElapsed:0,committed:true},0);
+rushModel.crew.forEach(c=>startZ.push(c.g.position.z));
+rushModel.update({phase:"rush",route:1,stroke:0,opening:1,rush:.05,rushElapsed:450,committed:true},450);
+assert.notEqual(rushModel.crew[0].g.position.z,startZ[0]);assert.equal(rushModel.crew[3].g.position.z,startZ[3]);
+rushModel.update({phase:"rush",route:1,stroke:0,opening:1,rush:1,rushElapsed:10000,committed:true},10000);
+assert(rushModel.crew.every(c=>!c.g.visible&&c.g.position.z<S.GATE_Z));
+const noisy=structuredClone(fixture);noisy.rules="siege_v6";noisy.frames[6][1].push([2,1,1]);assert(!Policy.highlights(noisy,[],850).some(e=>e.k===5));
+const ordinary=structuredClone(fixture);ordinary.rules="siege_v6";ordinary.frames[6][1]=[[0,1,1],[1,0,2]];assert(!Policy.highlights(ordinary,[],850).some(e=>e.k===5));
+console.log("BUILD18_RALLY_CREW_HIGHLIGHTS=PASS unique rally slots, staggered release, quality filters");

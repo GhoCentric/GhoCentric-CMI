@@ -51,7 +51,12 @@ dev.tap(...barracks.screen);
 assert.equal(dev.w().selected,"barracks","picking must work after static batching");
 assert.ok(dev.w().route>0);
 assert.equal(dev.get("baseActions").hidden,false);
+const counts=(h,roster,ids)=>{for(const [id,role] of Object.entries(ids))assert.equal(h.get("count-"+id).textContent,String(roster.filter(r=>r===role).length));};
+const regular={train:"infantry",trainShield:"shield",trainArcher:"archer",trainCavalry:"cavalry"};
+counts(dev,dev.w().state.roster,regular);
+dev.get("trainReserve").onclick();counts(dev,dev.w().state.reserve,regular);
 dev.get("trainRoyal").onclick();assert.equal(dev.get("royalTraining").hidden,false);
+counts(dev,dev.w().state.royal,{trainKnight:"knight",trainWarlord:"warlord",trainExecutioner:"executioner",trainRoyalGuard:"royal_guard"});
 dev.get("close").onclick();assert.equal(dev.get("baseActions").hidden,false);assert.equal(dev.get("armyTraining").hidden,true);assert.equal(dev.get("royalTraining").hidden,true);
 dev.tap(...barracks.screen);dev.get("trainAssault").onclick();
 dev.advance(420);
@@ -85,13 +90,14 @@ assert.equal(dev.w().slots.length,48);assert.equal(dev.get("beginBattle").disabl
 dev.get("beginBattle").onclick();assert.equal(dev.w().state.raid.stage,"deploy");
 const slot=dev.w().slots.find(s=>s.slot[0]===5&&s.slot[1]===0);
 dev.get("deploy-archer").onclick();const archerIndex=original.findIndex(u=>u[0]==="archer");dev.tap(...slot.screen);assert.deepEqual(dev.w().formation[archerIndex].slice(1),[5,0]);assert.equal(dev.w().reserveCounts.archer,original.filter(u=>u[0]==="archer").length-1);assert.equal(dev.w().wallArchers,1);assert.deepEqual(dev.w().unitPositions.filter(u=>u.role==="archer"&&u.xyz[1]>5).map(u=>u.xyz),[[-4.8,BattleMotion.TOWER_Y,-12]]);
+assert.equal(dev.w().slots.filter(q=>q.selected).length,1);assert.equal(dev.w().slots.find(q=>q.selected).color,0x8ffff0);assert.equal(dev.w().slots.find(q=>q.selected).opacity,1);
 assert.equal(dev.w().formation[0][0],original[0][0]);assert.equal(dev.get("archer").onclick,undefined);
 dev.get("autoDeploy").onclick();assert.equal(dev.get("beginBattle").disabled,false);
 const full=dev.w().formation;assert.equal(new Set(full.map(u=>u.slice(1).join(","))).size,full.length);
 const occupied=dev.w().slots.find(s=>s.slot.join(",")===full[0].slice(1).join(","));
 const empty=dev.w().slots.find(s=>s.slot[0]===5&&s.slot[1]===2);
 dev.tap(...occupied.screen);dev.tap(...empty.screen);assert.deepEqual(dev.w().formation[0].slice(1),[5,2]);
-dev.get("clearDeploy").onclick();assert(dev.w().formation.every(u=>u[1]===-1));
+dev.get("clearDeploy").onclick();assert(dev.w().formation.every(u=>u[1]===-1));assert.equal(dev.w().slots.filter(q=>q.selected).length,0);
 dev.get("autoDeploy").onclick();
 const replayEpoch=dev.time();dev.get("beginBattle").onclick();assert.equal(dev.w().state.raid.stage,"active");
 assert.equal(dev.get("skipBattle").hidden,false);assert.equal(dev.w().highlightsEnabled,true);dev.get("combatCamera").onclick();assert.equal(dev.w().highlightsEnabled,false);dev.get("combatCamera").onclick();assert.equal(dev.w().highlightsEnabled,true);
@@ -122,7 +128,7 @@ hungry.get("raidQuick").onclick();assert.equal(hungry.w().raidActive,false);
 hungry.get("collect").onclick();assert.equal(hungry.w().state.food,8);
 hungry.tap(...hungry.w().buildings.find(b=>b.id==="barracks").screen);
 hungry.get("trainReserve").onclick();assert.equal(hungry.get("train").disabled,false);
-hungry.get("train").onclick();assert.equal(hungry.w().state.reserve.length,17);assert.equal(hungry.w().state.troops,10);
+hungry.get("train").onclick();counts(hungry,hungry.w().state.reserve,regular);assert.equal(hungry.w().state.reserve.length,17);assert.equal(hungry.w().state.troops,10);
 hungry.get("raidQuick").onclick();assert.equal(hungry.w().raidActive,true);assert.equal(hungry.get("baseActions").hidden,true);
 hungry.get("retreat").onclick();assert.equal(hungry.get("baseActions").hidden,false);assert.equal(hungry.w().state.food,5);
 hungry.cleanup();console.log("ZERO_FOOD_UI_RECOVERY=PASS collect, reserve recruit, raid, cancel and restore controls");
@@ -131,8 +137,8 @@ assert.equal(rest.get("raidQuick").textContent,"⚔ Raid · recruit 1");rest.get
 const large=harness(true,32,undefined,true);large.get("raidQuick").onclick();large.get("autoDeploy").onclick();assert.equal(new Set(large.w().formation.map(u=>u.slice(1).join(","))).size,32);const epoch=large.time();large.get("beginBattle").onclick();const largeReport=large.w().state.raid.report;assert.equal(large.w().roundMs,850);
 const hl=large.w().highlights;
 assert.ok(hl.length>0&&hl.length<=3);
-for(const event of hl)assert.ok(largeReport.frames[event.k+1][1].some(h=>h[0]===event.a&&h[1]===event.b));
-for(let i=1;i<hl.length;i++)assert.ok(hl[i].start>=hl[i-1].end+4200);
+for(const event of hl){assert.ok(largeReport.frames[event.k+1][1].some(h=>h[0]===event.a&&h[1]===event.b));assert.ok(["parry","bash","finish"].includes(event.kind));}
+for(let i=1;i<hl.length;i++)assert.ok(hl[i].start>=hl[i-1].end+8000);
 large.sampleAt(epoch+hl[0].center);assert.equal(large.w().cinematic,true);assert.ok(large.w().zoom>2);assert.equal(large.w().focusRings,2);assert.equal(large.w().highlightUsed,1);
 large.get("zoomOut").onclick();assert.equal(large.w().cinematic,false);assert.equal(large.w().highlightsEnabled,true);
 if(hl[1]){large.sampleAt(epoch+hl[1].center);assert.equal(large.w().cinematic,true);assert.equal(large.w().highlightUsed,2);}
@@ -204,6 +210,11 @@ assert.equal(order.get("withdrawAssault").hidden,true);assert.equal(order.w().re
 const retreatEpoch=order.time()-5*850;
 order.sampleAt(retreatEpoch+6*850+400);assert.match(order.get("objective").textContent,/Withdrawal/);
 order.get("skipBattle").onclick();assert.equal(order.get("reinforce").hidden,false);
+const rallyStart=order.time(),rallyEnd=ordered.frames.at(-1)[0],living=rallyEnd.slice(0,ordered.deployed).map((u,i)=>[u,i]).filter(([u])=>u[2]>0);
+assert(living.length>0);
+order.sampleAt(rallyStart+15000);
+for(let rank=0;rank<living.length;rank++){const i=living[rank][1],goal=ArmyView.rallySlot(32,rank),pos=order.w().unitPositions[i].xyz;assert(Math.hypot(pos[0]-goal[0],pos[2]-goal[1])<.001,"survivor must rally before reserve choice");}
+assert.deepEqual(order.w().state.raid.report,ordered);
 order.get("reinforce").onclick();const reserveOrder=order.w().state.raid.report;
 assert.deepEqual(reserveOrder.frames[0][0].slice(32),ordered.frames.at(-1)[0].slice(32));
 assert.deepEqual(reserveOrder.ram[0],ordered.ram.at(-1));

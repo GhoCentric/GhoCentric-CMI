@@ -3,7 +3,18 @@
 "use strict";
 const clamp=x=>Math.max(0,Math.min(1,x)),mix=(a,b,t)=>a+(b-a)*t,ease=t=>{t=clamp(t);return t*t*(3-2*t)};
 const REINFORCE_MS=5600;
-function formation(reserve,royal,prior){
+function rallySlot(reserveCount,rank){
+ const occupied=Math.ceil(reserveCount/8)*8,slot=occupied+rank;
+ return [-8+(slot%8-3.5)*1.65,15+Math.floor(slot/8)*1.95];
+}
+function rallyPose(start,end,elapsed,heading=Math.PI){
+ const distance=Math.hypot(end[0]-start[0],end[1]-start[1]),duration=Math.max(600,distance/2.3*1000+400);
+ const t=clamp(elapsed/duration),p=ease(t),q=pathPose([start,end],p);
+ const turn=(a,b,u)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*ease(u);
+ const speed=distance*6*t*(1-t)/(duration/1000);
+ return {...q,heading:t<.15?turn(heading,q.heading,t/.15):t>.85?turn(q.heading,Math.PI,(t-.85)/.15):q.heading,distance:p*distance,speed,moving:speed>.001,phase:t};
+}
+function formation(reserve,royal,prior,priorReserveCount=reserve.length){
  const records=[];
  function add(roles,x,kind){roles.forEach((role,i)=>records.push({role,kind,x:x+(i%8-3.5)*1.65,z:15+Math.floor(i/8)*1.95,id:records.length}));}
  add(reserve,-8,"reserve");add(royal,8,"royal");
@@ -12,7 +23,7 @@ function formation(reserve,royal,prior){
    const end=prior.frames.at(-1)[0];let living=0;
    prior.units.slice(0,prior.deployed).forEach((u,i)=>{
      const [x,z,hp]=end[i],r={role:u[1],kind:hp>0?"retired":"fallen",x,z,id:records.length,priorIndex:i};
-     if(hp>0){r.from=[x,z];r.x=-8+(living%8-3.5)*1.65;r.z=15+Math.floor(living/8)*1.95;living++;}
+     if(hp>0){r.from=[x,z];[r.x,r.z]=rallySlot(priorReserveCount,living++);}
      records.push(r);
    });
  }
@@ -142,5 +153,5 @@ function create(parent){
  }
  return {draw,sync,focusFor,witness:()=>({rebuilds,reused,uploads,rigs:pool.slice(0,activeCount).map(a=>({role:a.role,visible:a.g.visible,xyz:a.g.position.toArray(),heading:a.g.rotation.y})),batches:[...batches.values()].filter(b=>b.mesh?.visible).length,parts:[...batches.values()].reduce((n,b)=>n+b.rows.length,0)})};
 }
-return {formation,entry,entryPlan,gait,march,create,REINFORCE_MS,ENTRY_SPEED,ENTRY_GAP};
+return {rallySlot,rallyPose,formation,entry,entryPlan,gait,march,create,REINFORCE_MS,ENTRY_SPEED,ENTRY_GAP};
 });

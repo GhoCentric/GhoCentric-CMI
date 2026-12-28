@@ -29,21 +29,21 @@ function highlights(report,casualties,roundMs,limit=3,minStart=1650){
    for(const [a,b,damage] of hits){
      if(!foot(a)||!foot(b)||p[a][2]<=0||p[b][2]<=0||p[a][1]<=-10.7||p[b][1]<=-10.7)continue;
      const distance=Math.hypot(p[a][0]-p[b][0],p[a][1]-p[b][1]);
-     if(distance>2.65||distance<.35)continue;
+     if(distance>2.05||distance<.65)continue;
      const reciprocal=hits.some(h=>h[0]===b&&h[1]===a);
      const bash=report.units[a][1]==="shield"&&damage>0&&(k+a)%3===0;
      const kill=q[b][2]===0&&damage>=p[b][2];
      const parry=damage===0&&reciprocal;
-     const kind=bash?"bash":kill?"finish":parry?"parry":report.rules==="siege_v6"&&reciprocal&&damage>0?"exchange":null;
+     const kind=bash?"bash":kill?"finish":parry?"parry":null;
      if(!kind)continue;
      const execution=kind==="finish"&&casualties[b]?.killer===a;
      // Score the entire pair, not simply the most spectacular hit. Reject
      // third-party contact in this exchange; prefer adjacent rounds with the same pair.
      const external=hits.some(h=>(h[0]===a||h[0]===b||h[1]===a||h[1]===b)&&!([a,b].includes(h[0])&&[a,b].includes(h[1])));
-     if(external&&report.rules!=="siege_v6")continue;
+     if(external)continue;
      const mx=(p[a][0]+p[b][0])/2,mz=(p[a][1]+p[b][1])/2;
      const nearby=p.filter((u,i)=>i!==a&&i!==b&&u[2]>0&&Math.hypot(u[0]-mx,u[1]-mz)<1.45).length;
-     if(nearby>(report.rules==="siege_v6"?3:1))continue;
+     if(nearby>1)continue;
      const pairHit=h=>(h[0]===a&&h[1]===b||h[0]===b&&h[1]===a);
      const touches=h=>[a,b].includes(h[0])||[a,b].includes(h[1]);
      const rounds=[k-1,k,k+1].filter(r=>{const hs=report.frames[r+1]?.[1]??[];return hs.some(pairHit)&&!hs.some(h=>touches(h)&&!pairHit(h));});
@@ -53,13 +53,14 @@ function highlights(report,casualties,roundMs,limit=3,minStart=1650){
  }
  const chosen=[];
  while(chosen.length<limit){
-   const eligible=list.filter(e=>chosen.every(c=>e.start>=c.end+(report.rules==="siege_v6"?4200:8000)||c.start>=e.end+(report.rules==="siege_v6"?4200:8000)));
+   const eligible=list.filter(e=>chosen.every(c=>e.start>=c.end+(8000)||c.start>=e.end+(8000)));
    if(!eligible.length)break;
    eligible.sort((a,b)=>(b.score+(chosen.some(c=>c.kind===b.kind)?-2:0))-(a.score+(chosen.some(c=>c.kind===a.kind)?-2:0))||a.center-b.center||a.a-b.a||a.b-b.b);
    chosen.push(eligible[0]);
  }
  return chosen.sort((a,b)=>a.start-b.start);
 }
+function bindSlide(t){return .18*ease((t-.27)/.18)*(1-ease((t-.45)/.17));}
 function cameraWeight(e,t){return Math.min(ease((t-e.start)/700),ease((e.end-t)/650));}
 // Slow the visual motion around the contact without shifting the committed
 // impact, bind or round endpoints. Monotonic, reversible under replay seeking.
@@ -83,5 +84,5 @@ function stain(key,age,kind){
  return {shape:key%6,color:mature>.65?0x782c27:0xa43b31,spread:Math.min(severe?.68:.48,.10+age*.00015)*(0.78+key%5*.09),aspect:.68+key%4*.12,angle:key%17*.37};
 }
 function cameraAlpha(ms){return 1-Math.exp(-Math.max(0,Math.min(ms,120))/340);}
-return {profiles,frameGate,highlights,cameraWeight,contactPhase,bladeHistory,stain,cameraAlpha};
+return {profiles,frameGate,highlights,bindSlide,cameraWeight,contactPhase,bladeHistory,stain,cameraAlpha};
 });

@@ -53,7 +53,7 @@ function sample(tl,elapsed){
    if(opening>0)phase=opening===1?"breached":"opening";
    if(t>=tl.rushStart)phase="rush";
    if(!tl.cleared&&t>=tl.fieldEnd)phase="held";
-   return {route,damage,opening,rush,phase,stroke,speed:velocity*DIST/20*1000/tl.roundMs,committed:true};
+   return {route,damage,opening,rush,phase,stroke,speed:velocity*DIST/20*1000/tl.roundMs,committed:true,rushElapsed:Math.max(0,t-tl.rushStart)};
  }
  const t=Math.max(0,elapsed),at=Math.min(t,tl.cleared?t:tl.fieldEnd),i=Math.min(tl.path.length-1,Math.floor(at/STEP_MS));
  const a=tl.path[i],b=tl.path[Math.min(i+1,tl.path.length-1)],dist=a+(b-a)*clamp(at/STEP_MS-i);
@@ -67,7 +67,7 @@ function sample(tl,elapsed){
    if(t>=tl.rushStart){phase="rush";rush=clamp((t-tl.rushStart)/5150);}
  }
  if(!tl.cleared&&t>=tl.fieldEnd){phase="held";stroke=0;}
- return {phase,route,stroke,opening,rush,speed};
+ return {phase,route,stroke,opening,rush,speed,rushElapsed:Math.max(0,t-tl.rushStart)};
 }
 const matCache=new Map(),boxGeo=new T.BoxGeometry(1,1,1),cylGeo=new T.CylinderGeometry(1,1,1,12),rockGeo=new T.DodecahedronGeometry(1,0),wheelGeo=new T.CylinderGeometry(1,1,1,16);
 function mat(color,metal=0){let k=color+":"+metal;if(!matCache.has(k))matCache.set(k,new T.MeshStandardMaterial({color,roughness:metal?.46:.91,metalness:metal,flatShading:true}));return matCache.get(k)}
@@ -180,9 +180,20 @@ function create(parent){
    for(const w of wheels)w.rotation.x=-route*DIST/.40;
    const moving=phase==="approach",working=phase==="strike";
    for(let i=0;i<crew.length;i++){const a=crew[i],s=i%2?1:-1,z=(i<2?-1:1)*.72;let x=ram.position.x+s*.93,zz=ram.position.z+z;
-     if(phase==="rush"){const v=ease((rush-i*.035)/.85);x=T.MathUtils.lerp(x,s*.50,v);zz=T.MathUtils.lerp(zz,GATE_Z-5.2,v);}
-     a.g.position.set(x,0,zz);a.g.rotation.y=Math.PI;
-     Motion.pose(a,{step:moving||phase==="rush"?Math.sin((phase==="rush"?elapsed/100:route*DIST*8)+i)*Math.min(1,phase==="rush"?1:(state.speed??0)/.85):0,carry:phase!=="rush",work:working?stroke:0});a.sword.visible=false;
+     // Crew releases the ram, then runs along a distance-based path with staggered starts.
+      let heading=Math.PI,step=moving?Math.sin(route*DIST*8+i)*Math.min(1,(state.speed??0)/.85):0,carry=phase==="ready"||moving||working||phase==="held"?1:phase==="opening"?1-opening:0;
+      if(phase==="rush"){
+        const time=Math.max(0,(state.rushElapsed??rush*5150)-350-i*170)/1000,points=[[x,zz],[s*1.72,zz-.52],[s*.63,GATE_Z+.35],[s*.63,GATE_Z-5.2]];
+        let distance=time*2.5,walked=0,done=false;
+        for(let k=1;k<points.length;k++){const [ax,az]=points[k-1],[bx,bz]=points[k],len=Math.hypot(bx-ax,bz-az);
+          if(distance<=len||k===points.length-1){const u=clamp(distance/len);x=T.MathUtils.lerp(ax,bx,u);zz=T.MathUtils.lerp(az,bz,u);heading=Math.atan2(bx-ax,bz-az);
+          if(k>1&&u<.30){const [px,pz]=points[k-2],old=Math.atan2(ax-px,az-pz);heading=old+Math.atan2(Math.sin(heading-old),Math.cos(heading-old))*ease(u/.30);}
+          walked+=u*len;done=k===points.length-1&&u===1;break;}distance-=len;walked+=len;
+        }
+        step=time>0&&!done?Math.sin(walked*9.2+i*.8):0;a.g.visible=!done;
+      }else a.g.visible=true;
+      a.g.position.set(x,0,zz);a.g.rotation.y=heading;
+      Motion.pose(a,{step,carry,work:working?stroke:0,idle:elapsed,identity:i});a.sword.visible=false;
    }
    hinges[0].rotation.y=opening*1.43;hinges[1].rotation.y=-opening*1.43;
    for(const door of doors)door.visible=!(state.committed&&opening>=.99);

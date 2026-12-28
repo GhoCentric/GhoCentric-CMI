@@ -39,7 +39,7 @@ function choreoTime(t,variant){
  const a=knots[k],b=knots[k+1],u=clamp((t-a)/(b-a),0,1);
  return a+(b-a)*(u+variant*.52*u*(1-u));
 }
-function melee(style,t,shoulder,contact,bind=null){
+function melee(style,t,shoulder,contact,bind=null,sustain=false){
  // A contact pose moves the hilt toward the target while retaining rigid blade length.
  const to=contact.clone().sub(shoulder),d=to.length(),forward=to.clone().normalize();
  if(d<.001)forward.set(0,0,1);
@@ -63,6 +63,11 @@ function melee(style,t,shoulder,contact,bind=null){
    axisKeys=[[0,V(-.13,.66,.75)],[.10,windAxis],[BIND,ba],[.41,windAxis.clone().lerp(V(-.5,.7,.5),.4)],[IMPACT,axis],[.78,followAxis],[1,V(-.13,.66,.75)]];
  }
  const handGoal=curve(handKeys,t),swordAxis=curve(axisKeys,t).normalize();
+ if(bind&&sustain&&t>=BIND&&t<.55){
+   const dir=bind.clone().sub(shoulder).normalize(),slide=smooth((t-BIND)/(.43-BIND)),weight=1-smooth((t-.43)/.12);
+   const hand=solve(shoulder,shoulder.clone().addScaledVector(dir,.22+.12*slide).add(V(.09-.12*slide,-.03+.08*slide,0)),V(.8,-.6,0),ARM1,ARM2).end;
+   handGoal.lerp(hand,weight);swordAxis.lerp(bind.clone().sub(hand).normalize(),weight).normalize();
+ }
  return {hand:handGoal,axis:swordAxis};
 }
 let swordGeometry,shieldGeometry;
@@ -168,11 +173,24 @@ function royalRole(r,role){
  r.crown.visible=role==="king";r.rankBadge.visible=role==="king"||role==="warlord";
  r.axe.visible=role==="executioner";r.sword.children[3].visible=role!=="executioner";
 }
+const featuredClips={
+ parry:[[0,0,0,0,0],[.15,.025,-.04,-.18,.02],[.32,.085,.04,.20,.12],[.43,.075,.02,.35,.13],[.62,.045,.10,-.20,.16],[.82,.015,-.03,-.10,.05],[1,0,0,0,0]],
+ bash:[[0,0,0,0,0],[.20,.06,-.08,.25,.06],[.43,.10,.09,.12,.18],[.62,.07,.20,-.25,.24],[.82,.025,.05,-.10,.12],[1,0,0,0,0]],
+ finish:[[0,0,0,0,0],[.18,.04,-.09,.28,.04],[.40,.08,.02,.18,.14],[.62,.095,.17,-.31,.23],[.80,.06,.09,-.38,.18],[1,0,0,0,0]],
+ receive:[[0,0,0,0,0],[.27,.035,.02,-.12,.04],[.50,.065,-.02,.12,.12],[.62,.04,-.16,.22,.15],[.83,.035,-.07,.09,.08],[1,0,0,0,0]]
+};
+function featuredBody(kind,t){
+ const keys=featuredClips[kind];if(!keys)return [0,0,0,0];
+ let j=1;while(j<keys.length-1&&t>keys[j][0])j++;
+ const a=keys[j-1],b=keys[j],w=smooth((t-a[0])/(b[0]-a[0]));
+ return a.slice(1).map((x,i)=>x+(b[i+1]-x)*w);
+}
 function pose(r,o){
  r.poseRevision=(r.poseRevision??0)+1;
  const {role}=r,mounted=role==="cavalry",t=o.t??0,step=o.step??0,fall=o.fall??0,hit=o.hit??0,attacking=!!o.contact,style=o.style??"diagonal";
  const phase=choreoTime(t,o.variant??0);
  const paired=o.featured?1:0,flow=o.flow?1:0;
+ const [crouch,lean,twist,plant]=featuredBody(o.featureKind,phase);
  const swing=attacking?smooth((phase-.14)/.48)*(1-smooth((phase-.69)/.31)):0;
  const wind=attacking?smooth(phase/.20)*(1-smooth((phase-.24)/.38)):0;
  const strike=swing;
@@ -180,9 +198,9 @@ function pose(r,o){
  const posture=seated?o.casualty:null,settle=posture?smooth(fall):0;
  const idle=o.idle??0,breath=Math.sin(idle*.0021+(o.identity??0)*2.17),shift=Math.sin(idle*.00093+(o.identity??0)*1.37);
  const relaxed=o.idle===undefined?0:(1-Math.min(1,Math.abs(step)))*(attacking?0:1)*(fall>0&&!posture?0:1);
- const upright=.745+(mounted?.055:0)-strike*(.10+.045*paired+.045*flow)-wind*(.035+.025*paired+.025*flow)+.012*breath*relaxed;
+ const upright=.745-crouch+(mounted?.055:0)-strike*(.10+.045*paired+.045*flow)-wind*(.035+.025*paired+.025*flow)+.012*breath*relaxed;
  const reaction=o.reaction??0,recoil=hit*.14+reaction*.055, pelvis=upright+(posture==="sit"?.24-upright:posture==="kneel"?.39-upright:0)*settle;
- const bend=attacking?strike*(.17+.065*paired+.09*flow)-wind*(.06+.045*flow):0;
+ const bend=(attacking?strike*(.17+.065*paired+.09*flow)-wind*(.06+.045*flow):0)+lean;
  const chest=V(.018*shift*relaxed,pelvis+.27-recoil*.14+.018*breath*relaxed,bend-recoil*.24);
  r.body.position.set(0,(mounted?.64:0)*(1-fall)+fall*.10,0);
  r.body.rotation.set(posture==="sit"?-.29*settle:posture==="kneel"?.23*settle:-.19*hit,0,posture?0:(o.fallSide??1)*1.51*fall);
@@ -206,14 +224,14 @@ function pose(r,o){
   r.horse.position.y=lift;r.body.position.y+=lift;
  }
  r.torso.position.copy(chest);const yaw=o.bash?-.54:style==="horizontal"? .66:style==="diagonal"?.54:style==="reverse"?-.65:style==="overhead"?.15:style==="parry"?-.35:.17;
- r.torso.rotation.set(.32*strike-.20*wind-.24*hit+(posture?.24:0),attacking?yaw*(wind-strike)*(1+.24*paired):0,.14*hit-(attacking&&style==="diagonal"?.18*strike:0));
+ r.torso.rotation.set(.32*strike-.20*wind-.24*hit+(posture?.24:0),(attacking?yaw*(wind-strike)*(1+.24*paired):0)+twist,.14*hit-(attacking&&style==="diagonal"?.18*strike:0));
  r.head.rotation.y=.12*shift*relaxed;
  const shoulder=(sign)=>V(sign*.239,.15,0).applyEuler(r.torso.rotation).add(chest);
- const hipY=pelvis-.035,hipYaw=attacking?yaw*(wind-strike)*.34*flow:0;
+ const hipY=pelvis-.035,hipYaw=(attacking?yaw*(wind-strike)*.34*flow:0)+twist*.45;
  for(let i=0;i<2;i++){const sign=i?1:-1,hip=V(sign*.11,0,0).applyAxisAngle(UP,hipYaw).add(V(0,hipY,0));
   const lead=style==="horizontal"?1:-1;
   const foot=mounted?V(sign*.27,.30,-.08):
-    V(sign*(.15+.06*strike),.085+Math.max(0,sign*step)*.12+(sign===lead&&wind>.05?.04*wind:0),sign*step*.23-sign*.075+(sign===lead?.36+.09*flow:-.10-.04*flow)*strike);
+    V(sign*(.15+.06*strike),.085+Math.max(0,sign*step)*.12+(sign===lead&&wind>.05?.04*wind:0),sign*step*.23-sign*.075+(sign===lead?.36+.09*flow:-.10-.04*flow)*strike+(sign===lead?plant:-plant*.3));
   if(posture)foot.lerp(posture==="sit"?V(sign*.17,.085,sign===1?.55:.30):V(sign*.15,.085,sign===1?.42:-.29),settle);
   const leg=solve(hip,foot,V(0,0,1),.337,.337);
   const l=r.legs[i];link(l.upper,leg.origin,leg.joint);link(l.lower,leg.joint,leg.end);l.knee.position.copy(leg.joint);l.boot.position.copy(leg.end).add(V(0,-.035,.055));
@@ -226,8 +244,8 @@ function pose(r,o){
    right=rs.clone().add(V(.07-.26*ready,-.25+.16*ready,.24-.28*draw));
    axis=V(0,0,1);
  }
- else if(attacking){const m=melee(style,phase,rs,o.contact,o.bind);right=m.hand;axis=m.axis;left=ls.clone().add(V(-.10,-.19,.27+strike*.08))}
- if(o.carry){r.sword.visible=false;left=ls.clone().add(V(.03,-.13,.30+(o.work??0)*.13));right=rs.clone().add(V(-.03,-.13,.30+(o.work??0)*.13));}
+ else if(attacking){const m=melee(style,phase,rs,o.contact,o.bind,o.sustainBind);right=m.hand;axis=m.axis;left=ls.clone().add(V(-.10,-.19,.27+strike*.08))}
+ if(o.carry){r.sword.visible=false;const carry=o.carry===true?1:clamp(o.carry,0,1);left.lerp(ls.clone().add(V(.03,-.13,.30+(o.work??0)*.13)),carry);right.lerp(rs.clone().add(V(-.03,-.13,.30+(o.work??0)*.13)),carry);}
  if(role==="shield")left=ls.clone().add(V(-.025,-.13+.20*(o.guard??0),.35+(o.guard??0)*.10));
  if(o.bash&&role==="shield"){
    const punch=smooth((phase-.12)/.50)*(1-smooth((phase-.65)/.35));left=ls.clone().add(V(-.035,-.09,.10+.47*punch));right=rs.clone().add(V(.16,-.24,-.17));axis=V(.24,.75,-.33).normalize();
@@ -246,7 +264,7 @@ function pose(r,o){
  for(let i=0;i<2;i++){const arm=solve(i?rs:ls,goals[i],V(i?.8:-.8,-.65,.02),ARM1,ARM2);const a=r.arms[i];link(a.upper,arm.origin,arm.joint);link(a.lower,arm.joint,arm.end);a.joint.position.copy(arm.joint);a.hand.position.copy(arm.end);if(i)actualRight=arm.end}
  // At the contact keyframe aim the rigid blade along the actual target vector, not an arbitrary rotation.
  if(attacking&&role!=="archer"&&Math.abs(t-IMPACT)<.00001)axis=o.contact.clone().sub(actualRight).normalize();
- if(o.bind&&Math.abs(t-BIND)<.00001)axis=o.bind.clone().sub(actualRight).normalize();
+ if(o.bind&&(Math.abs(t-BIND)<.00001||o.sustainBind&&t>=BIND&&t<=.43))axis=o.bind.clone().sub(actualRight).normalize();
  r.sword.position.copy(actualRight);r.sword.quaternion.setFromUnitVectors(UP,axis);
  r.shield.position.copy(r.arms[0].hand.position).add(V(0,0,.04));r.shield.rotation.set(-.12+.22*(o.guard??0),0,0);
  r.bow.position.copy(r.arms[0].hand.position);

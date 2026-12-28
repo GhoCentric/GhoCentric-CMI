@@ -64,3 +64,24 @@ for(const style of M.styles){const params={t:.62,contact:V(0,.99,1.15),style};
  assert.ok(featured.contactError<.015);assert.notEqual(fresh.torso.rotation.y,ordinary);
 }
 console.log("BUILD16_RIG=PASS isolated blade materials, reset, featured torso mechanics and rigid contact");
+
+// Build 18: dense sustained contact, not just the single impact keyframe.
+const pairedRoot=new T.Group(),leftRig=M.create(pairedRoot,0),rightRig=M.create(pairedRoot,1);
+leftRig.g.position.set(0,0,-.72);rightRig.g.position.set(0,0,.72);rightRig.g.rotation.y=Math.PI;
+let worst=0,lastHands=null,maxJump=0;
+for(let i=0;i<=1000;i++){
+ const t=i/1000,slide=.18*Math.max(0,Math.min(1,(t-.27)/.18)),shared=V(slide,1.23+slide*.6,0);
+ pairedRoot.updateMatrixWorld(true);
+ const poses=[leftRig,rightRig].map((r,j)=>{
+  const contact=r.g.worldToLocal(V(0,1.0,j?-.72:.72)),bind=r.g.worldToLocal(shared.clone());
+  const o={t,contact,bind,sustainBind:true,featured:true,featureKind:j?"receive":"parry",style:j?"diagonal":"parry"};
+  const result=M.pose(r,o);
+  if(t>=.27&&t<=.43)worst=Math.max(worst,result.bindError);
+  assert.ok(Number.isFinite(result.axis.length()));
+  return result.hilt.clone();
+ });
+ if(lastHands)for(let j=0;j<2;j++)maxJump=Math.max(maxJump,poses[j].distanceTo(lastHands[j]));
+ lastHands=poses;
+}
+assert.ok(worst<.065,"sustained bind error "+worst);assert.ok(maxJump<.055,"hand discontinuity "+maxJump);
+console.log("BUILD18_PAIRED_BIND=PASS",1001,"samples; max bind error",worst,"max hand delta",maxJump);
