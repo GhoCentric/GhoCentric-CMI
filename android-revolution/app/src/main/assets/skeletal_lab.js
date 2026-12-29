@@ -33,7 +33,9 @@ function create(scene){
   link(l.upper,thigh,lengths.thigh);link(l.lower,knee,lengths.shin);
   attach(l.knee,knee);attach(l.boot,foot,0,-.0225,.05);
  }
- attach(old.sword,bones.handR);
+ // The forearm terminates at the wrist; move the weapon into the palm.
+ attach(old.sword,bones.handR,0,0,.055);
+ old.arms[1].hand.position.z=.045;
  // The exact same rigid components move with their parents; no skin-weight distortion.
  const skeleton=new T.Skeleton(names.map(n=>bones[n]));
  const markerGeo=new T.SphereGeometry(.025,8,6),markerMat=new T.MeshBasicMaterial({color:0x7ef2ca,depthTest:false});

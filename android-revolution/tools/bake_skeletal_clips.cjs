@@ -21,11 +21,15 @@ function track(keys,t){
 }
 const ease=t=>{t=T.MathUtils.clamp(t,0,1);return t*t*t*(10+t*(-15+6*t))};
 const foot=(x,y,z)=>V(x,y,z);
-const left=foot(-.15,.075,.17),right=foot(.15,.075,-.18);
-const guard=[0,.635,0, 0,.14,0, -.065,.08,0, 0,-.12,0];
-const guardHands=[-.29,.02,.32, .28,.015,.31, .10,.71,.70];
-const windHands=[-.32,.01,.25, .46,.12,-.10, .94,.25,-.24];
-const finishHands=[-.28,.02,.30, -.14,-.04,.30, -.92,.12,.34];
+// Build 23: standing guard, compact footwork, and a committed single
+// cinematic cut. Body motion leads the sword, instead of posing the blade
+// independently of a crouched mannequin. Distances are in rig units.
+const left=foot(-.135,.075,.120),right=foot(.135,.075,-.145);
+const guard=[0,.709,-.005, .025,.12,0, .025,-.08,0, -.015,-.04,0];
+// Hands are positions relative to the spine. Sword yaw and elevation are
+// authored in the stage coordinate system, with rising/falling blade arc.
+// A positive yaw points toward the sword-side shoulder (+X).
+const guardHands=[-.205,-.045,.12, .305,-.070,.235, .22,.70];
 function chain(upper,lower,end,goal,pole,l1,l2,endOrientation){
  // Authoring-time fixed-length solution; then convert all rotations into local quaternions.
  rig.root.updateMatrixWorld(true);
@@ -42,19 +46,33 @@ function chain(upper,lower,end,goal,pole,l1,l2,endOrientation){
  const worldUpper=orientation(joint.clone().sub(origin)),worldLower=orientation(goal.clone().sub(joint));
  upper.quaternion.copy(upper.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(worldUpper));
  lower.quaternion.copy(worldUpper.clone().invert().multiply(worldLower));
- end.quaternion.copy(worldLower.clone().invert().multiply(endOrientation));
+ if(endOrientation)end.quaternion.copy(worldLower.clone().invert().multiply(endOrientation));
+ else end.quaternion.copy(Q(.06,0,0));
 }
-function pose(body,hands,l,r,footYawL=.04,footYawR=.29){
+function pose(body,hands,l,r,footYawL=.035,footYawR=.40){
  const [x,y,z,px,py,pz,sx,sy,sz,hx,hy,hz]=body;
  B.pelvis.position.set(x,y,z);B.pelvis.quaternion.copy(Q(px,py,pz));B.spine.quaternion.copy(Q(sx,sy,sz));B.head.quaternion.copy(Q(hx,hy,hz));
  rig.root.updateMatrixWorld(true);
- chain(B.thighL,B.kneeL,B.footL,l,V(-.10,0,1),Rig.lengths.thigh,Rig.lengths.shin,Q(0,footYawL,0));
- chain(B.thighR,B.kneeR,B.footR,r,V(.10,0,1),Rig.lengths.thigh,Rig.lengths.shin,Q(0,footYawR,0));
+ // Both knees remain directed along their respective planted foot headings.
+ chain(B.thighL,B.kneeL,B.footL,l,V(-.06,0,1).applyQuaternion(Q(0,footYawL,0)),Rig.lengths.thigh,Rig.lengths.shin,Q(0,footYawL,0));
+ chain(B.thighR,B.kneeR,B.footR,r,V(.06,0,1).applyQuaternion(Q(0,footYawR,0)),Rig.lengths.thigh,Rig.lengths.shin,Q(0,footYawR,0));
  rig.root.updateMatrixWorld(true);
- const [lx,ly,lz,rx,ry,rz,ax,ay,az]=hands,sp=B.spine.getWorldQuaternion(new T.Quaternion());
- const swordDirection=V(ax,ay,az).normalize().applyQuaternion(sp),swordQ=new T.Quaternion().setFromUnitVectors(UP,swordDirection);
- chain(B.armL,B.elbowL,B.handL,B.spine.localToWorld(V(lx,ly,lz)),V(-.75,-1,0).applyQuaternion(sp),Rig.lengths.upperArm,Rig.lengths.forearm,Q(-.3,0,0));
- chain(B.armR,B.elbowR,B.handR,B.spine.localToWorld(V(rx,ry,rz)),V(.72,-1,0).applyQuaternion(sp),Rig.lengths.upperArm,Rig.lengths.forearm,swordQ);
+ const [lx,ly,lz,rx,ry,rz,yaw,elev]=hands,sp=B.spine.getWorldQuaternion(new T.Quaternion());
+ const direction=V(Math.sin(yaw)*Math.cos(elev),Math.sin(elev),Math.cos(yaw)*Math.cos(elev));
+ chain(B.armL,B.elbowL,B.handL,B.spine.localToWorld(V(lx,ly,lz)),V(-.55,-1,-.16).applyQuaternion(sp),Rig.lengths.upperArm,Rig.lengths.forearm,null);
+ // Solve wrist location, then orient the grip about the authored blade
+ // direction using the actual forearm plane. This avoids the minimal-rotation
+ // up-to-direction solution that spun the fist around the blade.
+ chain(B.armR,B.elbowR,B.handR,B.spine.localToWorld(V(rx,ry,rz)),V(.72,-1,-.06).applyQuaternion(sp),Rig.lengths.upperArm,Rig.lengths.forearm,new T.Quaternion());
+ rig.root.updateMatrixWorld(true);
+ const wrist=B.handR.getWorldPosition(V()),elbow=B.elbowR.getWorldPosition(V()),forearm=wrist.clone().sub(elbow).normalize();
+ // Reconstruct the hand basis: palm travels along local +Z, blade along +Y.
+ // A fixed small palm offset connects the forearm to the fist and hilt.
+ const zAxis=forearm.clone().addScaledVector(direction,-forearm.dot(direction));
+ if(zAxis.lengthSq()<.0008)throw Error("degenerate grip plane");
+ zAxis.normalize();const xAxis=direction.clone().cross(zAxis).normalize();
+ const grip=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(xAxis,direction,zAxis));
+ B.handR.quaternion.copy(B.elbowR.getWorldQuaternion(new T.Quaternion()).invert().multiply(grip));
  const scalars=[...B.pelvis.position.toArray(),...Rig.names.flatMap(n=>B[n].quaternion.toArray())];
  return scalars.map(n=>Math.round(n*1e6)/1e6);
 }
@@ -62,43 +80,65 @@ function row(t,v){return [t,...v]}
 function changed(a,changes){const b=[...a];for(const [i,v] of Object.entries(changes))b[i]=v;return b}
 function stepFoot(base,begin,end,t,dist,lift){
  const u=T.MathUtils.clamp((t-begin)/(end-begin),0,1),v=ease(u);
- return base.clone().add(V(0,lift*Math.sin(Math.PI*v)**2,dist*v));
+ return base.clone().add(V(0,lift*Math.sin(Math.PI*u)**2,dist*v));
 }
+// The first weight shift precedes the shoulder turn; the blade trails,
+// accelerates through the target, continues past it, then returns high.
+// Deliberately one coherent action, with no second cross-target pass.
 const slashBody=[
- row(0,guard),row(.19,changed(guard,{0:.034,1:.625,2:-.025,4:.23,7:.29,10:-.38})),
- row(.29,changed(guard,{0:.045,1:.615,2:-.055,4:.27,7:.37,10:-.51})),
- row(.47,changed(guard,{0:-.012,1:.617,2:.075,3:-.055,4:-.17,7:-.22,10:.38})),
- row(.59,changed(guard,{0:-.045,1:.609,2:.095,3:-.09,4:-.32,7:-.32,10:.62})),
- row(.72,changed(guard,{0:-.032,1:.623,2:.060,4:-.18,7:-.16,10:.3})),row(1,guard)
+ row(0,guard),
+ row(.10,changed(guard,{0:.018,1:.701,2:-.021,4:.23,7:.04,10:-.23})),
+ row(.23,changed(guard,{0:.030,1:.692,2:-.035,3:.035,4:.32,6:.035,7:.20,10:-.48})),
+ row(.32,changed(guard,{0:.025,1:.695,2:-.018,3:.055,4:.22,6:.065,7:.22,10:-.39})),
+ row(.42,changed(guard,{0:-.015,1:.695,2:.030,3:.075,4:-.16,6:.10,7:.02,10:.16})),
+ row(.51,changed(guard,{0:-.032,1:.688,2:.055,3:.095,4:-.33,6:.10,7:-.27,10:.56})),
+ row(.62,changed(guard,{0:-.039,1:.687,2:.045,3:.085,4:-.34,6:.07,7:-.31,10:.65})),
+ row(.76,changed(guard,{0:-.018,1:.700,2:.025,3:.055,4:-.15,6:.04,7:-.22,10:.34})),
+ row(1,guard)
 ];
 const slashHands=[
- row(0,guardHands),row(.20,windHands),row(.29,changed(windHands,{3:.48,4:.105,5:-.135,6:.90,7:.15,8:-.36})),
- row(.43,changed(guardHands,{3:.39,4:.105,5:.25,6:.70,7:.09,8:.71})),
- row(.49,changed(guardHands,{3:.26,4:.09,5:.40,6:.14,7:.025,8:.99})),
- row(.59,finishHands),row(.71,changed(finishHands,{3:-.04,4:-.055,6:-.78,7:.30,8:.55})),row(1,guardHands)
+ row(0,guardHands),
+ row(.10,[-.205,-.050,.105,.326,-.015,.200,.50,.57]),
+ row(.23,[-.220,-.060,.105,.330,.16,.090,1.75,.55]),
+ row(.32,[-.205,-.045,.085,.340,.14,.100,1.90,.35]),
+ row(.39,[-.200,-.055,.075,.350,.065,.230,1.48,.17]),
+ row(.46,[-.212,-.065,.070,.275,.035,.390,.31,.29]),
+ row(.50,[-.238,-.078,.075,.170,.010,.410,-.30,.20]),
+ row(.58,[-.254,-.075,.085,-.090,-.020,.360,-1.12,-.46]),
+ row(.66,[-.224,-.055,.120,-.168,-.060,.260,-1.75,-.67]),
+ row(.71,[-.217,-.050,.120,-.090,-.025,.310,-2.10,-.04]),
+ row(.77,[-.212,-.045,.125,.010,.040,.285,-1.95,.80]),
+ row(.88,[-.205,-.045,.120,.205,.040,.195,-.18,1.12]),
+ row(1,guardHands)
+];
+const stepBody=[
+ row(0,guard),row(.12,changed(guard,{0:.035,1:.702,2:-.030,4:.16})),
+ row(.30,changed(guard,{0:.008,1:.694,2:.070,3:.055,4:.09,6:.035})),
+ row(.45,changed(guard,{0:-.032,1:.679,2:.116,3:.065,4:.06,6:.04})),
+ row(.60,changed(guard,{0:-.037,1:.679,2:.162,3:.035,4:.07,6:.035})),
+ row(.78,changed(guard,{0:-.020,1:.702,2:.214,4:.09})),
+ row(1,changed(guard,{2:.215}))
 ];
 const defs={
- idle:{duration:2.4,beats:[[0,"Guard"]],contact:[],evaluate(t){
+ idle:{duration:2.8,beats:[[0,"Guard"]],contact:[],evaluate(t){
   const wave=Math.sin(2*Math.PI*t)**3,breath=(1-Math.cos(2*Math.PI*t))/2;
-  return pose(changed(guard,{0:.011*wave,1:guard[1]+.010*breath,4:guard[4]+.023*wave,6:guard[6]-.022*breath}),
-  changed(guardHands,{1:guardHands[1]+.009*breath,4:guardHands[4]+.012*breath}),left,right);
+  return pose(changed(guard,{0:.005*wave,1:guard[1]+.003*breath,4:guard[4]+.012*wave,6:guard[6]+.010*breath}),
+  changed(guardHands,{1:guardHands[1]+.004*breath,4:guardHands[4]+.006*breath,7:guardHands[7]+.014*breath}),left,right);
  }},
- step:{duration:1.8,beats:[[0,"Guard"],[.12,"Lead step"],[.45,"Weight transfer"],[.61,"Rear foot follows"],[.92,"Guard"]],contact:[],evaluate(t){
-  const z=.30*ease((t-.10)/.78),dip=.038*Math.sin(Math.PI*t)**2;
-  const body=changed(guard,{1:guard[1]-dip,2:z,0:.022*Math.sin(2*Math.PI*t)**3});
-  return pose(body,guardHands,stepFoot(left,.10,.47,t,.30,.115),stepFoot(right,.51,.88,t,.30,.10));
+ step:{duration:1.25,beats:[[0,"Guard"],[.08,"Shift support"],[.17,"Lead step"],[.44,"Weight transfer"],[.58,"Rear foot follows"],[.93,"Guard"]],contact:[],evaluate(t){
+  return pose(track(stepBody,t),changed(guardHands,{1:guardHands[1]-.012*Math.sin(Math.PI*t)**2,4:guardHands[4]+.018*Math.sin(Math.PI*t)**2,7:guardHands[7]-.035*Math.sin(Math.PI*t)**2}),stepFoot(left,.16,.44,t,.22,.062),stepFoot(right,.53,.88,t,.22,.048));
  }},
- slash:{duration:2.1,beats:[[0,"Guard"],[.08,"Wind-up"],[.29,"Swing"],[.46,"Through target"],[.60,"Follow-through"],[.74,"Recover"]],contact:[.47,.49],evaluate(t){
-  return pose(track(slashBody,t),track(slashHands,t),left,right,.04,.29);
+ slash:{duration:1.75,beats:[[0,"Guard"],[.08,"Load"],[.30,"Drive"],[.46,"Through target"],[.55,"Follow-through"],[.72,"Recover"]],contact:[.46,.51],evaluate(t){
+  return pose(track(slashBody,t),track(slashHands,t),left,right);
  }}
 };
 const clips={};
 for(const [name,d] of Object.entries(defs)){
  const count=Math.round(d.duration*60);
- const frames=Array.from({length:count+1},(_,i)=>d.evaluate(i/count));
+ const frames=Array.from({length:count+1},(_,i)=>{try{return d.evaluate(i/count)}catch(e){throw Error(name+" at "+i+"/"+count+": "+e.message)}});
  clips[name]={duration:d.duration,beats:d.beats,contact:d.contact,frames};
 }
-const out="/* Generated by tools/bake_skeletal_clips.cjs; original motion, no external data. */\n(function(root,data){if(typeof module===\"object\"&&module.exports)module.exports=data;else root.SkeletalClips=data;})(typeof globalThis!==\"undefined\"?globalThis:this,"+JSON.stringify({version:1,names:Rig.names,clips})+");\n";
+const out="/* Generated by tools/bake_skeletal_clips.cjs; original motion, no external data. */\n(function(root,data){if(typeof module===\"object\"&&module.exports)module.exports=data;else root.SkeletalClips=data;})(typeof globalThis!==\"undefined\"?globalThis:this,"+JSON.stringify({version:2,names:Rig.names,clips})+");\n";
 const dest=path.join(assets,"skeletal_clips.js");
 if(process.argv.includes("--check")){if(fs.readFileSync(dest,"utf8")!==out)throw Error("Baked clip mismatch");console.log("SKELETAL_BAKE=PASS exact generated asset");}
 else{fs.writeFileSync(dest,out);console.log("SKELETAL_BAKE",Object.entries(clips).map(([k,v])=>k+":"+v.frames.length).join(" "),out.length,"bytes");}

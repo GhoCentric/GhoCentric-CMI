@@ -1,4 +1,4 @@
-/* Original Build 22 infantry sculpt. Geometry is authored in the neutral bind
+/* Original Build 23 infantry sculpt. Geometry is authored in the neutral bind
    skeleton, not regenerated during playback. Soft surfaces blend weights
    across joints; each rigid plate, boot and glove has one owning bone. */
 (function(root,factory){
@@ -6,10 +6,10 @@
  else root.InfantryModel=factory(root.THREE);
 })(typeof globalThis!=="undefined"?globalThis:this,function(T){
 "use strict";
-const C={green:0x28594b,greenDark:0x1f443a,greenLight:0x3c7861,thread:0x718c6c,
- pants:0x353b39,pantsLight:0x4a514d,steel:0x8a989a,darkSteel:0x59676a,edge:0xaeb9b6,
- leather:0x513829,darkLeather:0x302821,strap:0x75503a,brass:0xb59856,
- skin:0xb87e59,skinLight:0xd19a72,skinDark:0x89573e,hair:0x49372c};
+const C={green:0x29443a,greenDark:0x192f29,greenLight:0x3d584a,thread:0x697466,
+ pants:0x363938,pantsLight:0x444844,steel:0x657276,darkSteel:0x3c494d,edge:0x9aa5a5,
+ leather:0x45362c,darkLeather:0x2b2521,strap:0x614735,brass:0x8c774c,
+ skin:0xa77556,skinLight:0xbd8968,skinDark:0x754f3e,hair:0x382d28};
 const colors=new Map(), color=n=>{if(!colors.has(n))colors.set(n,new T.Color(n));return colors.get(n)};
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), clamp=T.MathUtils.clamp;
 const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
@@ -43,7 +43,8 @@ function create(rig){
  function emit(kind,bone,points,indices,hex,weightFn=null,label=""){
   const bin=bins[kind],base=bin.p.length/3;
   points.forEach((p,i)=>{const w=weightFn?weightFn(p,i):[[bone,1]];
-   vertex(bin,p.clone().applyMatrix4(bind[bone]),typeof hex==="function"?hex(p,i):hex,w);});
+   const point=p.clone();if(bone==="handR"&&kind==="leather")point.z+=.055;
+   vertex(bin,point.applyMatrix4(bind[bone]),typeof hex==="function"?hex(p,i):hex,w);});
   bin.idx.push(...indices.map(i=>i+base));
   if(label)patches.push({name:label,kind,start:base,count:points.length});
  }
@@ -57,7 +58,7 @@ function create(rig){
    for(let i=0;i<count;i++){
     const a=arc[0]+(arc[1]-arc[0])*i/n,cs=Math.cos(a),sn=Math.sin(a);
     const x=(r[3]??0)+r[1]*cs,v=(r[4]??0)+r[2]*sn;
-    const p=axis==="y"?V(x,r[0],v):V(x,v,r[0]);points.push(p);colors.push(r[5]??hex);
+    const p=axis==="y"?V(x,r[0],v):V(x,v,r[0]);if(opts.sculpt)opts.sculpt(p,a);points.push(p);colors.push(opts.tint?opts.tint(p,r[5]??hex):r[5]??hex);
    }
   }
   function tri(a,b,c){if(axis==="y")idx.push(a,b,c);else idx.push(a,c,b)}
@@ -98,7 +99,7 @@ function create(rig){
  // weighted toward their matching upper thigh near the lower hem.
  for(const [s,side] of [[-1,"L"],[1,"R"]]){
   const panelWeight=p=>blend("pelvis","thigh"+side,.64*ease((-p.y-.035)/.18));
-  loft("cloth","pelvis",[[-.171,.099,.112,s*.099,-.007,C.greenDark],[-.140,.104,.117,s*.095,-.006],
+  loft("cloth","pelvis",[[-.192,.091,.104,s*.099,-.007,C.greenDark],[-.156,.101,.111,s*.095,-.006],
    [-.061,.106,.120,s*.087,0],[.012,.096,.106,s*.079,0]],C.green,panelWeight,{segments:16,label:"weighted split tunic "+side});
  }
  // Sculpted steel cuirass with a broad upper chest, narrow waist, and
@@ -117,6 +118,12 @@ function create(rig){
   tube("steel","spine",[[s*.090,.177,.084],[s*.144,.146,.093],[s*.183,.094,.082],[s*.190,.024,.081],[s*.161,-.063,.092]],.008,C.darkSteel,12,6);
   for(const [y,x,z] of [[.133,.133,.105],[.023,.165,.107],[-.096,.127,.111]])ellip("brass","spine",[s*x,y,z],[.010,.010,.007],C.brass,8,5);
  }
+ // Two subtle formed rib details on the oblique chest, keeping the front
+ // plate readable as metal rather than a polished round toy shell.
+ for(const s of [-1,1]){
+  tube("steel","spine",[[s*.072,-.119,.121],[s*.117,-.051,.126],[s*.137,.026,.126],[s*.119,.089,.114]],
+   .0045,C.darkSteel,11,5);
+ }
  // Small overlapping waist lames attached to the pelvis rather than the spine.
  loft("steel","pelvis",[[.050,.160,.114,0,.008,C.darkSteel],[.067,.166,.118,0,.009,C.steel],[.093,.161,.120,0,.011]],C.steel,null,{segments:24});
  loft("steel","pelvis",[[.090,.162,.119,0,.010,C.darkSteel],[.108,.166,.121,0,.010],[.132,.161,.124,0,.011]],C.steel,null,{segments:24});
@@ -126,35 +133,71 @@ function create(rig){
  tube("brass","pelvis",buckle,.006,C.brass,16,5);
  tube("brass","pelvis",[[-.026,.027,.142],[.010,.027,.143]],.004,C.brass,3,5);
  for(const s of [-1,1])for(const x of [.083,.132])ellip("brass","pelvis",[s*x,.032,.125*Math.sqrt(1-(x/.19)**2)+.008],[.008,.008,.008],C.brass,8,5);
- // Neck and shaped open-face head. Helmet remains rigid, the neck collar
- // hides the join. Facial features are deliberately restrained at game scale.
+ // Neck gorget and sculpted face. Brow, cheekbones, eye sockets,
+ // jaw and bridge of the nose are part of the actual surface. Eyes are
+ // inset into the eye sockets; no oversized marker-like lines or smile.
  loft("cloth","spine",[[.243,.069,.066,0,0],[.300,.072,.068,0,0],[.352,.062,.059,0,.001]],C.greenDark,null,{segments:18});
- loft("skin","head",[[-.108,.054,.054,0,.005,C.skinDark],[-.081,.066,.067,0,.009],
- [-.050,.078,.077,0,.005],[-.010,.088,.084,0,0],[.035,.087,.085,0,-.003],
- [.083,.077,.078,0,-.006],[.115,.057,.060,0,-.009],[.128,.030,.038,0,-.009]],C.skin,null,{segments:24,label:"shaped head"});
- for(const s of [-1,1]){
-  ellip("skin","head",[s*.085,-.016,-.002],[.018,.031,.019],C.skin,12,8);
-  // Recessed brow, slit eye, modest cheek plane.
-  ellip("skin","head",[s*.036,.022,.076],[.023,.009,.010],C.skinDark,10,6);
-  ellip("skin","head",[s*.035,.023,.083],[.013,.004,.004],0x2e2722,10,6);
-  ellip("skin","head",[s*.035,-.012,.071],[.026,.017,.018],C.skinLight,12,8);
+ loft("steel","spine",[[.232,.091,.082,0,0,C.darkSteel],[.251,.104,.089,0,0,C.steel],[.278,.080,.074,0,0,C.edge]],C.steel,null,{segments:20,label:"neck gorget"});
+ const faceRings=[
+ [-.110,.049,.052,0,.012,C.skinDark],[-.094,.066,.063,0,.010,C.skin],
+ [-.071,.071,.070,0,.005],[-.052,.074,.074,0,.004],[-.034,.079,.077,0,.002],
+ [-.020,.082,.079,0,0],[-.005,.082,.080,0,-.001],[.012,.081,.081,0,-.003],
+ [.026,.081,.078,0,-.003],[.042,.082,.080,0,-.004],[.055,.083,.081,0,-.006],
+ [.082,.076,.077,0,-.006],[.112,.057,.057,0,-.009],[.128,.030,.038,0,-.009]
+ ];
+ function sculptFace(p){
+  if(p.z<.02)return;
+  const ax=Math.abs(p.x),bump=(v,c,w)=>Math.exp(-(((v-c)/w)**2));
+  // Recess orbital surface, angular cheek and raised orbital brow.
+  p.z-=.013*bump(ax,.036,.021)*bump(p.y,.025,.014);
+  p.z+=.009*bump(ax,.048,.027)*bump(p.y,-.013,.020);
+  p.z+=.012*bump(ax,.035,.025)*bump(p.y,.046,.013);
+  // Rounded wedge nose blends into central facial topology.
+  p.z+=.033*bump(ax,0,.017)*bump(p.y,-.003,.031);
+  p.z+=.007*bump(ax,.015,.011)*bump(p.y,-.016,.012);
+  // Subtle chin and upper/lower lip volumes; neutral tight mouth.
+  p.z+=.007*bump(ax,0,.031)*bump(p.y,-.042,.009);
+  p.z+=.006*bump(ax,0,.029)*bump(p.y,-.061,.010);
+  p.z-=.004*bump(ax,0,.030)*bump(p.y,-.052,.0035);
  }
- facet("skin","head",[[0,.041,.081],[-.012,-.005,.085],[.012,-.005,.085],[-.010,-.018,.102],[.010,-.018,.102],[0,-.007,.114]],
- [0,1,5,0,5,2,1,3,5,2,5,4,3,4,5,1,2,4,1,4,3],C.skinLight,"nose");
- // Short beard and mouth: compact chin volume, not cartoon eyes or jaw.
- loft("skin","head",[[-.088,.037,.038,0,.029],[-.069,.058,.056,0,.022],[-.044,.066,.061,0,.017]],C.hair,null,{arc:[.12,Math.PI-.12],segments:14});
- tube("skin","head",[[-.022,-.034,.083],[0,-.038,.088],[.021,-.034,.083]],.0034,0x70452e,6,5);
+ function tintFace(p,base){
+  if(p.z>.037&&p.y<-.066)return p.y<-.090?0x6b5041:0x89654e;
+  if(p.z>.035&&p.y>.012&&p.y<.038&&Math.abs(p.x)>.016&&Math.abs(p.x)<.057)return 0x95674e;
+  return base;
+ }
+ loft("skin","head",faceRings,C.skin,null,{segments:40,sculpt:sculptFace,tint:tintFace,label:"shaped head"});
+ for(const s of [-1,1]){
+  ellip("skin","head",[s*.082,-.018,-.004],[.015,.028,.018],C.skin,10,7);
+  // Small, recessed eye surfaces: upper orbit is shaded by the helmet.
+  ellip("skin","head",[s*.035,.024,.064],[.018,.0065,.010],0x705344,12,6,"eye socket");
+  ellip("skin","head",[s*.035,.024,.071],[.012,.0042,.0055],0xb2aa96,12,6);
+  ellip("skin","head",[s*.034,.024,.0755],[.0045,.0045,.0028],0x493a2d,10,6);
+  // Faceted brow ridge tapers toward bridge instead of a painted eyebrow.
+  facet("skin","head",[[s*.014,.036,.090],[s*.027,.045,.091],[s*.057,.049,.073],[s*.065,.037,.070],
+   [s*.048,.036,.084],[s*.020,.032,.086]],[0,1,2,0,2,5,2,3,4,2,4,5],0x896047,"sculpted stern brow");
+ }
+ // Integrated nose tip and compact nostrils, tight desaturated lip.
+ ellip("skin","head",[0,-.008,.103],[.015,.013,.013],C.skin,12,8,"nose tip");
+ for(const s of [-1,1])ellip("skin","head",[s*.010,-.019,.100],[.004,.0025,.003],0x76513f,8,5);
+ loft("skin","head",[[-.058,.020,.0015,0,.079,0x9b7057],[-.055,.026,.002,0,.081,0x986b55],
+ [-.052,.027,.0015,0,.082,0x79523f],[-.049,.023,.002,0,.082,0xa2765e],[-.047,.012,.0015,0,.082,C.skin]],C.skin,null,{arc:[.1,Math.PI-.1],segments:16,label:"closed mouth"});
  // Open-face helmet: tapered dome, overhanging rim and rear cheek/neck plates.
  loft("steel","head",[[.044,.111,.110,0,-.004,C.darkSteel],[.050,.117,.113,0,-.005,C.edge],
- [.075,.112,.109,0,-.007,C.steel],[.116,.100,.097,0,-.010],[.151,.075,.072,0,-.010],
- [.177,.042,.044,0,-.009],[.188,.012,.014,0,-.009]],C.steel,null,{segments:28,label:"original tapered helmet dome"});
+ [.075,.110,.103,0,-.007,C.steel],[.116,.088,.086,0,-.010],[.151,.057,.064,0,-.010],
+ [.182,.021,.025,0,-.009],[.194,.004,.008,0,-.009]],C.steel,null,{segments:28,label:"original tapered helmet dome"});
  loft("steel","head",[[-.089,.087,.095,0,-.018,C.darkSteel],[-.052,.102,.103,0,-.015],
  [.008,.113,.111,0,-.009],[.055,.114,.111,0,-.005]],C.steel,null,{arc:[.82*Math.PI,2.18*Math.PI],segments:20,label:"open helmet rear and cheek guard"});
- tube("steel","head",[[0,.185,-.011],[0,.168,.049],[0,.126,.089],[0,.065,.110]],.0055,C.edge,10,6);
- loft("steel","head",[[.033,.116,.112,0,-.005],[.047,.119,.116,0,-.005]],C.darkSteel,null,{segments:28});
- // Nasal strip is intentionally narrow; still readable face.
- facet("steel","head",[[-.009,.048,.112],[.009,.048,.112],[.009,-.017,.117],[.005,-.034,.118],[-.005,-.034,.118],[-.009,-.017,.117]],
- [0,1,2,0,2,5,5,2,3,5,3,4],C.edge,"helmet nasal");
+ tube("steel","head",[[0,.194,-.011],[0,.166,.049],[0,.126,.080],[0,.065,.105]],.0055,C.edge,10,6);
+ loft("steel","head",[[.037,.116,.110,0,-.005],[.049,.118,.115,0,-.005]],C.darkSteel,null,{segments:28});
+ for(const s of [-1,1]){
+  facet("steel","head",[[s*.110,.042,.040],[s*.100,.039,.078],[s*.090,.018,.084],[s*.083,-.032,.079],
+   [s*.069,-.071,.063],[s*.088,-.091,.032],[s*.102,-.062,.044]], [0,1,2,0,2,6,2,3,6,3,4,6,4,5,6],C.darkSteel,"angular cheek plate");
+  tube("steel","head",[[s*.098,.037,.081],[s*.091,.018,.087],[s*.084,-.032,.082],[s*.070,-.071,.066]],.0045,C.edge,9,5);
+ }
+ // Small pointed brow extension instead of a full nasal bar: the
+ // sculpted face remains visible in close cinematic views.
+ facet("steel","head",[[-.014,.049,.114],[.014,.049,.114],[.008,.034,.112],[0,.028,.110],[-.008,.034,.112]],
+ [0,1,2,0,2,4,4,2,3],C.darkSteel,"helmet brow point");
  for(const s of [-1,1])ellip("brass","head",[s*.106,.027,-.016],[.009,.010,.009],C.brass,8,5);
  for(const [s,side] of [[-1,"L"],[1,"R"]]){
   const arm="arm"+side, elbow="elbow"+side,hand="hand"+side,thigh="thigh"+side,knee="knee"+side,foot="foot"+side;
@@ -176,9 +219,9 @@ function create(rig){
   // articulate with the upper arm; shoulder cap silhouette stays rounded.
   loft("steel",arm,[[-.130,.079,.075,0,0,C.darkSteel],[-.116,.088,.084,0,0,C.steel],
   [-.077,.088,.086,0,0],[-.040,.080,.082,0,0]],C.steel,null,{segments:20,label:"lower shoulder lame "+side});
-  loft("steel",arm,[[-.082,.090,.084,0,0,C.darkSteel],[-.066,.103,.097,0,0,C.edge],
-  [-.023,.108,.101,0,0,C.steel],[.026,.091,.092,0,0],[.067,.066,.070,0,0],
-  [.087,.032,.038,0,0]],C.steel,null,{segments:20,label:"shaped shoulder plate "+side});
+  loft("steel",arm,[[-.082,.088,.082,0,0,C.darkSteel],[-.062,.098,.094,0,0,C.edge],
+  [-.025,.105,.097,0,0,C.steel],[.015,.093,.089,0,0],[.064,.055,.062,0,0],
+  [.079,.019,.027,0,0]],C.steel,null,{segments:20,label:"shaped shoulder plate "+side});
   // Narrow engraved lip / padded edge.
   loft("steel",arm,[[-.118,.090,.087,0,0],[-.110,.091,.088,0,0]],C.edge,null,{segments:20});
   // Bracer is a long molded plate, tapered to the wrist.
@@ -189,6 +232,7 @@ function create(rig){
   // Gloved fist. Four curled fingers with knuckle shapes, thumb wrapped
   // around the sword's +Y handle. Right glove shares the weapon transform.
   if(side==="R"){
+   ellip("leather",hand,[.005,-.020,-.050],[.036,.042,.026],C.darkLeather,12,8,"wrist-to-palm");
    ellip("leather",hand,[.012,-.038,-.035],[.046,.066,.033],C.darkLeather,16,10,"sword grip palm");
    for(let i=0;i<4;i++){
     const y=.006-i*.026;

@@ -866,9 +866,9 @@ function renderLab(t){
  if(lab.skeletal){
    const frame=Skeletal.sample(lab.soldier,labMode,labPhase);lab.dummy.visible=labMode==="slash";Skeletal.debug(lab.soldier,labDebug);
    lab.event=frame.contact?"target window":null;
-   const aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight),cam=lab.cam,half=1.39/labZoom;
+   const aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight),cam=lab.cam,half=1.50/labZoom;
    cam.left=-half*aspect;cam.right=-cam.left;cam.top=half;cam.bottom=-half;
-   cam.position.set(5*Math.cos(labAngle)*Math.cos(labTilt),.30+5*Math.sin(labTilt),.46+5*Math.sin(labAngle)*Math.cos(labTilt));cam.lookAt(0,.30,.46);cam.updateProjectionMatrix();
+   cam.position.set(5*Math.cos(labAngle)*Math.cos(labTilt),.35+5*Math.sin(labTilt),.46+5*Math.sin(labAngle)*Math.cos(labTilt));cam.lookAt(0,.35,.46);cam.updateProjectionMatrix();
    if(elapsed>0){lab.frameTimes.push(elapsed);if(lab.frameTimes.length>90)lab.frameTimes.shift()}
    if(t-lab.lastHud>=160||lab.hudMode!==labMode||lab.hudPhase!==labPhase&&labPaused){
      const list=lab.frameTimes.slice().sort((a,b)=>a-b);
