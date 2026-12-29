@@ -21,7 +21,7 @@ function hermite(a,b,c,d,t){
  velocity:(6*t2-6*t)*b+(3*t2-4*t+1)*m+(-6*t2+6*t)*c+(3*t2-2*t)*n};
 }
 function make(report,impact){
- const frames=report.frames,modern=["siege_v3","siege_v4","siege_v5","siege_v6"].includes(report.rules);
+ const frames=report.frames,modern=["siege_v3","siege_v4","siege_v5","siege_v6","siege_v7"].includes(report.rules);
  const towers=report.units.map((u,i)=>modern&&i>=report.deployed&&[3,8].includes(i-report.deployed));
  const tracks=report.units.map((u,i)=>{
   const points=frames.map(f=>f[0][i]),angles=[],shots=[],knockbacks=[];
@@ -29,7 +29,7 @@ function make(report,impact){
   for(let k=0;k<points.length-1;k++){
    const p=points[k],q=points[k+1],hits=frames[k+1][1],attack=hits.find(h=>h[0]===i),incoming=hits.find(h=>h[1]===i);
    const other=attack?attack[1]:incoming?incoming[0]:null;
-   const retreat=report.rules==="siege_v6"&&report.withdraw_at!==null&&k>=report.withdraw_at&&i<report.deployed;
+   const retreat=["siege_v6","siege_v7"].includes(report.rules)&&report.withdraw_at!==null&&k>=report.withdraw_at&&i<report.deployed;
    const target=other===null||retreat?null:frames[k][0][other];
    const dx=target?target[0]-p[0]:q[0]-p[0],dz=target?target[1]-p[1]:q[1]-p[1];
    if(p[2]>0&&Math.hypot(dx,dz)>.02)direction=Math.atan2(dx,dz);

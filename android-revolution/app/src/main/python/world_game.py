@@ -22,8 +22,8 @@ def legacy_initial():
 def roster_for(n):
     return [u[0] for u in default_formation(n)]
 
-def surviving_roster(report):
-    return [u[1] for u, pos in zip(report["units"][:report["deployed"]], report["frames"][-1][0]) if pos[2]>0]
+def surviving_roster(report, start=0, stop=None):
+    return [u[1] for u, pos in zip(report["units"][start:report["deployed"] if stop is None else stop], report["frames"][-1][0][start:report["deployed"] if stop is None else stop]) if pos[2]>0]
 
 def initial():
     return dict(legacy_initial(),version=3,reserve=[],royal=[])
@@ -65,13 +65,14 @@ def valid_legacy(s):
 def valid_report(report,tier,roster,old=False,prior=None):
     if type(report) is not dict:return False
     legacy_fields={"seed","units","frames","outcome","survivors","enemies","deployed","enemy_count"}
-    v6=report.get("rules")=="siege_v6"
+    v7=report.get("rules")=="siege_v7"
+    v6=v7 or report.get("rules")=="siege_v6"
     v5=v6 or report.get("rules")=="siege_v5"
     siege=v5 or report.get("rules") in ("siege_v1","siege_v2","siege_v3","siege_v4")
-    if set(report)!=(legacy_fields|{"rules","ram","guards","reason","withdraw_at"} if v6 else legacy_fields|{"rules","ram","guards"} if v5 else legacy_fields|{"rules"} if siege else legacy_fields) or (old and siege):return False
+    if set(report)!=(legacy_fields|{"rules","ram","guards","reason","withdraw_at"}|({"joined"} if v7 else set()) if v6 else legacy_fields|{"rules","ram","guards"} if v5 else legacy_fields|{"rules"} if siege else legacy_fields) or (old and siege):return False
     if any(type(report[k]) is not int for k in ("seed","survivors","enemies","deployed","enemy_count")):return False
     n,m=report["deployed"],report["enemy_count"]
-    if not 3<=n<=32 or not 6<=m<=(30 if siege else 16) or not 0<=report["survivors"]<=n or not 0<=report["enemies"]<=m or report["survivors"]!=len(roster) or report["outcome"] not in ("victory","defeat"):return False
+    if not 3<=n<=(64 if v7 else 32) or not 6<=m<=(30 if siege else 16) or not 0<=report["survivors"]<=n or not 0<=report["enemies"]<=m or report["survivors"]!=len(roster) or report["outcome"] not in ("victory","defeat"):return False
     if siege and (m!=(prior["enemy_count"] if prior else defender_count(n,tier)) or report["outcome"]=="victory" and (report["enemies"]!=0 or report["survivors"]==0)):return False
     units,frames=report["units"],report["frames"]
     if type(units) is not list or len(units)!=n+m or type(frames) is not list or not 2<=len(frames)<=(135 if v6 else 115 if v5 else 91 if siege else 37 if old else 61):return False
@@ -98,7 +99,16 @@ def valid_report(report,tier,roster,old=False,prior=None):
                 if any(p[2]!=max(0,a[0][i][2]-sum(d for _,j,d in b[1] if j==i)) for i,p in enumerate(b[0])):return False
                 if any(a[0][i][2]<=0 for i in g):return False
         if ram[0]!=(prior["ram"][-1] if prior else [0,0]) or guards[0] or frames[0][1]:return False
-        if any(p[2]!=units[i][2] for i,p in enumerate(frames[0][0][:n])):return False
+        if v7:
+            if not prior:return False
+            expected=[i for i,p in enumerate(prior["frames"][-1][0][:prior["deployed"]]) if p[2]>0]
+            if report["joined"]!=expected or any(type(i) is not int for i in report["joined"]):return False
+            split=n-len(expected)
+            if not 3<=split<=32:return False
+            if units[split:n]!=[prior["units"][i] for i in expected]:return False
+            if [p[2] for p in frames[0][0][split:n]]!=[prior["frames"][-1][0][i][2] for i in expected]:return False
+        else:split=n
+        if any(p[2]!=units[i][2] for i,p in enumerate(frames[0][0][:split])):return False
         if prior:
             if units[n:]!=prior["units"][prior["deployed"]:] or frames[0][0][n:]!=prior["frames"][-1][0][prior["deployed"]:]:return False
         elif any(p[2]!=units[i][2] for i,p in enumerate(frames[0][0])):return False
@@ -136,15 +146,22 @@ def valid(s):
     if r.get("stage")=="active":
         if set(r) not in ({"tier","stage","report"},{"tier","stage","report","first"}):return False
         report=r["report"];first=r.get("first")
-        if type(report) is not dict or report.get("rules")!="siege_v6":return False
+        if type(report) is not dict or report.get("rules") not in ("siege_v6","siege_v7"):return False
         if "first" in r and (type(first) is not dict or first.get("rules") not in ("siege_v5","siege_v6") or first.get("outcome")!="defeat" or not valid_report(first,r["tier"],s["roster"])):return False
         if not valid_report(report,r["tier"],surviving_roster(report),prior=first):return False
-        return [u[1] for u in report["units"][:report["deployed"]]]==(s["reserve"] if first else s["roster"])
+        return [u[1] for u in report["units"][:report["deployed"]]]==((s["reserve"]+s["roster"] if report.get("rules")=="siege_v7" else s["reserve"]) if first else s["roster"])
     if r.get("stage")!="report":return False
     if set(r)=={"tier","stage","report"}:
         return valid_report(r["report"],r["tier"],s["roster"])
     if set(r)!={"tier","stage","report","first"}:return False
     first=r["first"]
+    report=r["report"]
+    if type(report) is dict and report.get("rules")=="siege_v7":
+        if type(first) is not dict or first.get("rules") not in ("siege_v5","siege_v6") or first.get("outcome")!="defeat":return False
+        if not valid_report(first,r["tier"],surviving_roster(first)):return False
+        if not valid_report(report,r["tier"],surviving_roster(report),prior=first):return False
+        split=report["deployed"]-len(report["joined"])
+        return s["reserve"]==surviving_roster(report,0,split) and s["roster"]==surviving_roster(report,split)
     return (type(first) is dict and first.get("rules") in ("siege_v5","siege_v6") and first.get("outcome")=="defeat"
             and valid_report(first,r["tier"],s["roster"]) and type(r["report"]) is dict
             and r["report"].get("rules") in ("siege_v5","siege_v6") and valid_report(r["report"],r["tier"],s["reserve"],prior=first))
@@ -156,7 +173,11 @@ def can_reinforce(s):
 
 def settle(s):
     r=s["raid"];report=r["report"]
-    if "first" in r:s["reserve"]=surviving_roster(report)
+    if report.get("rules")=="siege_v7":
+        split=report["deployed"]-len(report["joined"])
+        s["reserve"]=surviving_roster(report,0,split)
+        s["roster"]=surviving_roster(report,split);s["troops"]=len(s["roster"])
+    elif "first" in r:s["reserve"]=surviving_roster(report)
     else:s["troops"]=report["survivors"];s["roster"]=surviving_roster(report)
     if report["outcome"]=="victory":
         s["victories"]+=1;s["gold"]=min(cap(s),s["gold"]+45+10*r["tier"])
@@ -287,7 +308,7 @@ class World:
             formation=[[role,i%8+2,i//8] for i,role in enumerate(s["reserve"])]
             s["food"]-=5
             interactive=req.get("interactive") is True or first.get("rules")=="siege_v6"
-            report=simulate(formation,tier,s["levels"]["forge"],randbits(32),siege=True,previous=first,flow=interactive)
+            report=simulate(formation,tier,s["levels"]["forge"],randbits(32),siege=True,previous=first,flow=interactive,join=interactive)
             s["raid"]={"tier":tier,"stage":"active" if interactive else "report","report":report,"first":first}
             if not interactive:settle(s)
             note="Reserve assault underway" if interactive else "Reserve assault resolved";effect="battle"

@@ -1,0 +1,7 @@
+# World Build 19 — Combat foundation and joined reserve
+- Build 18 repaired lineage: 09408f74a4eaf45a721b0d3b6e90ff6a3fcab01a.
+- Interactive combined siege report v7: reserve first, followed by ordered prior living indices; initial HP matches prior retreat endpoints. Defenders, ram, casualties and reward continuity retained. Settlement partitions living units back into their original rosters. Legacy v5/v6 reports remain readable; no extra wave. 64 maximum active regular troops, royal party remains noncombat.
+- 13 x 4 deployment slots, actual x=0 middle column in interactive siege. 32-trained-unit cap unchanged. Reserve reassembly can temporarily use five ranks to accommodate 64 across 13 columns.
+- When reinforcement is ordered before the rally completes, the survivors first finish gathering at their reserve slots; the whole force then marches. Prior survivors are not also instantiated as inactive actors. Noncombat ram crew are hidden on defeated report screens (they do not count as trained combatants).
+- Shared rig: grounded featured footwork, restrained whole-body recoil, contact approach, clearer pair isolation and guard blend. Developer-only Combat Lab uses the same rig and four preview modes, speed, pause, replay and orbit. A preview is not an authoritative raid outcome.
+- Retain frame budget profiles, effect options and gate-entry camera. No Phase Two/Three, signing changes or save resets. No claim of on-device visual quality, frame rate or thermal improvement before Android smoke.

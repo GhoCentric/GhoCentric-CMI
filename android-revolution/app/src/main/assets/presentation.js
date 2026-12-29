@@ -43,7 +43,9 @@ function highlights(report,casualties,roundMs,limit=3,minStart=1650){
      if(external)continue;
      const mx=(p[a][0]+p[b][0])/2,mz=(p[a][1]+p[b][1])/2;
      const nearby=p.filter((u,i)=>i!==a&&i!==b&&u[2]>0&&Math.hypot(u[0]-mx,u[1]-mz)<1.45).length;
-     if(nearby>1)continue;
+     if(nearby>0)continue;
+     const crowded=q.some((u,i)=>i!==a&&i!==b&&u[2]>0&&Math.hypot(u[0]-(q[a][0]+q[b][0])/2,u[1]-(q[a][1]+q[b][1])/2)<1.25);
+     if(crowded)continue;
      const pairHit=h=>(h[0]===a&&h[1]===b||h[0]===b&&h[1]===a);
      const touches=h=>[a,b].includes(h[0])||[a,b].includes(h[1]);
      const rounds=[k-1,k,k+1].filter(r=>{const hs=report.frames[r+1]?.[1]??[];return hs.some(pairHit)&&!hs.some(h=>touches(h)&&!pairHit(h));});

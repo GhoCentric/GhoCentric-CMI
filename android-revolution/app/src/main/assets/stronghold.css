@@ -72,3 +72,5 @@ small{color:#c5c7aa}
  #battle .troop-card{min-width:42px}
  #battle #beginBattle,#battle #retreat{padding:5px 8px;min-height:38px}
 }
+
+#labPanel{position:absolute;z-index:30;bottom:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:96vw;padding:8px 12px;border:1px solid #8d8054;background:#203329ed;border-radius:12px;text-align:center;color:#e5d2a2}#labPanel b,#labPanel small{display:block}#labPanel div{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-top:4px}#labPanel button{padding:6px 10px;min-height:32px;font-size:12px}#labPanel[hidden]{display:none}

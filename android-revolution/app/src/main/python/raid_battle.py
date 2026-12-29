@@ -8,7 +8,7 @@ from copy import deepcopy
 # hp, attack, defense, distance, movement
 STATS = {"infantry": (15, 6, 2, 1.8, 1.15), "shield": (21, 4, 4, 1.6, 1.05),
          "archer": (10, 5, 1, 6.5, .85), "cavalry": (17, 7, 2, 2.0, 2.75)}
-COLS, ROWS = 12, 4
+COLS, ROWS = 13, 4
 COL_STEP, ROW_STEP = 1.80, 1.70
 ARCHER_RECOVERY = 3
 TOWER_HEIGHT = 5.635
@@ -54,13 +54,18 @@ def engagement_anchor(i, j, units, central):
 RAM_DISTANCE = 20
 RAM_STRIKES = 3
 
-def simulate(formation, tier, forge, seed, *, siege=False, previous=None, flow=False):
+def simulate(formation, tier, forge, seed, *, siege=False, previous=None, flow=False, join=False):
     """Legacy v4 remains callable; v5 adds a committed siege track and carryover.
     The second wave keeps every defender slot, including the dead.
     """
     if previous is not None and not siege:
         raise ValueError("carryover requires siege rules")
     if flow and not siege:raise ValueError("flow requires siege")
+    if join and (not flow or previous is None):raise ValueError("combined assault requires a prior interactive siege")
+    joined=[i for i,p in enumerate(previous["frames"][-1][0][:previous["deployed"]]) if p[2]>0] if join else []
+    if join:
+        roles=[u[0] for u in formation]+[previous["units"][i][1] for i in joined]
+        formation=[[role,i%13,i//13] for i,role in enumerate(roles)]
     rng=Random(seed)
     # Terrain positions in world coordinates; friendly front starts at z=4.
     count=len(formation); enemy_count=previous["enemy_count"] if previous else defender_count(count,tier)
@@ -69,12 +74,15 @@ def simulate(formation, tier, forge, seed, *, siege=False, previous=None, flow=F
     for side, squad in enumerate((formation,enemy_formation)):
         for role,col,row in squad:
             hp,attack,defense,reach,speed=STATS[role]
-            units.append(dict(side=side, role=role,x=(col-5.5)*COL_STEP,
+            units.append(dict(side=side, role=role,x=(col-(6 if flow and side==0 else 5.5))*COL_STEP,
                               z=(4+row*ROW_STEP)*(1 if side==0 else -1),
                               hp=hp,maxhp=hp,attack=attack+(forge-1 if side==0 else (tier-1)//2),
                               defense=defense,reach=reach,speed=speed))
     for j,k in enumerate(wall_slots(enemy_count)):
         u=units[count+k];u.update(x=(-TOWER_X if j==0 else TOWER_X),z=-12.0,wall=True)
+    if join:
+        for i, prior_i in enumerate(joined, count-len(joined)):
+            units[i]["hp"]=previous["frames"][-1][0][prior_i][2]
     if previous:
         last=previous["frames"][-1][0][previous["deployed"]:]
         for j,(x,z,hp) in enumerate(last):
@@ -363,10 +371,11 @@ def simulate(formation, tier, forge, seed, *, siege=False, previous=None, flow=F
                     u["x"]+=dx/dist*step;u["z"]+=dz/dist*step
             advance_ram(ram,units,count,enemy_count)
             frames.append(frame([]));ram_track.append(ram[:]);guard_track.append([i for i in survivors_idx if units[i]["role"]=="shield"])
-    result=dict(rules="siege_v6" if flow else "siege_v5" if siege else "siege_v4",seed=seed, units=[[u["side"],u["role"],u["maxhp"]] for u in units],
+    result=dict(rules="siege_v7" if join else "siege_v6" if flow else "siege_v5" if siege else "siege_v4",seed=seed, units=[[u["side"],u["role"],u["maxhp"]] for u in units],
                 frames=frames, outcome=outcome, survivors=survivors, enemies=remaining,
                 deployed=count, enemy_count=enemy_count)
     if siege:result.update(ram=ram_track,guards=guard_track)
+    if join:result["joined"]=joined
     if flow:
         result.update(reason=reason,withdraw_at=None)
         if retreat_at is not None:return withdraw_report(result,retreat_at,tier,reason)
@@ -376,7 +385,7 @@ def withdraw_report(report, at, tier, reason="ordered"):
     """Branch at a completed frame. Surviving defenders hold the field and
     may strike fleeing units within reach; ram progress freezes. No new units,
     healing, or replayed future damage. All retreat endpoints are persisted."""
-    if report.get("rules")!="siege_v6" or type(at) is not int or not 0<=at<len(report["frames"]):
+    if report.get("rules") not in ("siege_v6","siege_v7") or type(at) is not int or not 0<=at<len(report["frames"]):
         raise ValueError("invalid withdrawal frame")
     n=report["deployed"]; units=report["units"]
     result=deepcopy(report)

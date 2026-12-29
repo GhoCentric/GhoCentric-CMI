@@ -189,6 +189,9 @@ function pose(r,o){
  r.poseRevision=(r.poseRevision??0)+1;
  const {role}=r,mounted=role==="cavalry",t=o.t??0,step=o.step??0,fall=o.fall??0,hit=o.hit??0,attacking=!!o.contact,style=o.style??"diagonal";
  const phase=choreoTime(t,o.variant??0);
+ // Featured two-beat footwork: the lead foot settles before contact, stays
+ // planted across impact, then returns to guard. No root-scale exaggeration.
+ const footPlant=smooth((t-.06)/.24)*(1-smooth((t-.78)/.22));
  const paired=o.featured?1:0,flow=o.flow?1:0;
  const [crouch,lean,twist,plant]=featuredBody(o.featureKind,phase);
  const swing=attacking?smooth((phase-.14)/.48)*(1-smooth((phase-.69)/.31)):0;
@@ -198,12 +201,12 @@ function pose(r,o){
  const posture=seated?o.casualty:null,settle=posture?smooth(fall):0;
  const idle=o.idle??0,breath=Math.sin(idle*.0021+(o.identity??0)*2.17),shift=Math.sin(idle*.00093+(o.identity??0)*1.37);
  const relaxed=o.idle===undefined?0:(1-Math.min(1,Math.abs(step)))*(attacking?0:1)*(fall>0&&!posture?0:1);
- const upright=.745-crouch+(mounted?.055:0)-strike*(.10+.045*paired+.045*flow)-wind*(.035+.025*paired+.025*flow)+.012*breath*relaxed;
+ const upright=.745-crouch-(paired&&!mounted?.075*footPlant:0)+(mounted?.055:0)-strike*(.10+.045*paired+.045*flow)-wind*(.035+.025*paired+.025*flow)+.012*breath*relaxed;
  const reaction=o.reaction??0,recoil=hit*.14+reaction*.055, pelvis=upright+(posture==="sit"?.24-upright:posture==="kneel"?.39-upright:0)*settle;
  const bend=(attacking?strike*(.17+.065*paired+.09*flow)-wind*(.06+.045*flow):0)+lean;
  const chest=V(.018*shift*relaxed,pelvis+.27-recoil*.14+.018*breath*relaxed,bend-recoil*.24);
  r.body.position.set(0,(mounted?.64:0)*(1-fall)+fall*.10,0);
- r.body.rotation.set(posture==="sit"?-.29*settle:posture==="kneel"?.23*settle:-.19*hit,0,posture?0:(o.fallSide??1)*1.51*fall);
+ r.body.rotation.set(posture==="sit"?-.29*settle:posture==="kneel"?.23*settle:-(paired?.075:.19)*hit,0,posture?0:(o.fallSide??1)*1.51*fall);
  if(posture)r.body.position.y=0;
  r.head.visible=!(o.casualty==="execution"&&fall>.05);
  r.lostHead.visible=!r.head.visible;
@@ -232,6 +235,12 @@ function pose(r,o){
   const lead=style==="horizontal"?1:-1;
   const foot=mounted?V(sign*.27,.30,-.08):
     V(sign*(.15+.06*strike),.085+Math.max(0,sign*step)*.12+(sign===lead&&wind>.05?.04*wind:0),sign*step*.23-sign*.075+(sign===lead?.36+.09*flow:-.10-.04*flow)*strike+(sign===lead?plant:-plant*.3));
+  if(paired&&!mounted&&fall===0){
+    foot.set(sign*.18,.085, -sign*.10+(sign===lead?.24:-.06)*footPlant);
+    // Grounded ankles must remain within the two-bone leg reach.
+    const dx=foot.x-hip.x,dz=foot.z-hip.z,limit=Math.sqrt(Math.max(0,.671**2-(hip.y-foot.y)**2)),d=Math.hypot(dx,dz);
+    if(d>limit&&d>0){foot.x=hip.x+dx*limit/d;foot.z=hip.z+dz*limit/d;}
+  }
   if(posture)foot.lerp(posture==="sit"?V(sign*.17,.085,sign===1?.55:.30):V(sign*.15,.085,sign===1?.42:-.29),settle);
   const leg=solve(hip,foot,V(0,0,1),.337,.337);
   const l=r.legs[i];link(l.upper,leg.origin,leg.joint);link(l.lower,leg.joint,leg.end);l.knee.position.copy(leg.joint);l.boot.position.copy(leg.end).add(V(0,-.035,.055));
@@ -250,7 +259,7 @@ function pose(r,o){
  if(o.bash&&role==="shield"){
    const punch=smooth((phase-.12)/.50)*(1-smooth((phase-.65)/.35));left=ls.clone().add(V(-.035,-.09,.10+.47*punch));right=rs.clone().add(V(.16,-.24,-.17));axis=V(.24,.75,-.33).normalize();
  }
- else if(o.guard&&!attacking&&role!=="archer"&&!o.routed){right=rs.clone().add(V(-.09,-.13,.36));axis=V(-.80,.53,.16).normalize()}
+ else if(o.guard&&!attacking&&role!=="archer"&&!o.routed){const weight=clamp(o.guard,0,1);right.lerp(rs.clone().add(V(-.09,-.13,.36)),weight);axis.lerp(V(-.80,.53,.16).normalize(),weight).normalize()}
  if(o.routed&&!mounted&&!attacking&&fall===0){right=rs.clone().add(V(.10,-.29,-.08-step*.10));left=ls.clone().add(V(-.04,-.22,.13+step*.14));axis=V(.2,.52,-.8).normalize()}
  if(reaction>0&&!attacking&&!posture&&fall<.1){
    left.add(V(-.035*reaction,.065*reaction,-.11*reaction));

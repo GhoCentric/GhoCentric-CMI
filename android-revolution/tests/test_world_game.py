@@ -144,7 +144,7 @@ class WorldTests(unittest.TestCase):
         self.assertTrue(valid_formation(f,32))
         f[0][1:]=[11,3]
         self.assertTrue(valid_formation(f,32))
-        invalid=[u[:] for u in f];invalid[0][1]=12
+        invalid=[u[:] for u in f];invalid[0][1]=13
         self.assertFalse(valid_formation(invalid,32))
         invalid[0][1]=-1
         self.assertFalse(valid_formation(invalid,32))
@@ -412,14 +412,50 @@ class WorldTests(unittest.TestCase):
         with patch("world_game.randbits",return_value=12345):
             c=self.ok("raid:reinforce",interactive=True)
         second=c["state"]["raid"]["report"]
-        self.assertEqual(second["frames"][0][0][32:],first["frames"][-1][0][32:]);self.assertEqual(second["ram"][0],first["ram"][-1])
+        self.assertEqual(second["deployed"],32+first["survivors"])
+        self.assertEqual(second["frames"][0][0][second["deployed"]:],first["frames"][-1][0][32:]);self.assertEqual(second["ram"][0],first["ram"][-1])
+        self.assertEqual([p[2] for p in second["frames"][0][0][32:second["deployed"]]],[first["frames"][-1][0][i][2] for i in second["joined"]])
+        self.assertEqual(second["joined"],[i for i,p in enumerate(first["frames"][-1][0][:32]) if p[2]>0])
+        self.assertEqual([u[1] for u in second["units"][32:second["deployed"]]],b["state"]["roster"])
+        from copy import deepcopy
+        corrupt=deepcopy(c["state"]);corrupt["raid"]["report"]["joined"][0]=-1;self.assertFalse(valid(corrupt))
+        self.assertEqual(World(self.path).state,c["state"])
         self.assertEqual(c["state"]["reserve"],roster_for(32));self.assertEqual(c["state"]["victories"],0)
         d=self.ok("raid:complete");self.assertEqual(d["state"]["raid"]["stage"],"report")
         self.assertEqual(d["state"]["victories"],int(second["outcome"]=="victory"))
-        self.assertEqual(d["state"]["roster"],b["state"]["roster"]);self.assertEqual(d["state"]["royal"],["knight"])
+        self.assertEqual(d["state"]["roster"],[u[1] for i,u in enumerate(second["units"]) if 32<=i<second["deployed"] and second["frames"][-1][0][i][2]>0]);self.assertEqual(d["state"]["royal"],["knight"])
+        self.assertEqual(d["state"]["troops"]+len(d["state"]["reserve"]),second["survivors"])
         self.assertFalse(d["can_reinforce"]);self.assertFalse(self.call("raid:complete")["ok"])
         self.assertEqual(World(self.path).state,d["state"])
         print("V6_WITHDRAWAL=PASS saved pending plan, invalid requests atomic, carried wounds/deaths/ram, single reward")
+
+    def test_build19_center_and_full_combined_roster(self):
+        from world_game import valid, roster_for
+        f=default_formation(32);f[0][1:]=[6,3]
+        # ensure unique center tile
+        for u in f[1:]:
+            if u[1:]==[6,3]:u[1:]=[12,3]
+        self.assertTrue(valid_formation(f,32))
+        r=simulate(f,5,5,12345,siege=True,flow=True)
+        self.assertEqual(r["frames"][0][0][0][0],0)
+        s=self.w.state;s.update(troops=32,roster=roster_for(32),reserve=roster_for(32),royal=["knight"],food=100)
+        s["levels"].update(keep=5,barracks=5,forge=5)
+        f=self.ok("raid:start")["formation"]
+        with patch("world_game.randbits",return_value=12345):
+            self.ok("raid:battle",formation=f,interactive=True)
+            a=self.ok("raid:withdraw",frame=0)
+            b=self.ok("raid:reinforce",interactive=True)
+        first=a["state"]["raid"]["report"];r=b["state"]["raid"]["report"]
+        self.assertEqual(first["survivors"],32)
+        self.assertEqual(r["deployed"],64)
+        self.assertEqual(len(r["joined"]),32)
+        self.assertTrue(any(i>=32 and i<64 for frame in r["frames"] for i,j,d in frame[1]),"joined soldiers must actually fight")
+        self.assertTrue(valid(b["state"]))
+        c=self.ok("raid:complete")
+        self.assertEqual(c["state"]["troops"]+len(c["state"]["reserve"]),r["survivors"])
+        self.assertEqual(c["state"]["royal"],["knight"])
+        self.assertTrue(valid(c["state"]))
+        self.assertFalse(c["can_reinforce"])
 
     def test_v6_withdraw_during_reserve_forces_return(self):
         from world_game import roster_for

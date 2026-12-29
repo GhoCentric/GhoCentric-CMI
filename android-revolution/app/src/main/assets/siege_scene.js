@@ -6,7 +6,7 @@ const GATE_Z=-11.5,RAM_START=11,RAM_END=-8.75;
 // Fixed-step path; casualties change target speed, never interpolate the ram to a deadline.
 const STEP_MS=50, MAX_SPEED=1.85, DIST=RAM_START-RAM_END;
 function timeline(report,roundMs,impact,entryCount=report.survivors,entryDuration=null){
- if(["siege_v5","siege_v6"].includes(report.rules)){
+ if(["siege_v5","siege_v6","siege_v7"].includes(report.rules)){
    const track=report.ram,fieldEnd=(track.length-1)*roundMs;
    const time=predicate=>{const i=track.findIndex(predicate);return i<0?Infinity:i*roundMs};
    const hit=time(p=>p[1]>0),open=time(p=>p[1]===3),cleared=report.outcome==="victory";
