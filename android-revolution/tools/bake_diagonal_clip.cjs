@@ -1,4 +1,4 @@
-// Original approved diagonal preview: bake offline only, no runtime IK.
+// Build 29: bounded-grip diagonal cut, authored offline; no runtime IK.
 const fs=require("node:fs"),path=require("node:path");
 const root=path.join(__dirname,"../app/src/main/assets/"),T=require(root+"vendor/three.min.js"),M=require(root+"swordplay.js")(T),D=require(root+"skeletal_clips.js"),S=require(root+"skeletal_lab.js")(T,M,D);
 const r=S.create(new T.Scene()),B=r.bones,V=(a=[])=>new T.Vector3(...a),Q=(x,y,z)=>new T.Quaternion().setFromEuler(new T.Euler(x,y,z,"YXZ")),quat=()=>new T.Quaternion();
@@ -29,13 +29,14 @@ const arms=[
  [.25,.59,1.33,-.19, .46,1.18,-.21, .30,.93,-.22],
  [.33,.62,1.36,-.18, .47,1.22,-.20, .28,.94,-.17],
  [.40,.58,1.30,.22, .42,1.17,.04, .55,.80,.20],
- [.46,.38,1.09,.63, .34,.87,.34, .67,.30,.68],
- [.51,.06,.88,.76, .18,.81,.46, -.08,-.46,.88],
- [.57,-.28,.77,.68, .01,.80,.44, -.65,-.54,.53],
- [.65,-.39,.74,.32, -.12,.76,.25, -.78,-.44,.45],
- [.69,-.37,.74,.28, -.13,.76,.22, -.82,-.48,.32],
- [.82,-.13,.72,.30, -.02,.78,.13, -.75,-.43,.50],
- [.91,.18,.64,.26, .25,.80,.04, .51,-.25,.75],
+ [.46,.39,.95,.56, .37,1.04,.36, .75,.25,.61],
+ [.50,.12,.70,.62, .25,.95,.42, -.12,-.04,.99],
+ [.57,-.25,.69,.59, .01,.92,.43, -.76,-.32,.55],
+ [.65,-.36,.70,.37, -.12,.78,.27, -.83,-.33,.44],
+ [.69,-.32,.70,.35, -.12,.76,.25, -.90,-.25,.28],
+ [.81,-.17,.68,.13, -.02,.79,.04, -.70,.70,-.10],
+ [.87,.00,.66,.15, .11,.80,.01, .00,1.0,-.10],
+ [.93,.25,.61,.17, .20,.80,-.02, .48,.74,.40],
  [1,.34,.61,.23, .31,.81,-.01, .15,.44,.88]
 ];
 // Free hand follows the chest, rather than a world-space point that
@@ -46,7 +47,7 @@ const off=[
  [.84,-.300,-.385,.035], [1,-.300,-.385,.055]
 ];
 const left=V([-.185,.075,.185]),right=V([.203,.075,-.14]);
-let footClamp=0,armClamp=0,offClamp=0;
+let footClamp=0,offClamp=0;
 function solve(origin,goal,guide,l1,l2){
  const axis=goal.clone().sub(origin),raw=axis.length();let d=T.MathUtils.clamp(raw,Math.abs(l1-l2)+.002,l1+l2-.006);
  axis.normalize();const w=origin.clone().addScaledVector(axis,d),a=(l1*l1-l2*l2+d*d)/(2*d),h=Math.sqrt(l1*l1-a*a),bend=guide.clone().addScaledVector(axis,-guide.dot(axis));if(bend.length()<.005)throw Error("singular bend");bend.normalize();return {axis,w,a,h,bend,clamped:Math.abs(raw-d)>1e-6};
@@ -68,49 +69,113 @@ function poseBody(t){
  const goal=B.spine.localToWorld(V(track(off,t)));
  offClamp+=posePair(B.armL,B.elbowL,B.handL,goal,V([-.09,-1,-.67]).applyQuaternion(B.spine.getWorldQuaternion(quat())),S.lengths.upperArm,S.lengths.forearm,null)?1:0;
 }
-const n=210,layers=[],baseFrames=[],armNames=["armR","elbowR","handR"];
+const n=210,layers=[],anchorIndices=[],baseFrames=[],armNames=["armR","elbowR","handR"];
 function capture(){return [...B.pelvis.position.toArray(),...S.names.flatMap(x=>B[x].quaternion.toArray())]}
+const offsets=[0,-.08,.08,-.16,.16],twistLimit=1.40,angleLimit=.37;
+// Exact accepted Build 28 diagonal guard, in the authoring right-side
+// coordinate convention. Retain it at both ends of the new swing.
+const guardArm=[-.0261825,-.0086335,.1033814,.9942596,-.3885499,.1287523,-.0549301,.9107329,.8249578,0,0,.5651943];
 for(let i=0;i<=n;i++){
  const t=i/n;S.sample(r,"slash",0);poseBody(t);
- const spineInv=B.spine.getWorldQuaternion(quat()).invert(),origin=B.armR.getWorldPosition(V()),row=track(arms,t),goal=V(row.slice(0,3)),elbowGuide=V(row.slice(3,6)),blade=V(row.slice(6,9)).normalize(),s=solve(origin,goal,V([0,-1,0]),S.lengths.upperArm,S.lengths.forearm);
- armClamp+=s.clamped?1:0;baseFrames.push(capture());
- const candidates=[];
- for(let k=-32;k<32;k++){
-  const angle=k*Math.PI/32,bend=s.bend.clone().applyAxisAngle(s.axis,angle),joint=origin.clone().addScaledVector(s.axis,s.a).addScaledVector(bend,s.h),upperDir=joint.clone().sub(origin).normalize(),fore=s.w.clone().sub(joint).normalize();
-  // Upper-arm roll follows the elbow hinge, not the previous cut's arbitrary rotation.
-  const normal=s.axis.clone().cross(bend).normalize(),uy=upperDir.clone().negate(),uz=normal.clone().cross(uy).normalize();
-  const upperQ=quat().setFromRotationMatrix(new T.Matrix4().makeBasis(normal,uy,uz));
-  const z=blade.clone().addScaledVector(fore,-blade.dot(fore)),y=fore.clone().negate();if(z.length()<.01)continue;z.normalize();const x=y.clone().cross(z).normalize(),lowerQ=quat().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
-  const requestedTilt=Math.asin(T.MathUtils.clamp(fore.dot(blade),-1,1)),limited=T.MathUtils.clamp(requestedTilt,-.44,.44);
-  const actualBlade=z.clone().multiplyScalar(Math.cos(limited)).addScaledVector(fore,Math.sin(limited));
-  const palm=fore.clone().addScaledVector(actualBlade,-fore.dot(actualBlade)).normalize(),gx=actualBlade.clone().cross(palm).normalize(),handQ=quat().setFromRotationMatrix(new T.Matrix4().makeBasis(gx,actualBlade,palm));
-  const qs=[spineInv.clone().multiply(upperQ),upperQ.clone().invert().multiply(lowerQ),lowerQ.clone().invert().multiply(handQ)],tilt=palm.angleTo(fore);
-  const localElbow=B.spine.worldToLocal(joint.clone()),intrusion=Math.max(0,.20-localElbow.x)*Math.max(0,1-Math.abs(localElbow.z)/.25);
-  const twist=x.angleTo(normal),error=actualBlade.angleTo(blade);
-  const tipY=s.w.y+.055*palm.y+.93*actualBlade.y;
-  // Keep the visual sword tip out of the floor throughout drive and recovery.
-  if(tipY<.10)continue;
-  let cost=20*joint.distanceToSquared(elbowGuide)+12*intrusion**2+7*error**2+.40*tilt**2+.08*twist**2;
-  candidates.push({qs,cost,tilt});
- }layers.push(candidates);
+ const spineInv=B.spine.getWorldQuaternion(quat()).invert(),origin=B.armR.getWorldPosition(V()),row=track(arms,t),goal=V(row.slice(0,3)),elbowGuide=V(row.slice(3,6)),blade=V(row.slice(6,9)).normalize();
+ baseFrames.push(capture());if(i%5!==0&&i!==n)continue;anchorIndices.push(i);const candidates=[];
+ const clearance=[["kneeL",.19],["kneeR",.19],["head",.26],["spine",.26],["pelvis",.26]].map(([name,min])=>[B[name].getWorldPosition(V()),min]);
+ if(i===0||i===n){
+  layers.push([{qs:[0,4,8].map(k=>quat().fromArray(guardArm,k).normalize()),cost:0}]);continue;
+ }
+ // Search a small wrist neighborhood and both reasonable elbow planes. The
+ // blade no longer determines an unrestricted forearm roll.
+ for(const dx of offsets)for(const dy of offsets)for(const dz of offsets){
+  const target=goal.clone().add(V([dx,dy,dz]));
+  const distance=target.distanceTo(origin);
+  if(distance>S.lengths.upperArm+S.lengths.forearm-.006||distance<.16)continue;
+  if(t>=.45&&t<=.66&&distance<.415)continue;
+  const s=solve(origin,target,V([0,-1,0]),S.lengths.upperArm,S.lengths.forearm);
+  for(let k=-24;k<24;k++){
+   const bend=s.bend.clone().applyAxisAngle(s.axis,k*Math.PI/24),joint=origin.clone().addScaledVector(s.axis,s.a).addScaledVector(bend,s.h),upperDir=joint.clone().sub(origin).normalize(),fore=s.w.clone().sub(joint).normalize();
+   const normal=s.axis.clone().cross(bend).normalize(),uy=upperDir.clone().negate(),uz=normal.clone().cross(uy).normalize();
+   const upperQ=quat().setFromRotationMatrix(new T.Matrix4().makeBasis(normal,uy,uz));
+   const y=fore.clone().negate(),side=blade.clone().addScaledVector(fore,-blade.dot(fore));if(side.lengthSq()<.0001)continue;side.normalize();
+   const desiredX=y.clone().cross(side).normalize();
+   const roll=Math.atan2(y.dot(normal.clone().cross(desiredX)),normal.dot(desiredX));
+   for(const bounded of [...new Set([T.MathUtils.clamp(roll,-twistLimit,twistLimit),-twistLimit,0,twistLimit])]){
+   const x=normal.clone().applyAxisAngle(y,bounded),z=x.clone().cross(y).normalize();
+   const lowerQ=quat().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
+   const requestedTilt=Math.atan2(fore.dot(blade),z.dot(blade)),limited=T.MathUtils.clamp(requestedTilt,-angleLimit,angleLimit);
+   const actualBlade=z.clone().multiplyScalar(Math.cos(limited)).addScaledVector(fore,Math.sin(limited));
+   const palm=fore.clone().addScaledVector(actualBlade,-fore.dot(actualBlade)).normalize(),gx=actualBlade.clone().cross(palm).normalize(),handQ=quat().setFromRotationMatrix(new T.Matrix4().makeBasis(gx,actualBlade,palm));
+   const qs=[spineInv.clone().multiply(upperQ),upperQ.clone().invert().multiply(lowerQ),lowerQ.clone().invert().multiply(handQ)],tilt=palm.angleTo(fore);
+   const localElbow=B.spine.worldToLocal(joint.clone()),localW=B.spine.worldToLocal(s.w.clone());
+   const intrusion=Math.max(0,.20-localElbow.x)*Math.max(0,1-Math.abs(localElbow.z)/.28);
+   if(localElbow.x<.14&&Math.abs(localElbow.z)<.23||Math.abs(localW.x)<.18&&Math.abs(localW.z)<.23)continue;
+   const tip=s.w.clone().addScaledVector(palm,.055).addScaledVector(actualBlade,.93);
+   if(tip.y<.10)continue;
+   const error=actualBlade.angleTo(blade),tipGoal=goal.clone().addScaledVector(blade,.93);
+   const start=s.w.clone().addScaledVector(palm,.055).addScaledVector(actualBlade,.085);
+   const pad=V([0,.70,1.16]),seg=tip.clone().sub(start);
+   const near=start.clone().addScaledVector(seg,T.MathUtils.clamp(pad.clone().sub(start).dot(seg)/seg.lengthSq(),0,1));
+   const selfCost=clearance.reduce((cost,[center,min])=>{
+    const near=start.clone().addScaledVector(seg,T.MathUtils.clamp(center.clone().sub(start).dot(seg)/seg.lengthSq(),0,1));
+    return cost+400*Math.max(0,min-near.distanceTo(center))**2;
+   },0);
+   const contactDist=near.distanceTo(pad),late=t>.72&&t<.97?Math.max(0,.38-contactDist)**2*1400:0;
+   // Exact through-target beat must actually reach the pad; drive may change
+   // direction slightly to accommodate the new anatomy.
+   const contactCost=t>=.49&&t<=.51?150*contactDist**2:0;
+   const cost=20*s.w.distanceToSquared(goal)+15*joint.distanceToSquared(elbowGuide)+20*intrusion**2+6*tip.distanceToSquared(tipGoal)+4*error**2+.35*tilt**2+.22*bounded**2+late+contactCost+selfCost;
+   candidates.push({qs,cost,bucket:[dx,dy,dz,Math.sign(bounded),Math.floor(k/8)].join()});
+   }
+  }
+ }
+ if(!candidates.length)throw Error("No anatomical grip candidate at "+t);
+ candidates.sort((a,b)=>a.cost-b.cost);
+ // Keep alternatives across the elbow/hand neighborhood to avoid a local
+ // cost optimum producing a sudden flip when the sword changes direction.
+ const buckets=new Map(),diverse=[];
+ for(const c of candidates){const count=buckets.get(c.bucket)||0;if(count>=1)continue;buckets.set(c.bucket,count+1);diverse.push(c);if(diverse.length>=350)break}
+ layers.push(diverse);
 }
-const first=layers[0].reduce((a,b)=>a.cost<b.cost?a:b);
+const first=layers[0][0];
 for(const c of layers[0])c.total=c===first?c.cost:Infinity;
 for(let i=1;i<layers.length;i++)for(const c of layers[i]){
  let best=Infinity,pick=null;for(const p of layers[i-1]){
-  const v=p.total+c.cost+45*p.qs[0].angleTo(c.qs[0])**2+45*p.qs[1].angleTo(c.qs[1])**2+15*p.qs[2].angleTo(c.qs[2])**2;if(v<best){best=v;pick=p}
+  const v=p.total+c.cost+24*p.qs[0].angleTo(c.qs[0])**2+32*p.qs[1].angleTo(c.qs[1])**2+12*p.qs[2].angleTo(c.qs[2])**2;if(v<best){best=v;pick=p}
  }c.total=best;c.prev=pick;
 }
-const chosen=[];let c=layers.at(-1).reduce((a,b)=>a.qs[0].angleTo(first.qs[0])<b.qs[0].angleTo(first.qs[0])?a:b);for(;c;c=c.prev)chosen.unshift(c);
-let maxTilt=0,maxJump=[0,0,0];for(let i=0;i<=n;i++){
- const row=baseFrames[i];for(let k=0;k<3;k++){let o=3+4*S.names.indexOf(armNames[k]);row.splice(o,4,...chosen[i].qs[k].toArray());if(i)maxJump[k]=Math.max(maxJump[k],chosen[i-1].qs[k].angleTo(chosen[i].qs[k])*180/Math.PI)}maxTilt=Math.max(maxTilt,chosen[i].tilt*180/Math.PI);
+const anchors=[];let c=layers.at(-1)[0];for(;c;c=c.prev)anchors.unshift(c);
+if(anchors.length!==anchorIndices.length)throw Error("Incomplete grip track");
+// Keep every local quaternion on a continuous hemisphere. Normalized
+// cubic interpolation across authored keys removes velocity steps at the
+// 5-sample key boundaries; the runtime still plays ordinary baked samples.
+for(let i=1;i<anchors.length;i++)for(let k=0;k<3;k++){
+ const q=anchors[i].qs[k];if(q.dot(anchors[i-1].qs[k])<0)q.set(-q.x,-q.y,-q.z,-q.w);
+}
+function smoothArm(k,j,w){
+ const a=anchors[k].qs[j].toArray(),b=anchors[k+1].qs[j].toArray(),
+  prev=anchors[Math.max(0,k-1)].qs[j].toArray(),next=anchors[Math.min(anchors.length-1,k+2)].qs[j].toArray();
+ const z=w*w,z3=z*w;
+ return quat().fromArray(a.map((v,i)=>{
+  const m=k===0?0:(b[i]-prev[i])*.5,n=k+1===anchors.length-1?0:(next[i]-a[i])*.5;
+  return (2*z3-3*z+1)*v+(z3-2*z+w)*m+(-2*z3+3*z)*b[i]+(z3-z)*n;
+ })).normalize();
+}
+const chosen=[];
+for(let i=0;i<=n;i++){
+ const k=Math.min(anchors.length-2,Math.floor(i/5)),w=(i-anchorIndices[k])/(anchorIndices[k+1]-anchorIndices[k]);
+ chosen.push(anchors[k].qs.map((q,j)=>smoothArm(k,j,w)));
+}
+let maxJump=[0,0,0];for(let i=0;i<=n;i++){
+ const row=baseFrames[i];for(let k=0;k<3;k++){let o=3+4*S.names.indexOf(armNames[k]);row.splice(o,4,...chosen[i][k].toArray());if(i)maxJump[k]=Math.max(maxJump[k],chosen[i-1][k].angleTo(chosen[i][k])*180/Math.PI)}
  const newRow=[-row[0],row[1],row[2]];
  for(const name of S.names){const source=name.endsWith("L")?name.slice(0,-1)+"R":name.endsWith("R")?name.slice(0,-1)+"L":name;const o=3+4*S.names.indexOf(source),[x,y,z,w]=row.slice(o,o+4);newRow.push(x,-y,-z,w)}
  if(i)for(let k=3;k<newRow.length;k+=4)if(newRow.slice(k,k+4).reduce((s,v,j)=>s+v*data.frames[i-1][k+j],0)<0)for(let j=0;j<4;j++)newRow[k+j]*=-1;
  data.frames.push(newRow);
 }
-if(armClamp||offClamp||footClamp||maxTilt>26||Math.max(...maxJump)>18)throw Error(JSON.stringify({armClamp,offClamp,footClamp,maxTilt,maxJump}));
+if(offClamp||footClamp||Math.max(...maxJump)>9)throw Error(JSON.stringify({offClamp,footClamp,maxJump}));
 data.frames=data.frames.map(row=>row.map(x=>Math.round(x*1e7)/1e7));
+for(const i of [0,n])for(let j=0;j<12;j++){const sign=j%4===1||j%4===2?-1:1;const k=15+j;data.frames[i][k]=guardArm[j]*sign;}
+// Choose the same representation at the final arm keys as the preceding sample.
+for(let k=15;k<27;k+=4)if(data.frames[n].slice(k,k+4).reduce((s,v,j)=>s+v*data.frames[n-1][k+j],0)<0)for(let j=0;j<4;j++)data.frames[n][k+j]*=-1;
 S.setHand(r,"L");
 data.blade=data.frames.map((row,i)=>{S.sampleClip(r,data,i/n);return [...r.sword.localToWorld(V([0,.085,0])).toArray(),...r.sword.localToWorld(V([0,.93,0])).toArray()].map(x=>Math.round(x*1e6)/1e6)});
 // A fixed cylindrical practice pad. Test the actual blade segment against
@@ -183,10 +248,24 @@ for(let i=0;i<=104;i++){
  withdrawal.frames.push(snap());
 }
 data.blocked={stop,withdrawal};
-// Check interpolation between every recovery pose, not just the authored
-// samples; the wall-clock player can seek to arbitrary fractions.
-for(let i=0;i<=832;i++){S.sampleClip(r,withdrawal,i/832);if(solidHit())throw Error("Interpolated withdrawal intersects target "+i);}
-console.log({armClamp,offClamp,footClamp,maxTilt,maxJump,contact:data.contact,solidStop:stop,withdrawalFrames:withdrawal.frames.length});
+// Validate the actual interpolated rig, not the intended authoring roll.
+let maxTwist=0,maxTilt=0,maxInward=-Infinity;
+function checkGrip(drive){
+ const world=(name,v)=>V(v).applyQuaternion(B[name].getWorldQuaternion(quat()));
+ const fore=B.handL.getWorldPosition(V()).sub(B.elbowL.getWorldPosition(V()));
+ const twist=world("armL",[1,0,0]).angleTo(world("elbowL",[1,0,0]))*180/Math.PI;
+ const tilt=world("handL",[0,0,1]).angleTo(fore)*180/Math.PI;
+ maxTwist=Math.max(maxTwist,twist);maxTilt=Math.max(maxTilt,tilt);
+ if(drive){
+  const knuckles=world("handL",[-1,0,0]).applyQuaternion(B.spine.getWorldQuaternion(quat()).invert());
+  maxInward=Math.max(maxInward,knuckles.x);
+  if(knuckles.x>-.5)throw Error("Inward-facing drive grip");
+ }
+ if(twist>85||tilt>24||r.sword.localToWorld(V([0,.93,0])).y<.10)throw Error("Unacceptable interpolated grip");
+}
+for(let i=0;i<=840;i++){const u=i/840;S.sampleClip(r,data,u);checkGrip(u>=.40&&u<=.65)}
+for(let i=0;i<=832;i++){S.sampleClip(r,withdrawal,i/832);if(solidHit())throw Error("Interpolated withdrawal intersects target "+i);checkGrip(false);}
+console.log({maxTwist,maxTilt,maxInward,offClamp,footClamp,maxJump,contact:data.contact,solidStop:stop,withdrawalFrames:withdrawal.frames.length});
 const baked='/* Original baked diagonal cut; generated by bake_diagonal_clip.cjs. */\n(function(r,d){if(typeof module==="object"&&module.exports)module.exports=d;else r.DiagonalClip=d})(globalThis,'+JSON.stringify(data)+');\n';
 const output=path.join(root,"diagonal_clip.js");
 if(process.argv.includes("--check")){if(fs.readFileSync(output,"utf8")!==baked)throw Error("Baked diagonal differs");console.log("DIAGONAL_BAKE=PASS")}else fs.writeFileSync(process.argv[2]||output,baked);
