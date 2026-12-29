@@ -56,6 +56,14 @@ function setHand(rig,side){
  rig.bones["hand"+side].add(rig.sword);
  rig.sword.position.set(0,0,.055);rig.sword.rotation.set(0,(side==="L"?-1:1)*Math.PI*.23,0);rig.sword.scale.x=side==="L"?-1:1;
 }
+// Extend only the independent two-handed lab weapon. Its blade and
+// crossguard are identical to the ordinary sword; the short-grip rig is untouched.
+function extendGrip(rig){
+ if(rig.longGrip)return;
+ const [handle,pommel]=rig.sword.children;
+ handle.scale.y=.30;handle.position.y=-.105; pommel.position.y=-.28;
+ rig.longGrip=true;
+}
 function sample(rig,mode,phase){return sampleClip(rig,data.clips[mode],phase)}
 function sampleClip(rig,clip,phase){
  const x=T.MathUtils.clamp(phase,0,1)*(clip.frames.length-1),i=Math.floor(x),j=Math.min(i+1,clip.frames.length-1),w=x-i;
@@ -71,5 +79,5 @@ function sampleClip(rig,clip,phase){
  let phaseLabel=clip.beats[0][1];for(const beat of clip.beats)if(phase>=beat[0])phaseLabel=beat[1];
  return {phase:phaseLabel,contact:!!clip.contact&&phase>=clip.contact[0]&&phase<=clip.contact[1]};
 }
-return {create,debug,duration,sample,sampleClip,setHand,names,lengths,modes:Object.keys(data?.clips??{})};
+return {create,debug,duration,sample,sampleClip,setHand,extendGrip,names,lengths,modes:Object.keys(data?.clips??{})};
 });

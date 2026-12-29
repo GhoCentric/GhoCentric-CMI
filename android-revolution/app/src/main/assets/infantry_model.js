@@ -21,7 +21,7 @@ const defs=[
  ["recess",{roughness:.97,metalness:0}],
  ["brass",{roughness:.50,metalness:.43}]
 ];
-function create(rig){
+function create(rig,twoHanded=false){
  // Build only at neutral bind pose. Do not call on an already animated rig.
  if(rig.ordered.some(b=>b.quaternion.angleTo(new T.Quaternion())>1e-7)||rig.bones.pelvis.position.lengthSq()>1e-12)throw Error("Infantry requires neutral bind pose");
  const B=rig.bones,root=rig.root,keys=rig.ordered.map(b=>b.name);
@@ -43,9 +43,10 @@ function create(rig){
  function emit(kind,bone,points,indices,hex,weightFn=null,label=""){
   const bin=bins[kind],base=bin.p.length/3;
   points.forEach((p,i)=>{const w=weightFn?weightFn(p,i):[[bone,1]];
-   const point=p.clone();if(bone==="handR"&&kind==="leather")point.z+=.055;
+   const point=p.clone();if(kind==="leather"&&(bone==="handR"||twoHanded&&bone==="handL"))point.z+=.055;if(twoHanded&&bone==="handL"&&kind==="leather")point.x*=-1;
    vertex(bin,point.applyMatrix4(bind[bone]),typeof hex==="function"?hex(p,i):hex,w);});
-  bin.idx.push(...indices.map(i=>i+base));
+  if(twoHanded&&bone==="handL"&&kind==="leather"){for(let i=0;i<indices.length;i+=3)bin.idx.push(base+indices[i],base+indices[i+2],base+indices[i+1]);}
+  else bin.idx.push(...indices.map(i=>i+base));
   if(label)patches.push({name:label,kind,start:base,count:points.length});
  }
  // Loft anatomically shaped cross sections. Rings are [axis, radiusX,
@@ -221,7 +222,7 @@ function create(rig){
   for(const y of [-.239,-.071])loft("leather",elbow,[[y-.012,.057,.054,0,0,C.darkLeather],[y,.065,.061,0,0,C.strap]],C.leather,null,{segments:16});
   // Gloved fist. Four curled fingers with knuckle shapes, thumb wrapped
   // around the sword's +Y handle. Right glove shares the weapon transform.
-  if(side==="R"){
+  if(side==="R"||twoHanded){
    ellip("leather",hand,[.005,-.020,-.050],[.036,.042,.026],C.darkLeather,12,8,"wrist-to-palm");
    ellip("leather",hand,[.012,-.038,-.035],[.046,.066,.033],C.darkLeather,16,10,"sword grip palm");
    for(let i=0;i<4;i++){

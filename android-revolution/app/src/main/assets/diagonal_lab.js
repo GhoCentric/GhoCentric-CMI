@@ -1,10 +1,11 @@
-/* Build 28: deterministic solid-stop and breakaway-target presentation.
+/* Deterministic solid-stop and direction-dependent breakaway-target presentation.
    Collision envelope and withdrawal are authored offline; campaign untouched. */
 (function(root,factory){
  if(typeof module==="object"&&module.exports)module.exports=factory;
- else root.DiagonalLab=factory(root.THREE,root.SkeletalLab,root.DiagonalClip);
-})(globalThis,function(T,S,clip){
+ else {root.DiagonalLab=factory(root.THREE,root.SkeletalLab,root.DiagonalClip,root.CutTarget);root.TwoHandLab=factory(root.THREE,root.SkeletalLab,root.TwoHandClip,root.CutTarget);}
+})(globalThis,function(T,S,clip,Cut){
 "use strict";
+Cut??=require("./cut_target.js")(T);
 const motionMs=clip.duration*1000,cutHold=50,solidHold=65,cutMs=clip.contact[0]*motionMs,solidMs=clip.blocked.stop*motionMs,withdrawMs=clip.blocked.withdrawal.duration*1000,segments=8;
 const clamp=T.MathUtils.clamp;
 function duration(mode){
@@ -25,7 +26,7 @@ function timing(phase,mode){
  const holding=mode==="cut"&&time>=cutMs&&time<cutMs+cutHold;
  const motion=holding?cutMs:time-(mode==="cut"&&time>=cutMs+cutHold?cutHold:0);
  const u=clamp(motion/motionMs,0,1);
- return {mode,u,holding,withdraw:null,recoil:0,breakAge:mode==="cut"?Math.max(0,(time-cutMs)/1000):0,
+ return {mode,u,holding,withdraw:null,recoil:0,breakAge:mode==="cut"?Math.max(0,(time-(clip.contact[1]*motionMs+cutHold))/1000):0,
   trail:mode==="cut"&&!holding&&u>=.37&&u<=.60?Math.min(1,(u-.37)/.035,(.60-u)/.035):0};
 }
 function sample(rig,phase,mode){
@@ -48,29 +49,33 @@ function create(stage){
  const supportY=clip.target.y-clip.target.height/2;
  mesh(soft,new T.BoxGeometry(.09,supportY-.11,.09),0x84613c,(supportY+.11)/2,.24);
  mesh(soft,new T.BoxGeometry(.09,.045,.28),0x84613c,supportY-.023,.14);
- const halves=[];
- for(let i=0;i<2;i++){
-  const group=new T.Group();soft.add(group);group.position.y=clip.target.y;
-  mesh(group,new T.CylinderGeometry(clip.target.radius,clip.target.radius,clip.target.height,16,1,false,i*Math.PI,Math.PI),0xbaa368,0);
-  mesh(group,new T.BoxGeometry(.005,clip.target.height,.28),0xc7ad77,0);
-  halves.push(group);
- }
+ const cutPlane=Cut.plane(clip),fragments=Cut.split(clip.target.radius,clip.target.height,cutPlane);
+ const intact=mesh(soft,new T.CylinderGeometry(clip.target.radius,clip.target.radius,clip.target.height,24),0xbaa368,clip.target.y);
+ const straw=[material(0xbaa368),material(0xd5bd87)];straw.forEach(m=>m.side=T.DoubleSide);
+ const halves=fragments.map(f=>{const group=new T.Group();soft.add(group);group.add(new T.Mesh(f.geometry,straw));group.position.copy(f.pivot).add(new T.Vector3(0,clip.target.y,0));return group;});
  const geo=new T.BufferGeometry(),positions=new Float32Array((segments+1)*6),indices=[];
  for(let i=0;i<segments;i++){const k=i*2;indices.push(k,k+1,k+2,k+1,k+3,k+2)}
  geo.setAttribute("position",new T.BufferAttribute(positions,3).setUsage(T.DynamicDrawUsage));geo.setIndex(indices);
  const trail=new T.Mesh(geo,new T.MeshBasicMaterial({color:0xe0d9c0,side:T.DoubleSide,transparent:true,opacity:0,depthWrite:false}));
  trail.name="Diagonal blade trail";trail.frustumCulled=false;stage.add(trail);
- const fx={dummy,soft,halves,trail,positions};hide(fx);return fx;
+ const fx={dummy,soft,halves,intact,fragments,cutPlane,trail,positions};hide(fx);return fx;
 }
 function hide(fx){fx.dummy.visible=false;fx.soft.visible=false;fx.trail.visible=false;fx.dummy.rotation.set(0,0,0)}
 function effects(fx,frame){
  fx.dummy.visible=frame.mode==="solid";fx.soft.visible=frame.mode==="cut";
- fx.dummy.rotation.set(frame.recoil*.32,0,-frame.recoil);
- const age=frame.breakAge,travel=Math.min(1,age/.28),fall=Math.min(1,age/.48);
+ fx.dummy.rotation.set(frame.recoil*.32,0,(clip.gripSpacing?1:-1)*frame.recoil);
+ const age=frame.breakAge,travel=Math.min(1,age/.28),fall=Math.min(1,age/.48),broken=age>0;
+ fx.intact.visible=!broken;
  for(let i=0;i<2;i++){
-  const sign=i===0?1:-1,half=fx.halves[i];
-  half.position.set(sign*travel*.28,clip.target.y-fall*fall*.52,travel*.16);
-  half.rotation.set(travel*.32,0,-sign*travel*.65);
+  const f=fx.fragments[i],half=fx.halves[i];half.visible=broken;
+  half.position.copy(f.pivot).add(new T.Vector3(0,clip.target.y-fall*fall*.45,travel*.10));
+  half.position.addScaledVector(fx.cutPlane.normal,f.sign*travel*.18);
+  half.rotation.set(travel*.32,0,-f.sign*travel*.65);
+  // Keep the separated straw above the practice floor even during settling.
+  if(broken){const q=half.quaternion,p=f.geometry.attributes.position,v=new T.Vector3();let bottom=Infinity;
+   for(let j=0;j<p.count;j++)bottom=Math.min(bottom,v.fromBufferAttribute(p,j).applyQuaternion(q).y);
+   half.position.y=Math.max(half.position.y,.02-bottom);
+  }
  }
  fx.trail.visible=frame.trail>0;if(!fx.trail.visible)return;
  const n=clip.blade.length-1,head=frame.u*n;

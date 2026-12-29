@@ -108,7 +108,11 @@ D.sample(r,0,"solid");const opening=snap();D.sample(r,1,"solid");assert.ok(snap(
 for(const dt of [1,17,33,49]){
  const f=D.sample(r,phase(hit+dt,"cut"),"cut");assert.ok(f.holding);assert.ok(Math.abs(f.u-clip.contact[0])<1e-12);D.effects(fx,f);assert.ok(fx.soft.visible&&!fx.dummy.visible);
 }
-D.effects(fx,D.sample(r,phase(hit+180,"cut"),"cut"));assert.ok(fx.halves[0].position.x>.1&&fx.halves[1].position.x<-.1,"breakaway target separates");
+const exit=clip.contact[1]*clip.duration*1000+50;
+D.effects(fx,D.sample(r,phase(exit-.1,"cut"),"cut"));assert.ok(fx.intact.visible&&fx.halves.every(h=>!h.visible));
+D.effects(fx,D.sample(r,phase(exit+300,"cut"),"cut"));
+assert.ok(!fx.intact.visible&&fx.halves.every(h=>h.visible));
+assert.ok(fx.halves[0].position.clone().sub(fx.halves[1].position).sub(fx.fragments[0].pivot.clone().sub(fx.fragments[1].pivot)).dot(fx.cutPlane.normal)>.1,"breakaway separation follows contact plane");
 D.effects(fx,D.sample(r,1,"cut"));assert.equal(fx.trail.visible,false);
 const off=D.sample(r,phase(hit+25,"off"),"off");D.effects(fx,off);assert.ok(!off.holding&&!off.contact&&!fx.dummy.visible&&!fx.soft.visible&&!fx.trail.visible);
 D.hide(fx);assert.equal(fx.dummy.visible,false);

@@ -32,7 +32,7 @@ function harness(dev,initialTroops,reportPath,reinforcements=false,starved=false
   constructor(){this.shadowMap={};this.capabilities={isWebGL2:true};this.info={render:{calls:1}}}
   setPixelRatio(){}setSize(){}render(scene,camera){scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);lastRender={scene,camera};renderCount++}
  }};
- delete global.StrongholdWitness;global.Swordplay=require(path.join(root,"swordplay.js"))(THREE);global.SiegeScene=require(path.join(root,"siege_scene.js"))(THREE,global.Swordplay);global.BattleMotion=require(path.join(root,"battle_motion.js"));global.ArmyView=require(path.join(root,"army_view.js"))(THREE,global.Swordplay);global.Presentation=require(path.join(root,"presentation.js"));global.SkeletalLab=require(path.join(root,"skeletal_lab.js"))(THREE,global.Swordplay,require(path.join(root,"skeletal_clips.js")));global.InfantryModel=require(path.join(root,"infantry_model.js"))(THREE);global.DiagonalLab=require(path.join(root,"diagonal_lab.js"))(THREE,global.SkeletalLab,require(path.join(root,"diagonal_clip.js")));
+ delete global.StrongholdWitness;global.Swordplay=require(path.join(root,"swordplay.js"))(THREE);global.SiegeScene=require(path.join(root,"siege_scene.js"))(THREE,global.Swordplay);global.BattleMotion=require(path.join(root,"battle_motion.js"));global.ArmyView=require(path.join(root,"army_view.js"))(THREE,global.Swordplay);global.Presentation=require(path.join(root,"presentation.js"));global.SkeletalLab=require(path.join(root,"skeletal_lab.js"))(THREE,global.Swordplay,require(path.join(root,"skeletal_clips.js")));global.InfantryModel=require(path.join(root,"infantry_model.js"))(THREE);global.DiagonalLab=require(path.join(root,"diagonal_lab.js"))(THREE,global.SkeletalLab,require(path.join(root,"diagonal_clip.js")));global.TwoHandLab=require(path.join(root,"diagonal_lab.js"))(THREE,global.SkeletalLab,require(path.join(root,"twohand_clip.js")));
  require("node:vm").runInThisContext(fs.readFileSync(path.join(root,"stronghold.js"),"utf8"),{filename:"stronghold.js"});
  assert.equal(get("fault").hidden,true,get("faultText").textContent);
  assert.equal(typeof global.StrongholdWitness,"function");
@@ -272,6 +272,21 @@ const cutPhase=(d.clip.contact[0]*d.clip.duration*1000+25)/d.duration("cut");
 skeletal.get("labSeek").value=String(Math.round(cutPhase*1000));skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+34);assert.equal(skeletal.w().lab.event,"impact hold");
 skeletal.get("labImpact").onclick();assert.equal(skeletal.w().lab.impact,"off");
 skeletal.get("labImpact").onclick();assert.equal(skeletal.w().lab.impact,"solid");
+skeletal.get("lab-twohand").onclick();assert.equal(skeletal.w().lab.mode,"twohand");assert.equal(skeletal.get("labModel").disabled,true);
+const two=global.TwoHandLab;
+for(const impact of ["solid","cut","off"]){
+ assert.equal(skeletal.w().lab.impact,impact);
+ for(let i=0;i<=40;i++){
+  skeletal.get("labSeek").value=String(Math.round(i*25));skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+16);
+  const {scene,camera}=skeletal.lastRender(),visible=[];
+  scene.traverse(o=>{if(o.name==="handR"&&o.children.some(c=>c.isGroup)){let a=o;while(a&&a.visible)a=a.parent;if(!a)visible.push(o);}});
+  assert.equal(visible.length,1,"one active sword rig");
+  const sword=visible[0].children.find(c=>c.isGroup),tip=sword.localToWorld(new THREE.Vector3(0,.93,0)).project(camera);
+  assert.ok(Math.abs(tip.x)<1&&Math.abs(tip.y)<1,"twohand tip framed");
+ }
+ skeletal.get("labImpact").onclick();
+}
+skeletal.get("lab-diagonal").onclick();assert.equal(skeletal.w().lab.mode,"diagonal");
 skeletal.get("lab-idle").onclick();assert.equal(skeletal.get("labModel").disabled,false);assert.equal(skeletal.get("labImpact").hidden,true);
 skeletal.get("labDebug").onclick();assert.equal(skeletal.w().lab.debug,true);
 skeletal.get("labClose").onclick();assert.equal(skeletal.w().lab,null);assert.equal(skeletal.get("worldHeader").hidden,false);assert.equal(skeletal.get("objective").hidden,false);assert.deepEqual(skeletal.w().state,savedSkeletal);
