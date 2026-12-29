@@ -32,7 +32,7 @@ function harness(dev,initialTroops,reportPath,reinforcements=false,starved=false
   constructor(){this.shadowMap={};this.capabilities={isWebGL2:true};this.info={render:{calls:1}}}
   setPixelRatio(){}setSize(){}render(scene,camera){scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);renderCount++}
  }};
- delete global.StrongholdWitness;global.Swordplay=require(path.join(root,"swordplay.js"))(THREE);global.SiegeScene=require(path.join(root,"siege_scene.js"))(THREE,global.Swordplay);global.BattleMotion=require(path.join(root,"battle_motion.js"));global.ArmyView=require(path.join(root,"army_view.js"))(THREE,global.Swordplay);global.Presentation=require(path.join(root,"presentation.js"));
+ delete global.StrongholdWitness;global.Swordplay=require(path.join(root,"swordplay.js"))(THREE);global.SiegeScene=require(path.join(root,"siege_scene.js"))(THREE,global.Swordplay);global.BattleMotion=require(path.join(root,"battle_motion.js"));global.ArmyView=require(path.join(root,"army_view.js"))(THREE,global.Swordplay);global.Presentation=require(path.join(root,"presentation.js"));global.SkeletalLab=require(path.join(root,"skeletal_lab.js"))(THREE,global.Swordplay,require(path.join(root,"skeletal_clips.js")));
  require("node:vm").runInThisContext(fs.readFileSync(path.join(root,"stronghold.js"),"utf8"),{filename:"stronghold.js"});
  assert.equal(get("fault").hidden,true,get("faultText").textContent);
  assert.equal(typeof global.StrongholdWitness,"function");
@@ -241,3 +241,19 @@ dev.cleanup();rest.cleanup();
 console.log("WORLD_SCENE_LOGIC=PASS (real scene graph, picking, movement, Python-backed progression and raid; mocked renderer)");
 
 const lab=harness(true);const saved=lab.w().state;lab.get("openLab").onclick();assert.ok(lab.w().lab);lab.sampleAt(lab.time()+100);lab.get("labHalf").onclick();lab.get("lab-bash").onclick();lab.sampleAt(lab.time()+100);assert.equal(lab.w().lab.mode,"bash");assert.equal(lab.w().lab.rate,.5);lab.get("labPause").onclick();const phase=lab.w().lab.phase;lab.sampleAt(lab.time()+100);assert.equal(lab.w().lab.phase,phase);lab.get("labAngle").onclick();assert.ok(lab.w().lab.angle>0);lab.get("labNext").onclick();assert.ok(lab.w().lab.phase>phase);assert.equal(lab.w().lab.paused,true);lab.get("labPrev").onclick();assert.ok(Math.abs(lab.w().lab.phase-phase)<1e-8);lab.get("labSeek").value="620";lab.get("labSeek").oninput();assert.equal(lab.w().lab.phase,.62);lab.get("labDebug").onclick();assert.equal(lab.w().lab.debug,true);lab.get("labLoop").onclick();assert.equal(lab.w().lab.loop,true);lab.get("labHide").onclick();assert.equal(lab.get("labPanel").hidden,true);assert.equal(lab.get("labRestore").hidden,false);lab.get("labRestore").onclick();assert.equal(lab.get("labPanel").hidden,false);lab.get("zoomIn").onclick();assert.ok(lab.w().lab.zoom>1);const beforeOrbit=lab.w().lab.angle,worldFocus=lab.w().focus;lab.get("world").events.pointerdown({pointerId:5,clientX:200,clientY:200});lab.get("world").events.pointermove({pointerId:5,clientX:230,clientY:215});lab.get("world").events.pointerup({pointerId:5,clientX:230,clientY:215});assert.notEqual(lab.w().lab.angle,beforeOrbit);assert.deepEqual(lab.w().focus,worldFocus);for(const mode of ["parry","shield","bash","finish","slash","overhead","thrust"]){lab.get("lab-"+mode).onclick();assert.equal(lab.w().lab.mode,mode);assert.equal(lab.w().lab.phase,0)}lab.get("labLoop").onclick();lab.get("labSeek").value="1000";lab.get("labSeek").oninput();lab.sampleAt(lab.time()+200);assert.equal(lab.w().lab.phase,1);lab.get("labReplay").onclick();assert.equal(lab.w().lab.phase,0);assert.equal(lab.w().lab.paused,false);lab.get("labClose").onclick();assert.equal(lab.w().lab,null);assert.deepEqual(lab.w().state,saved);lab.cleanup();console.log("COMBAT_LAB=PASS isolated state, mode, pause, speed, camera and exit");
+
+const skeletal=harness(true),savedSkeletal=skeletal.w().state;
+skeletal.get("openSkeletal").onclick();assert.equal(skeletal.w().lab.skeletal,true);
+assert.equal(skeletal.w().lab.mode,"idle");assert.equal(skeletal.w().lab.loop,true);
+skeletal.sampleAt(skeletal.time()+16);skeletal.sampleAt(skeletal.time()+34);assert.ok(skeletal.w().lab.phase>0);
+skeletal.get("lab-step").onclick();assert.equal(skeletal.w().lab.mode,"step");assert.equal(skeletal.w().lab.loop,false);assert.equal(skeletal.get("labLoop").disabled,true);skeletal.get("labLoop").onclick();assert.equal(skeletal.w().lab.loop,false);
+skeletal.get("labSeek").value="500";skeletal.get("labSeek").oninput();assert.equal(skeletal.w().lab.phase,.5);
+skeletal.get("labNext").onclick();assert.ok(skeletal.w().lab.phase>.5);skeletal.get("labPrev").onclick();assert.ok(Math.abs(skeletal.w().lab.phase-.5)<1e-8);
+skeletal.get("lab-skeletalSlash").onclick();assert.equal(skeletal.w().lab.mode,"slash");
+skeletal.get("labSeek").value="478";skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+34);assert.equal(skeletal.w().lab.event,"target window");
+skeletal.get("labDebug").onclick();assert.equal(skeletal.w().lab.debug,true);
+skeletal.get("labClose").onclick();assert.equal(skeletal.w().lab,null);assert.deepEqual(skeletal.w().state,savedSkeletal);
+skeletal.get("openLab").onclick();assert.equal(skeletal.w().lab.skeletal,false);assert.equal(skeletal.w().lab.mode,"parry");
+skeletal.get("labClose").onclick();assert.deepEqual(skeletal.w().state,savedSkeletal);skeletal.cleanup();
+const notDev=harness(false);notDev.get("openSkeletal").onclick();assert.equal(notDev.w().lab,null);notDev.cleanup();
+console.log("SKELETAL_LAB_ISOLATION=PASS controls, seek, debug, legacy reopen, retail denial and campaign state");

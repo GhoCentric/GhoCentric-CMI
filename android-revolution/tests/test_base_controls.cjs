@@ -67,6 +67,12 @@ try{
    const el=$(id),r=el.getBoundingClientRect();check(r.width>0&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight,"lab control clipped "+id);
    check(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el,"lab control blocked "+id);
  }
+ $("labLegacyModes").hidden=true;$("labSkeletalModes").hidden=false;
+ for(const id of ["lab-idle","lab-step","lab-skeletalSlash","labSeek","labPrev","labNext","labPause","labClose","labHide"]){
+   const el=$(id),r=el.getBoundingClientRect();check(r.width>0&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight,"skeletal control clipped "+id);
+   check(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el,"skeletal control blocked "+id);
+ }
+ check($("labLegacyModes").getBoundingClientRect().height===0,"legacy controls visible in Animation Lab");
  document.body.dataset.test="PASS";
 }catch(e){document.body.dataset.test="FAIL: "+e.message;}
 </script>`;

@@ -14,3 +14,5 @@ Read this before modifying Android Revolution. The objective is a genuinely enjo
 - Build 19 supersedes Build 18's noncombat survivor restriction: surviving first-assault troops join the committed reserve attack with their last recorded HP and original prior-unit indices. Their losses are charged to the original roster exactly once. Training caps remain independent; the combined temporary field force may reach 64. The dev-only Combat Lab isolates the same rig for visual iteration; lab sequences never affect campaign state.
 
 - Build 20: laboratory-first combat animation calibration; deterministic paired timelines, step/seek/loop, touch orbit, debug contact markers. No campaign resolution, save format or battle replay changes. Promote lab clips to actual battles only after on-device visual approval.
+
+- Build 21: one original rigid-mesh skeletal soldier, baked original guard/forward step/slash tracks and separate Animation Lab. Preserve Build 20 paired lab for comparison. No external motion data, no gameplay progression or save mutations; visual approval is the next gate.
