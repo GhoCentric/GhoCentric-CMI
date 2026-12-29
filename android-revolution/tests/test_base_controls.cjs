@@ -63,7 +63,7 @@ try{
  $("baseActions").hidden=false;$("battle").hidden=true;actions("after raid");
  $("baseActions").hidden=true;$("labPanel").hidden=false;
  const lab=$("labPanel").getBoundingClientRect();check(lab.left>=0&&lab.right<=innerWidth&&lab.top>=0&&lab.bottom<=innerHeight,"lab panel clipped");
- for(const id of ["lab-parry","lab-shield","lab-bash","lab-finish","labQuarter","labHalf","labFull","labPause","labReplay","labAngle","labClose"]){
+ for(const id of ["lab-parry","lab-shield","lab-bash","lab-finish","lab-slash","lab-overhead","lab-thrust","labSeek","labPrev","labNext","labLoop","labDebug","labHide","labQuarter","labHalf","labFull","labPause","labReplay","labAngle","labClose"]){
    const el=$(id),r=el.getBoundingClientRect();check(r.width>0&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight,"lab control clipped "+id);
    check(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el,"lab control blocked "+id);
  }

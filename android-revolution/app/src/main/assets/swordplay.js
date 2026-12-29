@@ -300,5 +300,130 @@ function pose(r,o){
  r.lastContact=attacking&&role!=="archer"?bladeDistance(o.contact,actualRight,axis):null;
  return {hilt:actualRight,axis,contactError:r.lastContact,bindError:o.bind?bladeDistance(o.bind,actualRight,axis):null,shoulder:rs};
 }
-return {create,setRole,royalRole,pose,solve,melee,bladeDistance,styles,IMPACT,BIND,BLADE,makeSword,choreoTime,tintSword};
+// Shared deterministic Combat Lab timeline. Deliberately not used by campaign replays.
+// Each row: time, advance, pelvis drop, torso lean, yaw, lead/trail foot advance,
+// sword-hand (x,y,z), blade-axis (x,y,z), shield raise, slump, fall.
+const labPoses={
+ guard:[0,0,0,0, .06,-.10, .29,1.00,.27, -.12,.64,.76, .25,0,0],
+ wind:[-.05,.04,-.10,-.48, .06,-.10, .41,1.23,-.12, .65,.72,-.20, .25,0,0],
+ attack:[.31,.08,.12,.30, .35,-.10, .27,1.05,.47, -.30,.15,.94, .25,0,0],
+ follow:[.31,.09,.13,.52, .35,.18, -.03,.90,.38, -.86,-.25,.31, .25,0,0],
+ reset:[0,0,0,0,.06,-.10,.29,1,.27,-.12,.64,.76,.25,0,0],
+ catch:[.11,.05,.015,-.12,.22,-.10,.27,1.14,.32,-.4,.72,.45,.25,0,0],
+ deflect:[.12,.06,.04,.30,.22,-.10,.40,1.10,.30,.75,.5,.3,.25,0,0],
+ stagger:[-.15,.20,.22,-.30,.06,-.33,.40,.72,.05,.62,-.55,-.2,.12,.65,0],
+ droop:[-.15,.24,.25,-.20,-.16,-.33,.32,.64,.13,.25,-.75,.36,.12,1,0],
+ brace:[0,.12,.07,-.17,.10,-.17,.31,.96,.20,.2,.65,.72,1,0,0],
+ block:[-.025,.15,.07,-.18,.10,-.17,.31,.96,.20,.2,.65,.72,1,0,0],
+ shieldWind:[-.06,.07,-.08,.25,.06,-.10,.38,.91,-.12,.2,.68,-.55,.40,0,0],
+ shieldDrive:[.76,.13,.17,-.14,.74,.32,.38,.93,-.10,.2,.68,-.55,1,0,0],
+ shieldFollow:[.76,.12,.12,-.12,.74,.57,.35,.92,.05,.2,.68,.55,.75,0,0],
+ bashReceive:[.22,.055,.02,0,.25,.03,.29,1,.27,-.12,.64,.76,.25,0,0],
+ recoil:[-.28,.10,-.15,.25,-.12,-.38,.35,1.03,.02,.45,.5,-.35,.25,.25,0],
+ stepBack:[-.49,.12,-.05,.1,-.55,-.67,.32,.95,.18,.15,.65,.55,.25,.15,0],
+ thrustWind:[.12,.06,-.04,-.18,.22,-.10,.30,.98,-.15,0,.02,1,.25,0,0],
+ thrust:[.50,.12,.12,-.10,.46,.05,.24,1.02,.50,0,0,1,.25,0,0],
+ withdraw:[.23,.10,.02,-.10,.46,.05,.27,.94,.06,0,.04,1,.25,0,0],
+ highWind:[-.03,.045,-.10,-.12,.06,-.10,.28,1.53,-.01,.08,.70,-.67,.25,0,0],
+ overhead:[.33,.10,.15,.07,.34,.01,.24,1.10,.48,.02,-.35,.94,.25,0,0],
+ overFollow:[.31,.13,.22,.07,.34,.20,.23,.70,.41,.02,-.89,.45,.25,0,0],
+ slashHigh:[.50,.09,.10,.34,.48,.12,.24,1.28,.40,-.35,.03,.93,.25,0,0],
+ slashFollow:[.40,.09,.14,.48,.40,.19,-.03,1.12,.38,-.96,.03,.1,.25,0,0],
+ buckle:[-.08,.30,.28,.10,-.02,-.25,.32,.57,.08,.12,-.96,.18,.1,1,0],
+ knees:[-.13,.38,.30,.05,-.02,-.30,.35,.46,.14,.12,-.96,.18,.1,1,.15],
+ down:[-.20,.38,.22,0,-.10,-.35,.29,.42,.13,.12,-.96,.18,.1,1,1]
+};
+const labClips={
+ parry:{ms:4300,roles:["infantry","infantry"],a:[[0,"guard"],[.14,"catch"],[.27,"catch"],[.37,"deflect"],[.50,"thrustWind"],[.62,"thrust"],[.72,"thrust"],[.83,"withdraw"],[1,"guard"]],b:[[0,"guard"],[.13,"wind"],[.27,"attack"],[.37,"stagger"],[.50,"droop"],[.62,"droop"],[.72,"buckle"],[.83,"knees"],[.94,"down"],[1,"down"]],contacts:[[.27,"bind"],[.62,"thrust"]],defeat:.62},
+ shield:{ms:3000,roles:["infantry","shield"],a:[[0,"guard"],[.22,"wind"],[.43,"attack"],[.55,"recoil"],[.78,"guard"],[1,"guard"]],b:[[0,"guard"],[.22,"brace"],[.43,"block"],[.55,"block"],[.77,"brace"],[1,"guard"]],contacts:[[.43,"shield"]]},
+ bash:{ms:3400,roles:["shield","infantry"],a:[[0,"guard"],[.20,"shieldWind"],[.43,"shieldDrive"],[.54,"shieldFollow"],[.76,"guard"],[1,"guard"]],b:[[0,"guard"],[.20,"bashReceive"],[.43,"bashReceive"],[.57,"recoil"],[.76,"stepBack"],[1,"stepBack"]],contacts:[[.43,"bash"]]},
+ finish:{ms:3700,roles:["infantry","infantry"],a:[[0,"guard"],[.24,"wind"],[.47,"slashHigh"],[.65,"slashFollow"],[.86,"guard"],[1,"guard"]],b:[[0,"guard"],[.24,"droop"],[.47,"droop"],[.60,"buckle"],[.75,"knees"],[.91,"down"],[1,"down"]],contacts:[[.47,"neck"]],defeat:.47,head:.47},
+ slash:{ms:2800,roles:["infantry","infantry"],a:[[0,"guard"],[.22,"wind"],[.48,"attack"],[.65,"follow"],[.90,"guard"],[1,"guard"]],b:[[0,"guard"],[.48,"guard"],[.62,"recoil"],[.83,"stepBack"],[1,"stepBack"]],contacts:[[.48,"body"]]},
+ overhead:{ms:3000,roles:["infantry","infantry"],a:[[0,"guard"],[.28,"highWind"],[.51,"overhead"],[.67,"overFollow"],[.90,"guard"],[1,"guard"]],b:[[0,"guard"],[.51,"guard"],[.65,"recoil"],[.83,"stepBack"],[1,"stepBack"]],contacts:[[.51,"body"]]},
+ thrust:{ms:3200,roles:["infantry","infantry"],a:[[0,"guard"],[.25,"thrustWind"],[.48,"thrust"],[.58,"thrust"],[.75,"withdraw"],[1,"guard"]],b:[[0,"guard"],[.48,"guard"],[.62,"buckle"],[.75,"knees"],[.94,"down"],[1,"down"]],contacts:[[.48,"thrust"]],defeat:.48}
+};
+function labTrack(keys,u){
+ let j=1;while(j<keys.length-1&&u>keys[j][0])j++;
+ const [start,from]=keys[j-1],[end,to]=keys[j],a=labPoses[from],b=labPoses[to],raw=clamp((u-start)/(end-start),0,1),w=smooth(raw);
+ const p=a.map((v,i)=>v+(b[i]-v)*w);
+ // Foot travel is independent: unchanged feet stay anchored in world space.
+ return {p,lift:[4*raw*(1-raw)*Math.min(.13,Math.abs(b[4]-a[4])*.30),4*raw*(1-raw)*Math.min(.13,Math.abs(b[5]-a[5])*.30)]};
+}
+function labRig(r,track,side,role){
+ const {p,lift}=track,[advance,drop,lean,yaw,lead,trail,hx,hy,hz,ax,ay,az,guard,slump,fall]=p;
+ setRole(r,role);
+ r.g.position.set(0,0,(side?1:-1)*(.91-advance));r.g.rotation.y=side?Math.PI:0;
+ const footReach=[lead,trail].map((z,i)=>.085+lift[i]+.035+Math.sqrt(Math.max(.04,.672**2-(z-advance)**2-.06**2)));
+ const pelvis=Math.min(.70-drop,...footReach), chest=V(0,pelvis+.27,lean*.50);
+ r.body.rotation.set(0,0,fall*(side?1:-1)*1.56);
+ const pivot=V(0,pelvis,0);r.body.position.copy(V(0,pelvis*(1-fall)+.24*fall,0).sub(pivot.clone().applyEuler(r.body.rotation)));
+ r.torso.position.copy(chest);r.torso.rotation.set(lean*.72+slump*.19,yaw,slump*.14);r.head.rotation.set(slump*.32,0,0);
+ r.head.visible=true;r.lostHead.visible=false;r.lostHead.position.set(0,0,0);r.lostHead.rotation.set(0,0,0);r.lostArm.visible=false;
+ for(let i=0;i<2;i++){
+   const sign=i?1:-1,hip=V(sign*.11,pelvis-.035,0);
+   const foot=V(sign*.17,.085+lift[i],(i?trail:lead)-advance);
+   const limb=solve(hip,foot,V(0,0,1),.337,.337),l=r.legs[i];
+   link(l.upper,limb.origin,limb.joint);link(l.lower,limb.joint,limb.end);l.knee.position.copy(limb.joint);l.boot.position.copy(limb.end).add(V(0,-.035,.055));
+ }
+ const shoulder=sign=>V(sign*.239,.15,0).applyEuler(r.torso.rotation).add(chest);
+ const right=V(hx,hy,hz),left=role==="shield"?shoulder(-1).add(V(-.035,-.18+.16*guard,.23+.26*guard)):shoulder(-1).add(V(-.10,-.30+slump*-.08,.18));
+ for(let i=0;i<2;i++){
+   const limb=solve(shoulder(i?1:-1),i?right:left,V(i?.8:-.8,-.65,.02),ARM1,ARM2),a=r.arms[i];
+   link(a.upper,limb.origin,limb.joint);link(a.lower,limb.joint,limb.end);a.joint.position.copy(limb.joint);a.hand.position.copy(limb.end);
+ }
+ r.sword.position.copy(r.arms[1].hand.position);r.sword.quaternion.setFromUnitVectors(UP,V(ax,ay,az).normalize());
+ r.shield.position.copy(r.arms[0].hand.position).add(V(0,0,.04));r.shield.rotation.set(-.12+.15*guard,0,0);
+ r.g.updateMatrixWorld(true);
+}
+function labAim(r,world,weight){
+ const pt=r.body.worldToLocal(world.clone()),axis=pt.sub(r.sword.position).normalize(),current=UP.clone().applyQuaternion(r.sword.quaternion);
+ current.lerp(axis,weight).normalize();r.sword.quaternion.setFromUnitVectors(UP,current);
+ return bladeDistance(r.body.worldToLocal(world.clone()),r.sword.position,current);
+}
+function labDuration(mode){return labClips[mode].ms}
+function labFrame(pair,mode,u){
+ const c=labClips[mode];u=clamp(u,0,1);
+ const [a,b]=pair, at=labTrack(c.a,u),bt=labTrack(c.b,u);
+ labRig(a,at,0,c.roles[0]);labRig(b,bt,1,c.roles[1]);
+ let errors=[],event=null,point=null;
+ for(const [time,kind] of c.contacts){
+   const delta=u-time,span=kind==="thrust"?.13:.095,weight=1-smooth(Math.abs(delta)/span);
+   if(weight<=0)continue;
+   event=kind;
+   if(kind==="bind"){
+     point=V(.05+.20*smooth(Math.max(0,delta)/span),1.15,0);
+     errors=[labAim(a,point,weight),labAim(b,point,weight)];
+   }else if(kind==="bash"){
+     const shield=a.shield.localToWorld(V(0,.035,.09)),chest=b.torso.localToWorld(V(.18,.10,.14));point=chest;
+     errors=[shield.distanceTo(chest)];
+   }else{
+     point=kind==="shield"?b.shield.localToWorld(V(0,.035,.09)):b.torso.localToWorld(kind==="neck"?V(0,.29,.01):V(0,.07,.13));
+     errors=[labAim(a,point,weight)];
+   }
+ }
+ let drop=null;
+ if(c.defeat!==undefined&&u>=c.defeat+.07){
+   const release=c.defeat+.07;labRig(b,labTrack(c.b,release),1,c.roles[1]);
+   const from=b.sword.getWorldPosition(V()),q=b.sword.getWorldQuaternion(new T.Quaternion());
+   labRig(b,bt,1,c.roles[1]);b.sword.visible=false;
+   const age=clamp((u-release)/.23,0,1),pos=from.clone().lerp(V(from.x+.23,.045,from.z+.21),age);
+   pos.y+=.12*Math.sin(Math.PI*age);
+   drop={pos,rotation:q.slerp(new T.Quaternion().setFromUnitVectors(UP,V(.85,0,.53).normalize()),smooth(age))};
+ }
+ if(c.head!==undefined&&u>=c.head){
+   // Calculate the release position from the identical authored contact pose,
+   // independent of frame rate or playback history. Stylized helmet fall.
+   const current=bt;labRig(b,labTrack(c.b,c.head),1,c.roles[1]);
+   const startWorld=b.head.localToWorld(V(0,.02,0));
+   labRig(b,current,1,c.roles[1]);const start=b.g.worldToLocal(startWorld);b.head.visible=false;b.lostHead.visible=true;
+   const age=clamp((u-c.head)/.36,0,1);
+   b.lostHead.position.copy(start).lerp(V(.63,.15,.26),age);
+   b.lostHead.position.y+=.18*Math.sin(Math.PI*age);
+   b.lostHead.rotation.set(age*1.7,age*.6,age*2.0);b.sword.visible=u<c.defeat+.07;
+ }
+ const first=c.contacts[0][0],last=c.contacts.at(-1)[0];
+ const phase=u<first-.06?"Anticipation":u<first+.07?"Contact":u<last-.06?"Disrupted guard / counter":u<last+.08?"Contact":u<.86?"Reaction / follow-through":"Resolution";
+ return {phase,event,point,errors,drop};
+}
+return {create,setRole,royalRole,pose,solve,melee,bladeDistance,styles,IMPACT,BIND,BLADE,makeSword,choreoTime,tintSword,labFrame,labDuration,labModes:Object.keys(labClips)};
 });

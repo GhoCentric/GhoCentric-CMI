@@ -74,3 +74,5 @@ small{color:#c5c7aa}
 }
 
 #labPanel{position:absolute;z-index:30;bottom:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:96vw;padding:8px 12px;border:1px solid #8d8054;background:#203329ed;border-radius:12px;text-align:center;color:#e5d2a2}#labPanel b,#labPanel small{display:block}#labPanel div{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-top:4px}#labPanel button{padding:6px 10px;min-height:32px;font-size:12px}#labPanel[hidden]{display:none}
+
+#labPanel #labBody{display:block;margin:0}#labSeek{width:190px;max-width:36vw;accent-color:#daba74}#labRestore{position:absolute;z-index:31;bottom:12px;left:50%;transform:translateX(-50%)}#labRestore[hidden]{display:none}#labPanel button{min-height:30px;padding:4px 8px}#labPanel{padding:5px 8px;max-width:94vw;box-sizing:border-box}
