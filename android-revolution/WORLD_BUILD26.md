@@ -1,0 +1,6 @@
+# Build 26 — opposite-hand diagonal cut
+- Exact predecessor: Build 25 (35f271afa9ef1cea7fe9f34197616c8a79e71a08).
+- DEV > Animation Lab > Diagonal cut: original full-body preview converted to 211 baked quaternion poses at 120 Hz over 1.75 seconds. Opposite hand grips the sword; the asymmetric weighted model and blade are mirrored only for this clip. Hip drive leads the upper body by up to 33 ms, and recovery returns to the matching guard pose.
+- Pad positioned against the baked blade segment; first sampled cylindrical pad intersection around 0.892 s. Impact enabled adds a 50 ms presentation hold, deterministic damped prop recoil and a subtle short blade trail during the drive. Disable Impact for unaltered motion timing. This is a practice-target presentation test, not collision physics or a damage change.
+- Previous cut, Guard, Forward step, paired Combat Lab, campaign, saves, and package/signing identity otherwise remain unchanged. The mirrored clip uses the weighted infantry model; legacy comparison remains available on existing clips.
+- Device acceptance: compare 1x with 0.25x, impact on/off, side/front orbit and recovery; inspect grip, foot contact, target recoil, FPS/p95 and heat. No Android visual or thermal verification is claimed by the source tests.

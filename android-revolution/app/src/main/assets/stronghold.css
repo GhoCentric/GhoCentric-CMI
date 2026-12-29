@@ -78,3 +78,4 @@ small{color:#c5c7aa}
 #labPanel #labBody{display:block;margin:0}#labSeek{width:190px;max-width:36vw;accent-color:#daba74}#labRestore{position:absolute;z-index:31;bottom:12px;left:50%;transform:translateX(-50%)}#labRestore[hidden]{display:none}#labPanel button{min-height:30px;padding:4px 8px}#labPanel{padding:5px 8px;max-width:94vw;box-sizing:border-box}
 
 #labPanel #labSkeletalModes[hidden],#labPanel #labLegacyModes[hidden]{display:none}
+#labPanel #labImpact[hidden]{display:none}

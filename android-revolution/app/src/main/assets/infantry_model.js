@@ -284,7 +284,7 @@ function create(rig){
  const model=new T.SkinnedMesh(geom,materials);
  model.name="Rebel infantry • weighted mesh";model.frustumCulled=false;model.castShadow=true;model.receiveShadow=true;
  root.add(model);root.updateMatrixWorld(true);model.bind(rig.skeleton,root.matrixWorld.clone());model.normalizeSkinWeights();
- const result={mesh:model,legacy,patches:patchMap,vertices:pos.length/3,triangles:indices.length/3,variant:null};
+ const result={mesh:model,legacy,patches:patchMap,vertices:pos.length/3,triangles:indices.length/3,variant:null,original:geom,mirrored:null};
  select(result,"infantry");return result;
 }
 function select(model,variant){
@@ -292,5 +292,19 @@ function select(model,variant){
  model.variant=variant;model.mesh.visible=variant==="infantry";
  for(const x of model.legacy)x.mesh.visible=variant==="legacy"&&x.visible;
 }
-return {create,select};
+// Reflect the asymmetric grip and armor once, including skin weights and winding.
+function setHand(model,side){
+ if(side!=="L"&&side!=="R")throw Error("Unknown model hand");
+ if(side==="R"){model.mesh.geometry=model.original;return}
+ if(!model.mirrored){
+  const g=model.original.clone(),pos=g.attributes.position,si=g.attributes.skinIndex.array,idx=g.index.array;
+  const swap=[0,1,2,6,7,8,3,4,5,12,13,14,9,10,11];
+  for(let i=0;i<pos.count;i++)pos.setX(i,-pos.getX(i));
+  for(let i=0;i<si.length;i++)si[i]=swap[si[i]];
+  for(let i=0;i<idx.length;i+=3)[idx[i+1],idx[i+2]]=[idx[i+2],idx[i+1]];
+  g.computeVertexNormals();g.computeBoundingSphere();model.mirrored=g;
+ }
+ model.mesh.geometry=model.mirrored;
+}
+return {create,select,setHand};
 });

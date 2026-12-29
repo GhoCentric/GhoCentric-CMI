@@ -51,8 +51,14 @@ function create(scene){
 }
 function debug(rig,on){rig.helper.visible=on;for(const m of rig.joints)m.visible=on}
 function duration(mode){return data.clips[mode].duration*1000}
-function sample(rig,mode,phase){
- const clip=data.clips[mode],x=T.MathUtils.clamp(phase,0,1)*(clip.frames.length-1),i=Math.floor(x),j=Math.min(i+1,clip.frames.length-1),w=x-i;
+function setHand(rig,side){
+ if(side!=="L"&&side!=="R")throw Error("Unknown sword hand");
+ rig.bones["hand"+side].add(rig.sword);
+ rig.sword.position.set(0,0,.055);rig.sword.rotation.set(0,(side==="L"?-1:1)*Math.PI*.23,0);rig.sword.scale.x=side==="L"?-1:1;
+}
+function sample(rig,mode,phase){return sampleClip(rig,data.clips[mode],phase)}
+function sampleClip(rig,clip,phase){
+ const x=T.MathUtils.clamp(phase,0,1)*(clip.frames.length-1),i=Math.floor(x),j=Math.min(i+1,clip.frames.length-1),w=x-i;
  const a=clip.frames[i],b=clip.frames[j];
  const p=rig.bones.pelvis.position;p.set(a[0]+(b[0]-a[0])*w,a[1]+(b[1]-a[1])*w,a[2]+(b[2]-a[2])*w);
  for(let k=0;k<rig.ordered.length;k++){
@@ -63,7 +69,7 @@ function sample(rig,mode,phase){
  rig.shadow.position.x=p.x;rig.shadow.position.z=p.z;
  rig.root.updateMatrixWorld(true);rig.skeleton.update();
  let phaseLabel=clip.beats[0][1];for(const beat of clip.beats)if(phase>=beat[0])phaseLabel=beat[1];
- return {phase:phaseLabel,contact:mode==="slash"&&phase>=clip.contact[0]&&phase<=clip.contact[1]};
+ return {phase:phaseLabel,contact:!!clip.contact&&phase>=clip.contact[0]&&phase<=clip.contact[1]};
 }
-return {create,debug,duration,sample,names,lengths,modes:Object.keys(data?.clips??{})};
+return {create,debug,duration,sample,sampleClip,setHand,names,lengths,modes:Object.keys(data?.clips??{})};
 });
