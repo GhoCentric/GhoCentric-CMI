@@ -100,8 +100,17 @@ for(const mode of S.modes){
  console.log("STANCE",mode,"peak knee flexion",peakKnee.toFixed(2),"peak wrist deviation",peakWrist.toFixed(2),"offhand elbow range",offMin.toFixed(2),offMax.toFixed(2));
 }
 S.sample(r,"idle",0);const guard=snap();S.sample(r,"idle",1);assert.deepEqual(snap(),guard,"idle seam");
-S.sample(r,"slash",0);assert.deepEqual(snap(),guard,"same opening guard");
-S.sample(r,"slash",1);assert.deepEqual(snap(),guard,"same closing guard");
+// Previous cut stays byte-for-byte identical for comparison; only guard/step arms change.
+assert.equal(require("node:crypto").createHash("sha256").update(JSON.stringify(data.clips.slash)).digest("hex"),"94a6d4fbd7f945539793130efa6ee06c8040aead38004670380e424d895b2c83");
+S.sample(r,"slash",0);const previousGuard=snap();S.sample(r,"slash",1);assert.deepEqual(snap(),previousGuard,"previous cut seam");
+assert.notDeepEqual(previousGuard,guard,"new guard differs from the prior comparison cut");
+S.sample(r,"idle",0);
+for(const side of ["L","R"]){
+ const elbow=B.spine.worldToLocal(point("elbow"+side)),hand=B.spine.worldToLocal(point("hand"+side));
+ assert.ok(Math.abs(elbow.x)>.25&&Math.abs(elbow.x)<.34&&elbow.y<-.10,"elbow down and clear of torso");
+ assert.ok(hand.y<-.33&&Math.abs(hand.x)>.26,"hand below belt and beside body");
+}
+assert.ok(B.spine.worldToLocal(point("handR")).z>.16,"sword hand comfortably forward");
 S.sample(r,"step",0);assert.deepEqual(snap(),guard,"step opening");
 S.sample(r,"step",1);assert.ok(Math.abs(B.pelvis.position.z-.215)<1e-6);
 assert.ok(worstSwing>=.055&&worstSwing<=.065);assert.ok(closest<.04);assert.ok(maxJointSpeed<12,"joint angular velocity "+maxJointSpeed);

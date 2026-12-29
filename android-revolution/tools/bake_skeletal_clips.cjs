@@ -59,9 +59,9 @@ function capture(){return [...B.pelvis.position.toArray(),...Rig.names.flatMap(n
 // indicated bend. Place the wrist and set forearm roll as a single grip frame.
 // Blade angle may depart from the neutral perpendicular only by 12 degrees.
 // Neither hand world position nor blade direction is interpolated during playback.
-function keyArms(offGoal,wristGoal,axis,pole,chosen=null){
+function keyArms(offGoal,wristGoal,axis,pole,chosen=null,offPole=V(-.38,-1,-.32)){
  const sp=B.spine.getWorldQuaternion(new T.Quaternion());
- chain(B.armL,B.elbowL,B.handL,B.spine.localToWorld(V(...offGoal)),V(-.38,-1,-.32).applyQuaternion(sp),Rig.lengths.upperArm,Rig.lengths.forearm,null);
+ chain(B.armL,B.elbowL,B.handL,B.spine.localToWorld(V(...offGoal)),offPole.clone().applyQuaternion(sp),Rig.lengths.upperArm,Rig.lengths.forearm,null);
  const origin=B.armR.getWorldPosition(V()),dir=wristGoal.clone().sub(origin).normalize();
  const ref=pole.clone().addScaledVector(dir,-pole.dot(dir)).normalize();
  const exit=wristGoal.clone().sub(origin),d=exit.length(),l1=Rig.lengths.upperArm,l2=Rig.lengths.forearm;
@@ -99,6 +99,9 @@ function keyArms(offGoal,wristGoal,axis,pole,chosen=null){
 // the less flexed offhand hangs naturally alongside the body.
 bodyPose(guard,left,right);
 const guardArm=keyArms([-.335,-.355,.105],B.spine.localToWorld(V(.32,-.235,.295)),blade(.24,.76),V(.62,-1,-.18));
+// Build 27: keep the older cut exactly reproducible; new guard and walking
+// share a lowered grip with relaxed shoulders and elbows outside the torso.
+const relaxedGuardArm=keyArms([-.308,-.390,.055],B.spine.localToWorld(V(.326,-.355,.220)),blade(.13,.47),V(.14,-1,-.68),null,V(-.10,-1,-.65));
 function armKey(t,body,off,goal,yaw,elev,pole){
  bodyPose(body,left,right);
  const axis=blade(yaw,elev),candidates=[];
@@ -181,7 +184,7 @@ const stepBody=[
  row(1,changed(guard,{2:.215}))
 ];
 function relaxedArm(t,step=false){
- applyArm(guardArm);
+ applyArm(relaxedGuardArm);
  // Subtle local shoulder and elbow movement, preserving exact endpoint guard.
  const u=step?Math.sin(Math.PI*t)**2:(1-Math.cos(2*Math.PI*t))/2;
  B.armL.quaternion.multiply(Q((step?.10:.020)*u,0,-.018*u));

@@ -24,24 +24,26 @@ const body=[
  [1,.00,.665,.00, .04,-.05,.00, .01,.05,.00,.00,0,0]
 ];
 const arms=[
- [0, .31,.76,.28, .38,.87,.05, .15,.72,.68],
- [.12,.50,1.03,.03, .46,1.00,-.18, .52,.81,-.25],
- [.25,.62,1.38,-.22, .47,1.25,-.30, .30,.93,-.22],
- [.33,.65,1.40,-.20, .50,1.29,-.28, .28,.94,-.17],
+ [0, .34,.61,.23, .31,.81,-.01, .15,.44,.88],
+ [.12,.45,.98,.06, .40,.88,-.10, .52,.81,-.25],
+ [.25,.59,1.33,-.19, .46,1.18,-.21, .30,.93,-.22],
+ [.33,.62,1.36,-.18, .47,1.22,-.20, .28,.94,-.17],
  [.40,.58,1.30,.22, .42,1.17,.04, .55,.80,.20],
  [.46,.38,1.15,.55, .40,.86,.18, .75,.35,.55],
  [.51,.05,.99,.60, .28,.85,.23, .18,-.78,.60],
  [.57,-.27,.85,.42, .03,.75,.15, -.60,-.75,.27],
  [.65,-.39,.74,.25, -.12,.76,.17, -.82,-.55,.13],
  [.69,-.37,.74,.23, -.13,.76,.12, -.84,-.51,.11],
- [.82,-.17,.76,.27, -.04,.78,.12, -.60,.48,.64],
- [.91,.12,.76,.29, .29,.79,.10, -.05,.72,.69],
- [1,.31,.76,.28, .38,.87,.05, .15,.72,.68]
+ [.82,-.13,.72,.30, -.02,.78,.13, -.75,-.43,.50],
+ [.91,.18,.64,.26, .25,.80,.04, .51,-.25,.75],
+ [1,.34,.61,.23, .31,.81,-.01, .15,.44,.88]
 ];
+// Free hand follows the chest, rather than a world-space point that
+// drags the elbow across the torso or up into an akimbo pose.
 const off=[
- [0,-.33,.75,.12], [.24,-.36,.96,.31], [.33,-.40,.96,.34],
- [.46,-.44,.87,.21], [.58,-.46,.71,-.20], [.69,-.44,.70,-.19],
- [.84,-.34,.72,-.02], [1,-.33,.75,.12]
+ [0,-.300,-.385,.055], [.24,-.315,-.325,.155], [.33,-.320,-.310,.155],
+ [.46,-.330,-.350,.120], [.58,-.320,-.380,-.025], [.69,-.310,-.390,-.025],
+ [.84,-.300,-.385,.035], [1,-.300,-.385,.055]
 ];
 const left=V([-.185,.075,.185]),right=V([.203,.075,-.14]);
 let footClamp=0,armClamp=0,offClamp=0;
@@ -63,23 +65,29 @@ function poseBody(t){
  B.pelvis.position.set(x,y,z);B.pelvis.quaternion.copy(Q(px,py,pz));B.spine.quaternion.copy(Q(sx,sy,sz));B.head.quaternion.copy(Q(hx,hy,hz));r.root.updateMatrixWorld(true);
  footClamp+=posePair(B.thighL,B.kneeL,B.footL,left,V([-.10,0,1]),S.lengths.thigh,S.lengths.shin,Q(0,-.10,0))?1:0;
  footClamp+=posePair(B.thighR,B.kneeR,B.footR,right,V([.20,0,1]),S.lengths.thigh,S.lengths.shin,Q(0,.36,0))?1:0;
- const goal=V(track(off,t));
- offClamp+=posePair(B.armL,B.elbowL,B.handL,goal,V([-.6,-1,-.25]),S.lengths.upperArm,S.lengths.forearm,null)?1:0;
+ const goal=B.spine.localToWorld(V(track(off,t)));
+ offClamp+=posePair(B.armL,B.elbowL,B.handL,goal,V([-.09,-1,-.67]).applyQuaternion(B.spine.getWorldQuaternion(quat())),S.lengths.upperArm,S.lengths.forearm,null)?1:0;
 }
 const n=210,layers=[],baseFrames=[],armNames=["armR","elbowR","handR"];
 function capture(){return [...B.pelvis.position.toArray(),...S.names.flatMap(x=>B[x].quaternion.toArray())]}
 for(let i=0;i<=n;i++){
  const t=i/n;S.sample(r,"slash",0);poseBody(t);
- const baseUpper=B.armR.getWorldQuaternion(quat()),spineInv=B.spine.getWorldQuaternion(quat()).invert(),origin=B.armR.getWorldPosition(V()),row=track(arms,t),goal=V(row.slice(0,3)),blade=V(row.slice(6,9)).normalize(),s=solve(origin,goal,V([0,-1,0]),S.lengths.upperArm,S.lengths.forearm);
+ const spineInv=B.spine.getWorldQuaternion(quat()).invert(),origin=B.armR.getWorldPosition(V()),row=track(arms,t),goal=V(row.slice(0,3)),elbowGuide=V(row.slice(3,6)),blade=V(row.slice(6,9)).normalize(),s=solve(origin,goal,V([0,-1,0]),S.lengths.upperArm,S.lengths.forearm);
  armClamp+=s.clamped?1:0;baseFrames.push(capture());
  const candidates=[];
  for(let k=-32;k<32;k++){
   const angle=k*Math.PI/32,bend=s.bend.clone().applyAxisAngle(s.axis,angle),joint=origin.clone().addScaledVector(s.axis,s.a).addScaledVector(bend,s.h),upperDir=joint.clone().sub(origin).normalize(),fore=s.w.clone().sub(joint).normalize();
-  const upperQ=quat().setFromUnitVectors(V([0,-1,0]).applyQuaternion(baseUpper),upperDir).multiply(baseUpper);
+  // Upper-arm roll follows the elbow hinge, not the previous cut's arbitrary rotation.
+  const normal=s.axis.clone().cross(bend).normalize(),uy=upperDir.clone().negate(),uz=normal.clone().cross(uy).normalize();
+  const upperQ=quat().setFromRotationMatrix(new T.Matrix4().makeBasis(normal,uy,uz));
   const z=blade.clone().addScaledVector(fore,-blade.dot(fore)),y=fore.clone().negate();if(z.length()<.01)continue;z.normalize();const x=y.clone().cross(z).normalize(),lowerQ=quat().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
-  const palm=fore.clone().addScaledVector(blade,-fore.dot(blade)).normalize(),gx=blade.clone().cross(palm).normalize(),handQ=quat().setFromRotationMatrix(new T.Matrix4().makeBasis(gx,blade,palm));
+  const requestedTilt=Math.asin(T.MathUtils.clamp(fore.dot(blade),-1,1)),limited=T.MathUtils.clamp(requestedTilt,-.44,.44);
+  const actualBlade=z.clone().multiplyScalar(Math.cos(limited)).addScaledVector(fore,Math.sin(limited));
+  const palm=fore.clone().addScaledVector(actualBlade,-fore.dot(actualBlade)).normalize(),gx=actualBlade.clone().cross(palm).normalize(),handQ=quat().setFromRotationMatrix(new T.Matrix4().makeBasis(gx,actualBlade,palm));
   const qs=[spineInv.clone().multiply(upperQ),upperQ.clone().invert().multiply(lowerQ),lowerQ.clone().invert().multiply(handQ)],tilt=palm.angleTo(fore);
-  let cost=.10*angle**2+4*Math.max(0,tilt-.45)**2+.35*tilt**2;
+  const localElbow=B.spine.worldToLocal(joint.clone()),intrusion=Math.max(0,.20-localElbow.x)*Math.max(0,1-Math.abs(localElbow.z)/.25);
+  const twist=x.angleTo(normal),error=actualBlade.angleTo(blade);
+  let cost=20*joint.distanceToSquared(elbowGuide)+12*intrusion**2+2.5*error**2+.40*tilt**2+.08*twist**2;
   candidates.push({qs,cost,tilt});
  }layers.push(candidates);
 }
@@ -98,7 +106,7 @@ let maxTilt=0,maxJump=[0,0,0];for(let i=0;i<=n;i++){
  if(i)for(let k=3;k<newRow.length;k+=4)if(newRow.slice(k,k+4).reduce((s,v,j)=>s+v*data.frames[i-1][k+j],0)<0)for(let j=0;j<4;j++)newRow[k+j]*=-1;
  data.frames.push(newRow);
 }
-if(armClamp||offClamp||footClamp||maxTilt>65||Math.max(...maxJump)>18)throw Error(JSON.stringify({armClamp,offClamp,footClamp,maxTilt,maxJump}));
+if(armClamp||offClamp||footClamp||maxTilt>26||Math.max(...maxJump)>18)throw Error(JSON.stringify({armClamp,offClamp,footClamp,maxTilt,maxJump}));
 data.frames=data.frames.map(row=>row.map(x=>Math.round(x*1e7)/1e7));
 S.setHand(r,"L");
 data.blade=data.frames.map((row,i)=>{S.sampleClip(r,data,i/n);return [...r.sword.localToWorld(V([0,.085,0])).toArray(),...r.sword.localToWorld(V([0,.93,0])).toArray()].map(x=>Math.round(x*1e6)/1e6)});
@@ -114,7 +122,7 @@ function intersects(row){
  return Math.hypot(ax+u*dx,az+u*dz-z)<=radius;
 }
 const hits=data.blade.map((row,i)=>intersects(row)?i:-1).filter(i=>i>=0);
-if(!hits.length||hits[0]/n<.44||hits.at(-1)/n>.57||hits.some((i,j)=>j&&i!==hits[j-1]+1))throw Error("Unexpected pad intersection");
+if(!hits.length||hits[0]/n<.44||hits.at(-1)/n>.57||hits.some((i,j)=>j&&i!==hits[j-1]+1))throw Error("Unexpected pad intersection "+JSON.stringify(hits));
 data.contact=[hits[0]/n,hits.at(-1)/n];
 console.log({armClamp,offClamp,footClamp,maxTilt,maxJump,contact:data.contact});
 const baked='/* Original baked diagonal cut; generated by bake_diagonal_clip.cjs. */\n(function(r,d){if(typeof module==="object"&&module.exports)module.exports=d;else r.DiagonalClip=d})(globalThis,'+JSON.stringify(data)+');\n';
