@@ -68,11 +68,17 @@ try{
    check(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el,"lab control blocked "+id);
  }
  $("labLegacyModes").hidden=true;$("labSkeletalModes").hidden=false;$("labImpact").hidden=false;
- for(const id of ["lab-idle","lab-step","lab-skeletalSlash","lab-diagonal","labImpact","labModel","labSeek","labPrev","labNext","labPause","labClose","labHide"]){
+ for(const id of ["lab-idle","lab-step","lab-diagonal","labImpact","labModel","labCompare","labSeek","labPrev","labNext","labPause","labClose","labHide"]){
    const el=$(id),r=el.getBoundingClientRect();check(r.width>0&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight,"skeletal control clipped "+id);
    check(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el,"skeletal control blocked "+id);
  }
  check($("labLegacyModes").getBoundingClientRect().height===0,"legacy controls visible in Animation Lab");
+ check($("labComparison").getBoundingClientRect().height===0,"previous cut must be collapsed by default");
+ $("labComparison").hidden=false;
+ const old=$("lab-skeletalSlash").getBoundingClientRect(),expanded=$("labPanel").getBoundingClientRect();
+ check(old.width>0&&old.left>=0&&old.right<=innerWidth&&old.top>=0&&old.bottom<=innerHeight,"comparison clipped");
+ check(document.elementFromPoint(old.x+old.width/2,old.y+old.height/2)===$("lab-skeletalSlash"),"comparison blocked");
+ check(expanded.top>=0&&expanded.bottom<=innerHeight,"expanded lab panel clipped");
  document.body.dataset.test="PASS";
 }catch(e){document.body.dataset.test="FAIL: "+e.message;}
 </script>`;

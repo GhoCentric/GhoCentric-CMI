@@ -114,4 +114,33 @@ const off=D.sample(r,phase(hit+25,"off"),"off");D.effects(fx,off);assert.ok(!off
 D.hide(fx);assert.equal(fx.dummy.visible,false);
 I.setHand(m,"R");S.setHand(r,"R");assert.equal(m.mesh.geometry,m.original);assert.equal(r.sword.parent,r.bones.handR);
 I.setHand(m,"L");assert.equal(m.mesh.geometry,mirrored);
+// Offline finite differences of the 120 Hz local angular velocity vectors
+// and world-space blade-tip trajectory. Pinned Build 29 baseline measurements
+// (degrees/sec² for joints, stage units/sec² for tip) from exact 05f62e4.
+function smoothness(lo,hi){
+ const dt=clip.duration/(clip.frames.length-1),sums=[0,0,0,0],peaks=[0,0,0,0];
+ let prev=null,count=0,tipSpeed=0;
+ for(let i=1;i<clip.frames.length;i++){
+  const rates=[15,19,23].map(o=>{
+   const d=q().fromArray(clip.frames[i-1],o).normalize().invert().multiply(q().fromArray(clip.frames[i],o).normalize());
+   if(d.w<0)d.set(-d.x,-d.y,-d.z,-d.w);
+   const angle=2*Math.atan2(Math.hypot(d.x,d.y,d.z),d.w);
+   return new T.Vector3(d.x,d.y,d.z).normalize().multiplyScalar(angle*180/Math.PI/dt);
+  });
+  rates.push(new T.Vector3(...clip.blade[i].slice(3)).sub(new T.Vector3(...clip.blade[i-1].slice(3))).divideScalar(dt));
+  const u=i/(clip.frames.length-1);
+  if(prev&&u>=lo&&u<=hi){count++;tipSpeed=Math.max(tipSpeed,rates[3].length());rates.forEach((v,j)=>{const a=v.distanceTo(prev[j])/dt;sums[j]+=a*a;peaks[j]=Math.max(peaks[j],a);});}
+  prev=rates;
+ }
+ return {rms:sums.map(x=>Math.sqrt(x/count)),peaks,tipSpeed};
+}
+const load=smoothness(0,.33),drive=smoothness(.33,.5),whole=smoothness(0,1);
+for(const [measured,baseline] of [[load,[19267,19741,6770,306]],[drive,[17228,17062,0,467]],[whole,[30427,32370,23004,514]]]){
+ measured.peaks.forEach((v,j)=>assert.ok(v<=baseline[j]*.62+1,"acceleration peak "+j+" "+v));
+}
+whole.rms.forEach((v,j)=>assert.ok(v<[10649,9315,4838,193][j]*.60,"acceleration RMS "+j+" "+v));
+// Preserve fast strike, not just a uniformly slowed trajectory. Build 29 was ~18 stage units/s.
+assert.ok(drive.tipSpeed>=17&&drive.tipSpeed<=19,"preserve diagonal strike speed");
+assert.ok(Math.abs(stop-848.9503908256693)<5&&Math.abs(hit-858.3333333333333)<1e-6,"preserve accepted Build 29 contact timing");
+console.log("DIAGONAL_SMOOTHNESS=PASS",{load,drive,whole});
 console.log("DIAGONAL_LAB=PASS",{frames:clip.frames.length,maxFootError,maxBladeError,maxLoopError,maxWrist,maxInterpolatedWrist,maxRoll,maxInward,minBodyClearance,maxOffElbow,hitMs:hit,solidStopMs:stop,minDriveElbow,minTip,maxWithdrawPlant,cutHoldMs:D.duration("cut")-D.duration("off")});

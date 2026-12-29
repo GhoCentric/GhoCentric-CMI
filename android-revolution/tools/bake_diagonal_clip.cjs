@@ -1,4 +1,4 @@
-// Build 29: bounded-grip diagonal cut, authored offline; no runtime IK.
+// Build 30: bounded-grip diagonal cut with offline temporal smoothing; no runtime IK.
 const fs=require("node:fs"),path=require("node:path");
 const root=path.join(__dirname,"../app/src/main/assets/"),T=require(root+"vendor/three.min.js"),M=require(root+"swordplay.js")(T),D=require(root+"skeletal_clips.js"),S=require(root+"skeletal_lab.js")(T,M,D);
 const r=S.create(new T.Scene()),B=r.bones,V=(a=[])=>new T.Vector3(...a),Q=(x,y,z)=>new T.Quaternion().setFromEuler(new T.Euler(x,y,z,"YXZ")),quat=()=>new T.Quaternion();
@@ -176,6 +176,36 @@ data.frames=data.frames.map(row=>row.map(x=>Math.round(x*1e7)/1e7));
 for(const i of [0,n])for(let j=0;j<12;j++){const sign=j%4===1||j%4===2?-1:1;const k=15+j;data.frames[i][k]=guardArm[j]*sign;}
 // Choose the same representation at the final arm keys as the preceding sample.
 for(let k=15;k<27;k+=4)if(data.frames[n].slice(k,k+4).reduce((s,v,j)=>s+v*data.frames[n-1][k+j],0)<0)for(let j=0;j<4;j++)data.frames[n][k+j]*=-1;
+// Symmetric offline low-pass of only the mirrored weapon-arm rotations.
+// Hemisphere-aligned quaternion averages with reflected edges and exact guard correction.
+// Apply after rounding and pinning the Build 29 endpoints; no runtime work.
+function polishGrip(frames, sigma=3.5){
+ const source=frames.map(row=>row.slice()),radius=Math.ceil(3*sigma),last=frames.length-1;
+ const correctionSpan=2*radius;
+ for(const name of ["armL","elbowL","handL"]){
+  const o=3+4*S.names.indexOf(name);
+  const filtered=source.map((row,i)=>{
+   const center=quat().fromArray(row,o).normalize(),sum=[0,0,0,0];
+   for(let j=-radius;j<=radius;j++){
+    // Reflect the track at the endpoints to obtain zero endpoint velocity.
+    const index=i+j<0?-(i+j):i+j>last?2*last-i-j:i+j;
+    const q=quat().fromArray(source[index],o).normalize();
+    const weight=Math.exp(-.5*(j/sigma)**2)*(center.dot(q)<0?-1:1);
+    q.toArray().forEach((x,k)=>sum[k]+=weight*x);
+   }
+   return quat().fromArray(sum).normalize();
+  });
+  const correction=[0,last].map(i=>quat().fromArray(source[i],o).normalize().multiply(filtered[i].clone().invert()));
+  for(let i=1;i<last;i++){
+   const dist=Math.min(i,last-i),x=Math.min(1,dist/correctionSpan),w=1-x*x*(3-2*x);
+   const adjust=quat().slerp(correction[i<last/2?0:1],w);
+   const posed=adjust.multiply(filtered[i]).normalize();
+   if(posed.angleTo(quat().fromArray(source[i],o).normalize())>8.5*Math.PI/180)throw Error("Polish exceeds accepted pose envelope");
+   frames[i].splice(o,4,...posed.toArray().map(x=>Math.round(x*1e7)/1e7));
+  }
+ }
+}
+polishGrip(data.frames);
 S.setHand(r,"L");
 data.blade=data.frames.map((row,i)=>{S.sampleClip(r,data,i/n);return [...r.sword.localToWorld(V([0,.085,0])).toArray(),...r.sword.localToWorld(V([0,.93,0])).toArray()].map(x=>Math.round(x*1e6)/1e6)});
 // A fixed cylindrical practice pad. Test the actual blade segment against

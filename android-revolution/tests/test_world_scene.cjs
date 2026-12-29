@@ -5,7 +5,7 @@ const root=path.join(__dirname,"../app/src/main/assets");
 const THREE=require(path.join(root,"vendor/three.min.js"));
 let renderCount=0;
 const os=require("node:os"),cp=require("node:child_process");
-class Element {constructor(id){this.id=id;this.hidden=true;this.clientWidth=960;this.clientHeight=540;this.textContent="";this.events={}}addEventListener(n,fn){this.events[n]=fn}setPointerCapture(){}getBoundingClientRect(){return {left:0,top:0,width:this.clientWidth,height:this.clientHeight}}}
+class Element {constructor(id){this.id=id;this.hidden=true;this.clientWidth=960;this.clientHeight=540;this.textContent="";this.events={}}addEventListener(n,fn){this.events[n]=fn}setPointerCapture(){}setAttribute(n,v){this[n]=v}getBoundingClientRect(){return {left:0,top:0,width:this.clientWidth,height:this.clientHeight}}}
 function harness(dev,initialTroops,reportPath,reinforcements=false,starved=false){
  const elements=new Map();const get=id=>{if(!elements.has(id))elements.set(id,new Element(id));return elements.get(id)};
  const frames=[];let nav=[];let clock=1000,lastRender=null;
@@ -250,6 +250,7 @@ skeletal.sampleAt(skeletal.time()+16);skeletal.sampleAt(skeletal.time()+34);asse
 skeletal.get("lab-step").onclick();assert.equal(skeletal.w().lab.mode,"step");assert.equal(skeletal.w().lab.loop,false);assert.equal(skeletal.get("labLoop").disabled,true);skeletal.get("labLoop").onclick();assert.equal(skeletal.w().lab.loop,false);
 skeletal.get("labSeek").value="500";skeletal.get("labSeek").oninput();assert.equal(skeletal.w().lab.phase,.5);
 skeletal.get("labNext").onclick();assert.ok(skeletal.w().lab.phase>.5);skeletal.get("labPrev").onclick();assert.ok(Math.abs(skeletal.w().lab.phase-.5)<1e-8);
+assert.equal(skeletal.get("labComparison").hidden,true);assert.equal(skeletal.get("labCompare")["aria-expanded"],"false");skeletal.get("labCompare").onclick();assert.equal(skeletal.get("labComparison").hidden,false);assert.equal(skeletal.get("labCompare")["aria-expanded"],"true");
 skeletal.get("lab-skeletalSlash").onclick();assert.equal(skeletal.w().lab.mode,"slash");
 skeletal.get("labSeek").value="500";skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+34);assert.equal(skeletal.w().lab.event,"target window");
 // Check the actual scene camera at normal zoom, default orbit and all baked slash phases.
@@ -263,7 +264,7 @@ for(let i=0;i<=40;i++){
 skeletal.get("labSeek").value="500";skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+16);
 const before=skeletal.w().lab;skeletal.get("labModel").onclick();assert.equal(skeletal.w().lab.model,"legacy");assert.equal(skeletal.w().lab.phase,before.phase);assert.equal(skeletal.w().lab.paused,before.paused);
 skeletal.get("labModel").onclick();assert.equal(skeletal.w().lab.model,"infantry");assert.equal(skeletal.w().lab.phase,before.phase);
-skeletal.get("lab-diagonal").onclick();assert.equal(skeletal.w().lab.mode,"diagonal");assert.equal(skeletal.w().lab.impact,"solid");assert.equal(skeletal.get("labModel").disabled,true);
+skeletal.get("labCompare").onclick();assert.equal(skeletal.get("labComparison").hidden,true);assert.equal(skeletal.get("labCompare")["aria-expanded"],"false");assert.equal(skeletal.w().lab.mode,"diagonal");assert.equal(skeletal.w().lab.impact,"solid");assert.equal(skeletal.get("labModel").disabled,true);
 const d=global.DiagonalLab,holdPhase=(d.clip.blocked.stop*d.clip.duration*1000+25)/d.duration("solid");
 skeletal.get("labSeek").value=String(Math.round(holdPhase*1000));skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+34);assert.equal(skeletal.w().lab.event,"impact hold");
 skeletal.get("labImpact").onclick();assert.equal(skeletal.w().lab.impact,"cut");assert.equal(skeletal.w().lab.phase,0);
@@ -274,7 +275,7 @@ skeletal.get("labImpact").onclick();assert.equal(skeletal.w().lab.impact,"solid"
 skeletal.get("lab-idle").onclick();assert.equal(skeletal.get("labModel").disabled,false);assert.equal(skeletal.get("labImpact").hidden,true);
 skeletal.get("labDebug").onclick();assert.equal(skeletal.w().lab.debug,true);
 skeletal.get("labClose").onclick();assert.equal(skeletal.w().lab,null);assert.equal(skeletal.get("worldHeader").hidden,false);assert.equal(skeletal.get("objective").hidden,false);assert.deepEqual(skeletal.w().state,savedSkeletal);
-skeletal.get("openLab").onclick();assert.equal(skeletal.w().lab.skeletal,false);assert.equal(skeletal.w().lab.mode,"parry");
+skeletal.get("openLab").onclick();assert.equal(skeletal.get("labComparison").hidden,true);assert.equal(skeletal.w().lab.skeletal,false);assert.equal(skeletal.w().lab.mode,"parry");
 skeletal.get("labClose").onclick();assert.deepEqual(skeletal.w().state,savedSkeletal);skeletal.cleanup();
 const notDev=harness(false);notDev.get("openSkeletal").onclick();assert.equal(notDev.w().lab,null);notDev.cleanup();
 console.log("SKELETAL_LAB_ISOLATION=PASS controls, seek, debug, legacy reopen, retail denial and campaign state");
