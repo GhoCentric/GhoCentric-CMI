@@ -60,3 +60,15 @@ small{color:#c5c7aa}
 #battle button.roleSelected{border-color:#8be8d5;outline:1px solid #8be8d5;background:#31594f}
 @media(min-width:720px){#battle:has(#formationTools:not([hidden])){flex-wrap:nowrap}#battle .formationTools{grid-template-columns:auto auto;align-items:center}#battle .formationTools #unitInfo,#battle .formationTools #deployHint{grid-column:1/-1}#battle .deployButtons{flex-direction:column}}
 @media(max-width:640px){#battle .enemy{min-width:64px;max-width:90px}#battle .troop-card{min-width:39px}#battle .troop-card img{width:25px;height:25px}}
+
+/* Build 18 CI repair: keep the deployment tray horizontal on compact landscape screens. */
+@media(min-width:560px) and (max-width:719px){
+ #battle:has(#formationTools:not([hidden])){flex-wrap:nowrap;justify-content:center;padding:4px;gap:3px}
+ #battle .formationTools{grid-template-columns:max-content max-content;align-items:center;gap:2px}
+ #battle .formationTools #unitInfo,#battle .formationTools #deployHint{grid-column:1/-1;line-height:1.1}
+ #battle .deployButtons{flex-direction:column;gap:2px}
+ #battle .deployButtons button{min-height:27px;padding:3px 6px}
+ #battle .enemy{min-width:64px;max-width:90px}
+ #battle .troop-card{min-width:42px}
+ #battle #beginBattle,#battle #retreat{padding:5px 8px;min-height:38px}
+}
