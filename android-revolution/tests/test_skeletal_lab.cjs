@@ -4,11 +4,15 @@ const stage=new T.Scene(),r=S.create(stage),B=r.bones,V=(x=0,y=0,z=0)=>new T.Vec
 const point=(name)=>B[name].getWorldPosition(V()),snap=()=>S.names.flatMap(n=>[...B[n].position.toArray(),...B[n].quaternion.toArray()]);
 assert.equal(r.skeleton.bones.length,15);assert.equal(r.sword.parent,B.handR);
 assert.deepEqual(data.names,S.names);
+// The user accepted the guard and step, so lock the complete previous baked clips.
+const digest=clip=>require("node:crypto").createHash("sha256").update(JSON.stringify(clip)).digest("hex");
+assert.equal(digest(data.clips.idle),"620819783dfe864a26ef764e104490254c859156d9de5c095cc0bfa2b9a3a970");
+assert.equal(digest(data.clips.step),"c05b4d6d65c3d721f97264b0136983c90576343593a4003b4f2cdec88c2d7460");
 let worstPlant=0,worstSwing=0,minGround=Infinity,maxJointSpeed=0,maxBladeSpeed=0,samples=0,closest=Infinity,closestT=0;
 const left=V(-.135,.075,.120),right=V(.135,.075,-.145),target=V(0,1.1,1.12);
 for(const mode of S.modes){
  const duration=S.duration(mode)/1000;
- let prev=null,prevTip=null,peakKnee=0,peakWrist=0,driveSpeed=0,recoverySpeed=0,contactSamples=0,contactStart=null,contactEnd=null;
+ let prev=null,prevTip=null,prevHilt=null,prevAxis=null,sweep=0,tipTravel=0,hiltTravel=0,contactPush=0,peakKnee=0,peakWrist=0,driveSpeed=0,recoverySpeed=0,contactSamples=0,contactStart=null,contactEnd=null;
  for(let i=0;i<=720;i++){
   const u=i/720;S.sample(r,mode,u);samples++;
   for(const n of S.names){assert.ok(B[n].isBone);assert.ok(Math.abs(B[n].quaternion.length()-1)<1e-6);assert.ok(point(n).toArray().every(Number.isFinite));}
@@ -41,6 +45,7 @@ for(const mode of S.modes){
      assert.ok(u>=data.clips.slash.contact[0]&&u<=data.clips.slash.contact[1],"unintended target pass");
      if(contactEnd!==null)assert.ok(u-contactEnd<2/720,"one continuous contact window");
      contactStart??=u;contactEnd=u;contactSamples++;
+     if(prevHilt)contactPush=Math.max(contactPush,Math.abs(hilt.clone().sub(prevHilt).normalize().dot(axis)));
     }
     // Coarse clearance proxy; not a mesh collision guarantee.
     for(const [p,min] of [[point("head"),.25],[point("spine").lerp(point("head"),.35),.23],[point("pelvis"),.26],[point("handL"),.15],[point("elbowL"),.15]]){
@@ -48,12 +53,15 @@ for(const mode of S.modes){
      const near=start.clone().addScaledVector(seg,T.MathUtils.clamp(p.clone().sub(start).dot(seg)/seg.lengthSq(),0,1));
      assert.ok(p.distanceTo(near)>min,"blade clearance from body centers");
     }
+    if(prevTip&&u>=.32&&u<=.66){
+      sweep+=axis.angleTo(prevAxis);tipTravel+=tip.distanceTo(prevTip);hiltTravel+=hilt.distanceTo(prevHilt);
+    }
     if(prevTip){const speed=tip.distanceTo(prevTip)/(duration/720);if(u>=.32&&u<=.58)driveSpeed=Math.max(driveSpeed,speed);if(u>=.66)recoverySpeed=Math.max(recoverySpeed,speed);}
 
   }
   const current=S.names.map(n=>B[n].quaternion.clone());
   if(prev){for(let k=0;k<current.length;k++)maxJointSpeed=Math.max(maxJointSpeed,prev[k].angleTo(current[k])/(duration/720));maxBladeSpeed=Math.max(maxBladeSpeed,tip.distanceTo(prevTip)/(duration/720));}
-  prev=current;prevTip=tip;
+  prev=current;prevTip=tip;prevHilt=hilt;prevAxis=axis;
   if(i%90===0){const a=snap();S.sample(r,mode,1-u);S.sample(r,mode,u);assert.deepEqual(snap(),a,"deterministic seek");}
   if(mode==="step")worstSwing=Math.max(worstSwing,point("footL").y-.075,point("footR").y-.075);
  }
@@ -62,6 +70,17 @@ for(const mode of S.modes){
  if(mode==="slash"){
   assert.ok(contactSamples>5&&contactEnd-contactStart<.04,"one short contact");
   assert.ok(driveSpeed>1.2*recoverySpeed,"cut must be faster than return");
+  assert.ok(sweep>Math.PI*1.15,"large, uninterrupted blade arc");
+  assert.ok(tipTravel>3*hiltTravel,"blade tip must sweep farther than the fist");
+  assert.ok(contactPush<.25,"contact motion must be transverse, not a forward punch");
+  S.sample(r,"slash",.23);
+  const loadTip=r.sword.localToWorld(V(0,.93,0));
+  assert.ok(loadTip.z<-.5&&loadTip.y>1.85,"visible high backswing");
+  assert.ok(point("handR").y-point("armR").y>.14,"raised load silhouette");
+  S.sample(r,"slash",.66);
+  const followTip=r.sword.localToWorld(V(0,.93,0));
+  assert.ok(followTip.x<-.9&&followTip.y<.55,"distinct low cross-body finish");
+  console.log("CUT_ARC=PASS",JSON.stringify({sweepDegrees:sweep*180/Math.PI,tipTravel,hiltTravel,contactAxisFraction:contactPush,contactStart,contactEnd}));
  }
  console.log("STANCE",mode,"peak knee flexion",peakKnee.toFixed(2),"peak wrist deviation",peakWrist.toFixed(2));
 }

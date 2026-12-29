@@ -22,8 +22,20 @@ for(let i=0;i<count;i++){
 }
 assert.ok(weighted.length>500);assert.ok(rigid.length>4000);assert.ok(maxNeutralError<1e-6);
 const patches=new Map(model.patches.map(p=>[p.name,p]));
-const expected=["weighted tailored arming coat","weighted split tunic L","weighted split tunic R","continuous weighted sleeve L","continuous weighted sleeve R","continuous weighted trouser L","continuous weighted trouser R","shaped steel cuirass","original tapered helmet dome","sword grip palm","flat boot sole L","flat boot sole R"];
+const expected=["weighted tailored arming coat","weighted split tunic L","weighted split tunic R","continuous weighted sleeve L","continuous weighted sleeve R","continuous weighted trouser L","continuous weighted trouser R","shaped steel cuirass","closed helmet crown and brow","full enclosed angular visor","recessed eye slot interior","pale knee wrap L","pale knee wrap R","pale boot ankle collar L","pale boot ankle collar R","sword grip palm","flat boot sole L","flat boot sole R"];
 for(const name of expected)assert.ok(patches.has(name),name);
+assert.ok(!model.patches.some(p=>p.kind==="skin"||/shaped head|eye socket|nose tip|mouth/.test(p.name)));
+function srgb(i){return new T.Color().fromBufferAttribute(color,i).convertLinearToSRGB();}
+for(const name of ["weighted tailored arming coat","weighted split tunic L","weighted split tunic R","continuous weighted sleeve L","continuous weighted sleeve R"]){
+ const patch=patches.get(name);for(let i=patch.start;i<patch.start+patch.count;i++){
+  const c=srgb(i);assert.ok(Math.max(c.r,c.g,c.b)<.17&&Math.max(c.r,c.g,c.b)-Math.min(c.r,c.g,c.b)<.03,"neutral black textile");
+ }
+}
+for(const name of ["pale knee wrap L","pale knee wrap R","pale boot ankle collar L","pale boot ankle collar R"]){
+ const patch=patches.get(name);assert.equal(patch.kind,"cloth");for(let i=patch.start;i<patch.start+patch.count;i++){
+  const c=srgb(i);assert.ok(Math.min(c.r,c.g,c.b)>.60&&Math.max(c.r,c.g,c.b)>.64,"light textile wrap");
+ }
+}
 const soft=expected.slice(0,7).map(n=>patches.get(n));
 for(const patch of soft)assert.ok(weighted.some(i=>i>=patch.start&&i<patch.start+patch.count),patch.name);
 const hard=model.patches.filter(p=>p.kind!=="cloth");

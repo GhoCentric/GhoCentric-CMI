@@ -1,4 +1,4 @@
-/* Original Build 23 infantry sculpt. Geometry is authored in the neutral bind
+/* Original Build 24 closed-helm infantry sculpt. Geometry is authored in the neutral bind
    skeleton, not regenerated during playback. Soft surfaces blend weights
    across joints; each rigid plate, boot and glove has one owning bone. */
 (function(root,factory){
@@ -6,10 +6,10 @@
  else root.InfantryModel=factory(root.THREE);
 })(typeof globalThis!=="undefined"?globalThis:this,function(T){
 "use strict";
-const C={green:0x29443a,greenDark:0x192f29,greenLight:0x3d584a,thread:0x697466,
+const C={black:0x202124,blackDark:0x151619,
  pants:0x363938,pantsLight:0x444844,steel:0x657276,darkSteel:0x3c494d,edge:0x9aa5a5,
  leather:0x45362c,darkLeather:0x2b2521,strap:0x614735,brass:0x8c774c,
- skin:0xa77556,skinLight:0xbd8968,skinDark:0x754f3e,hair:0x382d28};
+ ivory:0xd7d3c6,ivoryShadow:0xaaa79d,ivoryEdge:0xe7e3d8,visorVoid:0x101217};
 const colors=new Map(), color=n=>{if(!colors.has(n))colors.set(n,new T.Color(n));return colors.get(n)};
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), clamp=T.MathUtils.clamp;
 const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
@@ -18,7 +18,7 @@ const defs=[
  ["cloth",{roughness:.94,metalness:0}],
  ["steel",{roughness:.49,metalness:.51}],
  ["leather",{roughness:.85,metalness:0}],
- ["skin",{roughness:.92,metalness:0}],
+ ["recess",{roughness:.97,metalness:0}],
  ["brass",{roughness:.50,metalness:.43}]
 ];
 function create(rig){
@@ -50,7 +50,7 @@ function create(rig){
  }
  // Loft anatomically shaped cross sections. Rings are [axis, radiusX,
  // radiusOther, centerX, centerOther, optional color]. Closed caps are welded.
- // Helms and plate shells can use a partial arc with sealed ends.
+ // Helms and plate shells can use partial arcs.
  function loft(kind,bone,rings,hex,weightFn=null,opts={}){
   const n=opts.segments??16,axis=opts.axis??"y",arc=opts.arc??[0,Math.PI*2],closed=opts.arc===undefined,count=closed?n:n+1;
   const points=[],idx=[],colors=[];
@@ -85,22 +85,21 @@ function create(rig){
   const curve=new T.CatmullRomCurve3(points.map(p=>V(...p))),geo=new T.TubeGeometry(curve,segments,r,sides,false),p=geo.attributes.position;
   emit(kind,bone,Array.from({length:p.count},(_,i)=>V().fromBufferAttribute(p,i)),Array.from(geo.index.array),hex,null,label);geo.dispose();
  }
- function facet(kind,bone,points,indices,hex,label=""){emit(kind,bone,points.map(p=>V(...p)),indices,hex,null,label)}
  // Tailored padded tunic. Its waist and shoulder transitions follow the
  // pelvis and spine continuously. Neck and arm openings are overlapped by trim.
  const torsoWeight=p=>blend("pelvis","spine",ease((p.y-.025)/.115));
  loft("cloth","pelvis",[
- [-.105,.148,.091,0,-.007,C.greenDark],[-.074,.176,.109,0,-.008,C.green],
+ [-.105,.148,.091,0,-.007,C.blackDark],[-.074,.176,.109,0,-.008,C.black],
  [-.005,.181,.113,0,-.009],[.065,.143,.098,0,0],[.128,.135,.093,0,.007],
  [.207,.160,.108,0,.006],[.290,.184,.120,0,0],[.365,.187,.110,0,-.005],
  [.414,.150,.089,0,-.005],[.465,.075,.064,0,-.005],[.505,.060,.053,0,0]
- ],C.green,torsoWeight,{segments:24,label:"weighted tailored arming coat"});
+ ],C.black,torsoWeight,{segments:24,label:"weighted tailored arming coat"});
  // Split side panels, not a floating box skirt. Individual panels are
  // weighted toward their matching upper thigh near the lower hem.
  for(const [s,side] of [[-1,"L"],[1,"R"]]){
   const panelWeight=p=>blend("pelvis","thigh"+side,.64*ease((-p.y-.035)/.18));
-  loft("cloth","pelvis",[[-.192,.091,.104,s*.099,-.007,C.greenDark],[-.156,.101,.111,s*.095,-.006],
-   [-.061,.106,.120,s*.087,0],[.012,.096,.106,s*.079,0]],C.green,panelWeight,{segments:16,label:"weighted split tunic "+side});
+  loft("cloth","pelvis",[[-.192,.091,.104,s*.099,-.007,C.blackDark],[-.156,.101,.111,s*.095,-.006],
+   [-.061,.106,.120,s*.087,0],[.012,.096,.106,s*.079,0]],C.black,panelWeight,{segments:16,label:"weighted split tunic "+side});
  }
  // Sculpted steel cuirass with a broad upper chest, narrow waist, and
  // subtle swept breastplate. Every vertex is rigid to the spine.
@@ -133,72 +132,49 @@ function create(rig){
  tube("brass","pelvis",buckle,.006,C.brass,16,5);
  tube("brass","pelvis",[[-.026,.027,.142],[.010,.027,.143]],.004,C.brass,3,5);
  for(const s of [-1,1])for(const x of [.083,.132])ellip("brass","pelvis",[s*x,.032,.125*Math.sqrt(1-(x/.19)**2)+.008],[.008,.008,.008],C.brass,8,5);
- // Neck gorget and sculpted face. Brow, cheekbones, eye sockets,
- // jaw and bridge of the nose are part of the actual surface. Eyes are
- // inset into the eye sockets; no oversized marker-like lines or smile.
- loft("cloth","spine",[[.243,.069,.066,0,0],[.300,.072,.068,0,0],[.352,.062,.059,0,.001]],C.greenDark,null,{segments:18});
+ // Closed, original late-medieval inspired helmet: no exposed face.
+ // Separation of the upper shell and visor creates a real recessed eye slot.
+ loft("cloth","spine",[[.243,.069,.066,0,0],[.300,.072,.068,0,0],[.352,.062,.059,0,.001]],C.blackDark,null,{segments:18});
  loft("steel","spine",[[.232,.091,.082,0,0,C.darkSteel],[.251,.104,.089,0,0,C.steel],[.278,.080,.074,0,0,C.edge]],C.steel,null,{segments:20,label:"neck gorget"});
- const faceRings=[
- [-.110,.049,.052,0,.012,C.skinDark],[-.094,.066,.063,0,.010,C.skin],
- [-.071,.071,.070,0,.005],[-.052,.074,.074,0,.004],[-.034,.079,.077,0,.002],
- [-.020,.082,.079,0,0],[-.005,.082,.080,0,-.001],[.012,.081,.081,0,-.003],
- [.026,.081,.078,0,-.003],[.042,.082,.080,0,-.004],[.055,.083,.081,0,-.006],
- [.082,.076,.077,0,-.006],[.112,.057,.057,0,-.009],[.128,.030,.038,0,-.009]
- ];
- function sculptFace(p){
-  if(p.z<.02)return;
-  const ax=Math.abs(p.x),bump=(v,c,w)=>Math.exp(-(((v-c)/w)**2));
-  // Recess orbital surface, angular cheek and raised orbital brow.
-  p.z-=.013*bump(ax,.036,.021)*bump(p.y,.025,.014);
-  p.z+=.009*bump(ax,.048,.027)*bump(p.y,-.013,.020);
-  p.z+=.012*bump(ax,.035,.025)*bump(p.y,.046,.013);
-  // Rounded wedge nose blends into central facial topology.
-  p.z+=.033*bump(ax,0,.017)*bump(p.y,-.003,.031);
-  p.z+=.007*bump(ax,.015,.011)*bump(p.y,-.016,.012);
-  // Subtle chin and upper/lower lip volumes; neutral tight mouth.
-  p.z+=.007*bump(ax,0,.031)*bump(p.y,-.042,.009);
-  p.z+=.006*bump(ax,0,.029)*bump(p.y,-.061,.010);
-  p.z-=.004*bump(ax,0,.030)*bump(p.y,-.052,.0035);
+ function browProfile(p,a){
+  const front=Math.max(0,Math.sin(a));
+  // Lower central brow; no human expression drawn on the plate.
+  p.z+=.021*front**5;
+  if(p.y<.075)p.y-=.010*front**7;
  }
- function tintFace(p,base){
-  if(p.z>.037&&p.y<-.066)return p.y<-.090?0x6b5041:0x89654e;
-  if(p.z>.035&&p.y>.012&&p.y<.038&&Math.abs(p.x)>.016&&Math.abs(p.x)<.057)return 0x95674e;
-  return base;
+ function visorProfile(p,a){
+  const front=Math.max(0,Math.sin(a));
+  // Angular projecting visor and shallow central keel.
+  p.z+=.038*front**7;
+  if(p.y>.010)p.y-=.010*front**7;
  }
- loft("skin","head",faceRings,C.skin,null,{segments:40,sculpt:sculptFace,tint:tintFace,label:"shaped head"});
- for(const s of [-1,1]){
-  ellip("skin","head",[s*.082,-.018,-.004],[.015,.028,.018],C.skin,10,7);
-  // Small, recessed eye surfaces: upper orbit is shaded by the helmet.
-  ellip("skin","head",[s*.035,.024,.064],[.018,.0065,.010],0x705344,12,6,"eye socket");
-  ellip("skin","head",[s*.035,.024,.071],[.012,.0042,.0055],0xb2aa96,12,6);
-  ellip("skin","head",[s*.034,.024,.0755],[.0045,.0045,.0028],0x493a2d,10,6);
-  // Faceted brow ridge tapers toward bridge instead of a painted eyebrow.
-  facet("skin","head",[[s*.014,.036,.090],[s*.027,.045,.091],[s*.057,.049,.073],[s*.065,.037,.070],
-   [s*.048,.036,.084],[s*.020,.032,.086]],[0,1,2,0,2,5,2,3,4,2,4,5],0x896047,"sculpted stern brow");
+ loft("steel","head",[[.047,.120,.116,0,-.005,C.darkSteel],[.054,.123,.118,0,-.005,C.edge],
+  [.075,.119,.114,0,-.007,C.steel],[.113,.098,.094,0,-.010],[.154,.062,.068,0,-.011],
+  [.183,.025,.029,0,-.010],[.194,.004,.008,0,-.009]],C.steel,null,
+  {segments:36,sculpt:browProfile,label:"closed helmet crown and brow"});
+ // Lower shell covers chin, jaw, cheeks and back. Top edge is a separate
+ // raised visor lip; eye slit is inset behind it rather than painted on.
+ loft("steel","head",[[-.111,.066,.074,0,-.011,C.darkSteel],[-.091,.088,.095,0,-.010,C.steel],
+  [-.058,.108,.108,0,-.007],[-.018,.118,.113,0,-.006],[.012,.120,.112,0,-.006],
+  [.022,.120,.112,0,-.006,C.edge],[.025,.115,.107,0,-.006,C.darkSteel]],C.steel,null,
+  {segments:36,sculpt:visorProfile,label:"full enclosed angular visor"});
+ loft("recess","head",[[.002,.103,.099,0,-.010],[.065,.104,.102,0,-.010]],C.visorVoid,null,
+  {segments:32,label:"recessed eye slot interior"});
+ // Rear and hinge bridges conceal the slot behind the visor's hinge line.
+ loft("steel","head",[[.006,.121,.113,0,-.006],[.028,.122,.116,0,-.005],
+  [.052,.122,.117,0,-.005],[.066,.119,.115,0,-.006]],C.steel,null,
+  {arc:[Math.PI*.94,Math.PI*2.06],segments:22,label:"closed helmet rear seam bridge"});
+ tube("steel","head",[[0,.190,-.009],[0,.173,.061],[0,.132,.094],[0,.079,.121],[0,.049,.137]],.0055,C.edge,14,6,"raised crown ridge");
+ tube("steel","head",[[0,-.103,.093],[0,-.064,.135],[0,-.020,.145],[0,.011,.143]],.0045,C.edge,12,6,"visor center ridge");
+ for(const sign of [-1,1]){
+  ellip("steel","head",[sign*.122,.033,-.014],[.012,.019,.019],C.darkSteel,12,8,"visor hinge");
+  ellip("brass","head",[sign*.132,.033,-.014],[.005,.008,.008],C.brass,10,6);
+  // Small dark recessed breathing perforation details, with raised rims.
+  for(const [x,y,z] of [[.036,-.035,.137],[.057,-.040,.115],[.078,-.047,.091]]){
+   ellip("steel","head",[sign*x,y,z],[.008,.012,.0035],C.edge,8,6);
+   ellip("recess","head",[sign*x,y,z+.003],[.004,.008,.002],C.visorVoid,8,6);
+  }
  }
- // Integrated nose tip and compact nostrils, tight desaturated lip.
- ellip("skin","head",[0,-.008,.103],[.015,.013,.013],C.skin,12,8,"nose tip");
- for(const s of [-1,1])ellip("skin","head",[s*.010,-.019,.100],[.004,.0025,.003],0x76513f,8,5);
- loft("skin","head",[[-.058,.020,.0015,0,.079,0x9b7057],[-.055,.026,.002,0,.081,0x986b55],
- [-.052,.027,.0015,0,.082,0x79523f],[-.049,.023,.002,0,.082,0xa2765e],[-.047,.012,.0015,0,.082,C.skin]],C.skin,null,{arc:[.1,Math.PI-.1],segments:16,label:"closed mouth"});
- // Open-face helmet: tapered dome, overhanging rim and rear cheek/neck plates.
- loft("steel","head",[[.044,.111,.110,0,-.004,C.darkSteel],[.050,.117,.113,0,-.005,C.edge],
- [.075,.110,.103,0,-.007,C.steel],[.116,.088,.086,0,-.010],[.151,.057,.064,0,-.010],
- [.182,.021,.025,0,-.009],[.194,.004,.008,0,-.009]],C.steel,null,{segments:28,label:"original tapered helmet dome"});
- loft("steel","head",[[-.089,.087,.095,0,-.018,C.darkSteel],[-.052,.102,.103,0,-.015],
- [.008,.113,.111,0,-.009],[.055,.114,.111,0,-.005]],C.steel,null,{arc:[.82*Math.PI,2.18*Math.PI],segments:20,label:"open helmet rear and cheek guard"});
- tube("steel","head",[[0,.194,-.011],[0,.166,.049],[0,.126,.080],[0,.065,.105]],.0055,C.edge,10,6);
- loft("steel","head",[[.037,.116,.110,0,-.005],[.049,.118,.115,0,-.005]],C.darkSteel,null,{segments:28});
- for(const s of [-1,1]){
-  facet("steel","head",[[s*.110,.042,.040],[s*.100,.039,.078],[s*.090,.018,.084],[s*.083,-.032,.079],
-   [s*.069,-.071,.063],[s*.088,-.091,.032],[s*.102,-.062,.044]], [0,1,2,0,2,6,2,3,6,3,4,6,4,5,6],C.darkSteel,"angular cheek plate");
-  tube("steel","head",[[s*.098,.037,.081],[s*.091,.018,.087],[s*.084,-.032,.082],[s*.070,-.071,.066]],.0045,C.edge,9,5);
- }
- // Small pointed brow extension instead of a full nasal bar: the
- // sculpted face remains visible in close cinematic views.
- facet("steel","head",[[-.014,.049,.114],[.014,.049,.114],[.008,.034,.112],[0,.028,.110],[-.008,.034,.112]],
- [0,1,2,0,2,4,4,2,3],C.darkSteel,"helmet brow point");
- for(const s of [-1,1])ellip("brass","head",[s*.106,.027,-.016],[.009,.010,.009],C.brass,8,5);
  for(const [s,side] of [[-1,"L"],[1,"R"]]){
   const arm="arm"+side, elbow="elbow"+side,hand="hand"+side,thigh="thigh"+side,knee="knee"+side,foot="foot"+side;
   // Continuous sleeve: extra edge loops around elbow and wrist, no visible
@@ -209,12 +185,12 @@ function create(rig){
    return blend(arm,elbow,ease((-p.y-.220)/.130));
   }
   loft("cloth",arm,[
-  [-.589,.042,.041,0,0,C.greenDark],[-.550,.045,.044,0,0],[-.492,.055,.052,0,0],
+  [-.589,.042,.041,0,0,C.blackDark],[-.550,.045,.044,0,0],[-.492,.055,.052,0,0],
   [-.412,.062,.060,0,.003],[-.359,.056,.055,0,.003],[-.326,.052,.050,0,.002],
-  [-.300,.053,.052,0,0,C.greenDark],[-.285,.054,.052,0,0],[-.264,.057,.055,0,0],
+  [-.300,.053,.052,0,0,C.blackDark],[-.285,.054,.052,0,0],[-.264,.057,.055,0,0],
   [-.235,.062,.058,0,0],[-.173,.071,.069,0,0],[-.095,.079,.075,0,0],
   [-.033,.083,.078,0,0],[.025,.075,.072,0,0],[.060,.053,.051,0,0]
-  ],C.green,sleeveWeights,{segments:16,label:"continuous weighted sleeve "+side});
+  ],C.black,sleeveWeights,{segments:16,label:"continuous weighted sleeve "+side});
   // Formed layered pauldron, not a sphere. Two overlapping tapered lames
   // articulate with the upper arm; shoulder cap silhouette stays rounded.
   loft("steel",arm,[[-.130,.079,.075,0,0,C.darkSteel],[-.116,.088,.084,0,0,C.steel],
@@ -257,10 +233,10 @@ function create(rig){
    [-.307,.064,.062,0,0],[-.268,.072,.071,0,0],[-.195,.081,.086,0,0,C.pantsLight],
    [-.110,.094,.095,0,0],[.004,.088,.096,0,0],[.045,.071,.079,0,0]
   ],C.pants,legWeights,{segments:18,label:"continuous weighted trouser "+side});
-  // Low-profile leather knee wraps and tapered shin armor. Knee hinge is
+  // Pale padded cloth gaiter wraps and tapered shin armor. Knee hinge is
   // concealed by the continuous trousers. No armor spans the bending crease.
-  loft("leather",knee,[[-.090,.064,.064,0,0,C.darkLeather],[-.068,.073,.073,0,0],
-  [-.039,.072,.072,0,0],[-.021,.064,.064,0,0]],C.leather,null,{segments:18});
+  loft("cloth",knee,[[-.090,.064,.064,0,0,C.ivoryShadow],[-.068,.073,.073,0,0,C.ivory],
+  [-.039,.072,.072,0,0,C.ivoryEdge],[-.021,.064,.064,0,0,C.ivoryShadow]],C.ivory,null,{segments:18,label:"pale knee wrap "+side});
   loft("steel",knee,[[-.296,.047,.048,0,0,C.darkSteel],[-.266,.053,.055,0,0],
   [-.205,.065,.067,0,-.004,C.steel],[-.140,.075,.077,0,-.005],[-.101,.070,.070,0,-.003],
   [-.082,.061,.061,0,0,C.darkSteel]],C.steel,null,{segments:18,label:"shaped greave "+side});
@@ -273,8 +249,8 @@ function create(rig){
   [.158,.051,.026,0,-.041],[.180,.026,.014,0,-.043],[.187,.010,.008,0,-.045]],C.leather,null,{axis:"z",segments:20,label:"rounded boot upper "+side});
   loft("leather",foot,[[-.075,.061,.132,0,.052,C.darkLeather],[-.066,.068,.137,0,.052],
   [-.056,.068,.136,0,.052,C.strap]],C.darkLeather,null,{segments:24,label:"flat boot sole "+side});
-  loft("leather",foot,[[.007,.053,.052,0,-.005,C.darkLeather],[.038,.052,.051,0,-.005,C.leather],
-  [.067,.047,.048,0,-.005],[.076,.045,.046,0,-.005,C.strap]],C.leather,null,{segments:16,label:"boot ankle collar "+side});
+  loft("cloth",foot,[[.007,.053,.052,0,-.005,C.ivoryShadow],[.038,.052,.051,0,-.005,C.ivory],
+  [.067,.047,.048,0,-.005,C.ivory],[.076,.045,.046,0,-.005,C.ivoryEdge]],C.ivory,null,{segments:16,label:"pale boot ankle collar "+side});
   tube("leather",foot,[[-.055,.004,.037],[-.035,.023,.045],[0,.035,.047],[.035,.023,.045],[.055,.004,.037]],.006,C.strap,10,6);
  }
  // Merge every surface into one skinned mesh. Material groups share a

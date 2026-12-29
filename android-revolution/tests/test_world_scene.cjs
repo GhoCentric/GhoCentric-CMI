@@ -8,7 +8,7 @@ const os=require("node:os"),cp=require("node:child_process");
 class Element {constructor(id){this.id=id;this.hidden=true;this.clientWidth=960;this.clientHeight=540;this.textContent="";this.events={}}addEventListener(n,fn){this.events[n]=fn}setPointerCapture(){}getBoundingClientRect(){return {left:0,top:0,width:this.clientWidth,height:this.clientHeight}}}
 function harness(dev,initialTroops,reportPath,reinforcements=false,starved=false){
  const elements=new Map();const get=id=>{if(!elements.has(id))elements.set(id,new Element(id));return elements.get(id)};
- const frames=[];let nav=[];let clock=1000;
+ const frames=[];let nav=[];let clock=1000,lastRender=null;
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"revscene-")), save=path.join(dir,"world.json");
  const python=path.join(__dirname,"../app/src/main/python");
  if(initialTroops!==undefined){const initial=cp.spawnSync("python",["-c","import sys;from world_game import World;w=World(sys.argv[1]);w.state['troops']=int(sys.argv[2]);from world_game import roster_for;w.state['roster']=roster_for(w.state['troops']);w.state['levels'].update(keep=5,barracks=5,forge=5) if w.state['troops']>12 else None;w.state['victories']=4 if w.state['troops']>12 else 0;w.save(w.state)",save,String(initialTroops)],{encoding:"utf8",env:{...process.env,PYTHONPATH:python,PYTHONDONTWRITEBYTECODE:"1"}});assert.equal(initial.status,0,initial.stderr)}
@@ -30,7 +30,7 @@ function harness(dev,initialTroops,reportPath,reinforcements=false,starved=false
  global.requestAnimationFrame=fn=>frames.push(fn);
  global.THREE={...THREE,WebGLRenderer:class{
   constructor(){this.shadowMap={};this.capabilities={isWebGL2:true};this.info={render:{calls:1}}}
-  setPixelRatio(){}setSize(){}render(scene,camera){scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);renderCount++}
+  setPixelRatio(){}setSize(){}render(scene,camera){scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);lastRender={scene,camera};renderCount++}
  }};
  delete global.StrongholdWitness;global.Swordplay=require(path.join(root,"swordplay.js"))(THREE);global.SiegeScene=require(path.join(root,"siege_scene.js"))(THREE,global.Swordplay);global.BattleMotion=require(path.join(root,"battle_motion.js"));global.ArmyView=require(path.join(root,"army_view.js"))(THREE,global.Swordplay);global.Presentation=require(path.join(root,"presentation.js"));global.SkeletalLab=require(path.join(root,"skeletal_lab.js"))(THREE,global.Swordplay,require(path.join(root,"skeletal_clips.js")));global.InfantryModel=require(path.join(root,"infantry_model.js"))(THREE);
  require("node:vm").runInThisContext(fs.readFileSync(path.join(root,"stronghold.js"),"utf8"),{filename:"stronghold.js"});
@@ -39,7 +39,7 @@ function harness(dev,initialTroops,reportPath,reinforcements=false,starved=false
  const w=()=>global.StrongholdWitness();
  const tap=(x,y)=>{const c=get("world");c.events.pointerdown({pointerId:1,clientX:x,clientY:y});c.events.pointerup({pointerId:1,clientX:x,clientY:y})};
  let now=1000;function advance(n){for(let i=0;i<n;i++){const f=frames.shift();assert.ok(f);clock=now;f(now);now+=16}}
- return {get,w,tap,advance,time:()=>clock,sampleAt:(t)=>{clock=t;frames.shift()(t);now=t+16},nav,cleanup:()=>fs.rmSync(dir,{recursive:true,force:true})};
+ return {get,w,tap,advance,lastRender:()=>lastRender,time:()=>clock,sampleAt:(t)=>{clock=t;frames.shift()(t);now=t+16},nav,cleanup:()=>fs.rmSync(dir,{recursive:true,force:true})};
 }
 const dev=harness(true);
 assert.equal(dev.w().buildings.length,7);assert.equal(dev.w().graphics,"Balanced");assert.equal(dev.w().frameTarget,30);dev.get("graphics").onclick();assert.equal(dev.w().frameTarget,60);dev.get("graphics").onclick();assert.equal(dev.w().graphics,"Battery saver");dev.get("graphics").onclick();assert.equal(dev.w().graphics,"Balanced");
@@ -252,6 +252,15 @@ skeletal.get("labSeek").value="500";skeletal.get("labSeek").oninput();assert.equ
 skeletal.get("labNext").onclick();assert.ok(skeletal.w().lab.phase>.5);skeletal.get("labPrev").onclick();assert.ok(Math.abs(skeletal.w().lab.phase-.5)<1e-8);
 skeletal.get("lab-skeletalSlash").onclick();assert.equal(skeletal.w().lab.mode,"slash");
 skeletal.get("labSeek").value="478";skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+34);assert.equal(skeletal.w().lab.event,"target window");
+// Check the actual scene camera at normal zoom, default orbit and all baked slash phases.
+for(let i=0;i<=40;i++){
+ skeletal.get("labSeek").value=String(Math.round(1000*i/40));skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+16);
+ const {scene,camera}=skeletal.lastRender();
+ const sword=scene.getObjectByName("handR").children.find(x=>x.isGroup);
+ const tip=sword.localToWorld(new THREE.Vector3(0,.93,0)).project(camera);
+ assert.ok(Math.abs(tip.x)<1&&Math.abs(tip.y)<1,"default slash framing: sword tip in view");
+}
+skeletal.get("labSeek").value="478";skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+16);
 const before=skeletal.w().lab;skeletal.get("labModel").onclick();assert.equal(skeletal.w().lab.model,"legacy");assert.equal(skeletal.w().lab.phase,before.phase);assert.equal(skeletal.w().lab.paused,before.paused);
 skeletal.get("labModel").onclick();assert.equal(skeletal.w().lab.model,"infantry");assert.equal(skeletal.w().lab.phase,before.phase);
 skeletal.get("labDebug").onclick();assert.equal(skeletal.w().lab.debug,true);

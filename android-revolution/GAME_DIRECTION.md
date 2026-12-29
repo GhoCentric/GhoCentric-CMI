@@ -20,3 +20,5 @@ Read this before modifying Android Revolution. The objective is a genuinely enjo
 - Build 22: original weighted infantry mesh in Animation Lab, with legacy model A/B on identical clips/skeleton and unchanged campaign visuals. Validate single model on Android before expanding body variants, refining movement and testing crowd cost. No paid or third-party assets.
 
 - Build 23: refine the same original weighted infantry, stance, compact footwork, and single-body cut within Animation Lab; use practical stance/anticipation/follow-through references, not copied animation data. Do not add new clips or promote these to battle cutscenes before Android visual approval. Campaign, paired Combat Lab and saves unchanged.
+
+- Build 24: keep the owner-accepted guard and forward step clips exact; refocus the single cinematic cut on a high backswing, stage-space wrist arc, transverse practice-target passage and low follow-through. Enclosed original knight helmet and black/ivory textile refinements; one weighted mesh. Lab-only pending owner visual approval; campaign, paired Combat Lab and saves unchanged.
