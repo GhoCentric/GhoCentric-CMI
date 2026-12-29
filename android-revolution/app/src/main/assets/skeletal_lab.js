@@ -54,7 +54,8 @@ function duration(mode){return data.clips[mode].duration*1000}
 function setHand(rig,side){
  if(side!=="L"&&side!=="R")throw Error("Unknown sword hand");
  rig.bones["hand"+side].add(rig.sword);
- rig.sword.position.set(0,0,.055);rig.sword.rotation.set(0,(side==="L"?-1:1)*Math.PI*.23,0);rig.sword.scale.x=side==="L"?-1:1;
+ // A separate fixed edge index on the longer hilt; the short sword is unchanged.
+ rig.sword.position.set(0,0,.055);rig.sword.rotation.set(0,(side==="L"?-1:1)*(Math.PI*.23+(rig.longGrip?65*Math.PI/180:0)),0);rig.sword.scale.x=side==="L"?-1:1;
 }
 // Extend only the independent two-handed lab weapon. Its blade and
 // crossguard are identical to the ordinary sword; the short-grip rig is untouched.

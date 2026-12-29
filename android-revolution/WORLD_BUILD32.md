@@ -1,0 +1,6 @@
+# World Build 32 — accepted diagonal retarget, paired grip polish
+
+- One-handed diagonal and earlier skeletal clips remain byte-identical. The two-handed variant uses the reflected accepted clip's exact duration, phase labels, body/foot tracks and world blade axis. A chest-space hilt reach adjustment is necessary because the original one-handed trajectory exceeds the support arm's length; raised/nearer lab pad only for the two-handed mode. The lead and rear glove use bounded, opposing socket rolls, an elbow-circle solution and circular temporal filtering; no runtime IK or animation dependencies.
+- Fixed long-hilt blade-edge indexing; no change to the short sword. Recomputed cut and solid contact; angle-derived break surfaces and hit-stop retained. Existing paired Combat Lab and campaign untouched.
+- Numeric gates: comparison to accepted source direction/body, both grip attachment errors, outward knuckles, wrist/elbow limits, edge presentation at contact, loop continuity, solid fixed/moving envelope, fragment geometry, scene isolation and deterministic bake. Phone visual/performance testing remains required.
+- Device: compare both attacks in DEV > Animation Lab; inspect load, descending strike and recovery at 1x and 0.25x from front and side, solid/cut/off and heat. Do not introduce more attacks or campaign promotion until reviewed.

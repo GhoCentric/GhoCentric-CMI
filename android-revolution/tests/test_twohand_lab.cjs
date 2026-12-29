@@ -3,9 +3,10 @@ const T=require(root+"vendor/three.min.js"),S=require(root+"skeletal_lab.js")(T,
 for(const [name,hash] of [["diagonal_clip.js","30d283921ea58556168134d05f180b808ff0056274ff7057521a0a3883a80bb6"],["skeletal_clips.js","a5fddf727fbfb11bb1fc420a3051e72cfb42e7139b28905217f10b57f95a25b0"]])assert.equal(crypto.createHash("sha256").update(fs.readFileSync(root+name)).digest("hex"),hash,"preserved "+name);
 const stage=new T.Scene(),r=S.create(stage),m=I.create(r,true),fx=D.create(stage),V=(...a)=>new T.Vector3(...a),Q=()=>new T.Quaternion();
 S.extendGrip(r);S.setHand(r,"R");assert.equal(r.sword.parent,r.bones.handR);
-assert.equal(clip.frames.length,241);assert.equal(clip.duration,2);assert.deepEqual(clip.frames[0],clip.frames.at(-1));
+const accepted=require(root+"diagonal_clip.js");
+assert.equal(clip.frames.length,accepted.frames.length);assert.equal(clip.duration,accepted.duration);assert.deepEqual(clip.beats,accepted.beats);assert.deepEqual(clip.frames[0],clip.frames.at(-1));
 const p=name=>r.bones[name].getWorldPosition(V()),dir=(name,...v)=>V(...v).applyQuaternion(r.bones[name].getWorldQuaternion(Q()));
-const deg=x=>x*180/Math.PI,stats={grip:0,axis:0,wrist:0,roll:0,elbow:180,foot:0,tip:Infinity,clearance:Infinity,blade:0};
+const deg=x=>x*180/Math.PI,stats={grip:0,axis:0,wrist:0,roll:0,elbow:180,foot:0,tip:Infinity,clearance:Infinity,blade:0,knuckles:1,highElbow:-Infinity,edgeFlat:0,referenceAxis:0,referenceBody:0};
 const foot=()=>[...p("footL").toArray(),...p("footR").toArray()];
 S.sampleClip(r,clip,0);const first=foot(),attachment=r.sword.position.clone();
 function inspect(){
@@ -17,6 +18,9 @@ function inspect(){
   stats.wrist=Math.max(stats.wrist,deg(dir("hand"+side,0,0,1).angleTo(p("hand"+side).sub(p("elbow"+side)))));
   stats.roll=Math.max(stats.roll,deg(dir("arm"+side,1,0,0).angleTo(dir("elbow"+side,1,0,0))));
   stats.elbow=Math.min(stats.elbow,deg(p("arm"+side).sub(p("elbow"+side)).angleTo(p("hand"+side).sub(p("elbow"+side)))));
+  const sign=side==="R"?1:-1,chest=r.bones.spine.getWorldQuaternion(Q()).invert();
+  stats.knuckles=Math.min(stats.knuckles,sign*dir("hand"+side,sign,0,0).applyQuaternion(chest).x);
+  stats.highElbow=Math.max(stats.highElbow,r.bones.spine.worldToLocal(p("elbow"+side)).y);
  }
  stats.foot=Math.max(stats.foot,...foot().map((x,i)=>Math.abs(x-first[i])));
  const a=r.sword.localToWorld(V(0,.085,0)),b=r.sword.localToWorld(V(0,.93,0)),d=b.clone().sub(a);
@@ -27,12 +31,30 @@ function inspect(){
  }
  assert.ok(r.sword.position.distanceTo(attachment)<1e-9);
 }
-for(let i=0;i<=960;i++){
- S.sampleClip(r,clip,i/960);inspect();
- if(i%4===0){const actual=[...r.sword.localToWorld(V(0,.085,0)).toArray(),...r.sword.localToWorld(V(0,.93,0)).toArray()];stats.blade=Math.max(stats.blade,...actual.map((v,j)=>Math.abs(v-clip.blade[i/4][j])));}
+const n=clip.frames.length-1,mirror=v=>V(-v[0],v[1],v[2]),bodyNames=["pelvis","spine","head","thighL","kneeL","footL","thighR","kneeR","footR"];
+for(let i=0;i<=n*4;i++){
+ const u=i/(n*4);S.sampleClip(r,clip,u);inspect();
+ if(i%4===0){
+  const k=i/4,row=accepted.frames[k],actual=[...r.sword.localToWorld(V(0,.085,0)).toArray(),...r.sword.localToWorld(V(0,.93,0)).toArray()];
+  stats.blade=Math.max(stats.blade,...actual.map((v,j)=>Math.abs(v-clip.blade[k][j])));
+  const ref=mirror(accepted.blade[k].slice(3)).sub(mirror(accepted.blade[k].slice(0,3))).normalize();
+  stats.referenceAxis=Math.max(stats.referenceAxis,deg(ref.angleTo(dir("handR",0,1,0))));
+  for(const name of bodyNames){
+   const other=/[LR]$/.test(name)?name.slice(0,-1)+(name.endsWith("R")?"L":"R"):name,o=3+4*S.names.indexOf(other),[x,y,z,w]=row.slice(o,o+4);
+   stats.referenceBody=Math.max(stats.referenceBody,deg(Q().set(x,-y,-z,w).normalize().angleTo(r.bones[name].quaternion)));
+  }
+  assert.ok(r.bones.pelvis.position.distanceTo(mirror(row.slice(0,3)))<1e-6,"preserve reflected root");
+  if(u>=clip.contact[0]&&u<=clip.contact[1]){
+   const v=V(...clip.blade[k+1].slice(3)).sub(V(...clip.blade[k-1].slice(3))).normalize();
+   stats.edgeFlat=Math.max(stats.edgeFlat,Math.abs(v.dot(V(0,0,1).applyQuaternion(r.sword.getWorldQuaternion(Q())))));
+  }
+ }
 }
-const tip=u=>clip.blade[Math.round(u*240)].slice(3);
-assert.ok(tip(.32)[0]>.6&&tip(.32)[1]>2&&tip(.65)[0]<-.8&&tip(.65)[1]<.65,"high to low opposite-side trajectory");
+const tip=u=>clip.blade[Math.round(u*n)].slice(3);
+assert.ok(tip(.32)[0]>.6&&tip(.32)[1]>2&&tip(.65)[0]<-.8&&tip(.65)[1]<.85,"high to low opposite-side trajectory");
+assert.ok(Math.abs(clip.contact[0]-accepted.contact[0])<.02,"accepted contact phase retained");
+assert.ok(stats.referenceAxis<.01&&stats.referenceBody<.001,"mirrored accepted blade direction and body exact");
+assert.ok(stats.edgeFlat<.18,"edge leads through contact");
 const parts=[{y:clip.target.y,radius:.145,height:clip.target.height},{y:(clip.target.y+clip.target.height/2+.11)/2,radius:Math.hypot(.055,.055),height:clip.target.y+clip.target.height/2-.11},{y:.055,radius:Math.hypot(.24,.245),height:.11}];
 const segments=[[[0,.085,0],[0,.93,0],.044],[[-.115,.068,0],[.115,.068,0],.029],[[0,-.255,0],[0,.068,0],.037],[[0,-.28,0],[0,-.28,0],.047]];
 function collision(inv){
@@ -56,9 +78,9 @@ for(let i=0;i<=1200;i++){
  assert.ok(!collision(fx.dummy.matrixWorld.clone().invert()),"solid moving envelope "+i);
 }
 console.log("TWOHAND_MOTION",stats);
-assert.ok(stats.grip<.001&&stats.axis<.2&&stats.wrist<32&&stats.roll<85&&stats.elbow>50&&stats.foot<.0003&&stats.tip>.1&&stats.blade<.00001,"two locked and bounded grips");
+assert.ok(stats.grip<.001&&stats.axis<.2&&stats.wrist<13&&stats.roll<80&&stats.elbow>76&&stats.knuckles>.10&&stats.highElbow<.26&&stats.foot<.0003&&stats.tip>.1&&stats.blade<.00001,"two locked and bounded grips");
 const prior=C.plane(require(root+"diagonal_clip.js")),plane=C.plane(clip);
-assert.ok(Math.abs(prior.normal.dot(plane.normal))<.87&&prior.normal.x*plane.normal.x<0,"direction-dependent, distinct sloped cut planes");
+assert.ok(prior.normal.x*plane.normal.x<0,"direction-dependent, distinct sloped cut planes");
 for(const c of [require(root+"diagonal_clip.js"),clip]){
  const plane=C.plane(c),halves=C.split(c.target.radius,c.target.height,plane);
  let volume=0;
@@ -91,5 +113,11 @@ for(let i=0;i<=60;i++){
  }
 }
 let peak=0;for(let i=1;i<clip.frames.length;i++)for(let k=3;k<clip.frames[i].length;k+=4)peak=Math.max(peak,deg(Q().fromArray(clip.frames[i-1],k).normalize().angleTo(Q().fromArray(clip.frames[i],k).normalize())));
-assert.ok(peak<7,"no baked frame rotation jump: "+peak);
+assert.ok(peak<6,"no baked frame rotation jump: "+peak);
+let seam=0;for(let k=15;k<39;k+=4){
+ const a=Q().fromArray(clip.frames[n-1],k).normalize(),b=Q().fromArray(clip.frames[n],k).normalize(),c=Q().fromArray(clip.frames[1],k).normalize();
+ const inStep=a.invert().multiply(b),outStep=b.clone().invert().multiply(c);
+ seam=Math.max(seam,deg(inStep.angleTo(outStep)));
+}
+assert.ok(seam<1.5,"bounded loop seam change "+seam);
 console.log("TWOHAND_LAB=PASS",{peak,contact:clip.contact,solidStop:clip.blocked.stop,plane:plane.normal.toArray()});
