@@ -29,11 +29,11 @@ const arms=[
  [.25,.59,1.33,-.19, .46,1.18,-.21, .30,.93,-.22],
  [.33,.62,1.36,-.18, .47,1.22,-.20, .28,.94,-.17],
  [.40,.58,1.30,.22, .42,1.17,.04, .55,.80,.20],
- [.46,.38,1.15,.55, .40,.86,.18, .75,.35,.55],
- [.51,.05,.99,.60, .28,.85,.23, .18,-.78,.60],
- [.57,-.27,.85,.42, .03,.75,.15, -.60,-.75,.27],
- [.65,-.39,.74,.25, -.12,.76,.17, -.82,-.55,.13],
- [.69,-.37,.74,.23, -.13,.76,.12, -.84,-.51,.11],
+ [.46,.38,1.09,.63, .34,.87,.34, .67,.30,.68],
+ [.51,.06,.88,.76, .18,.81,.46, -.08,-.46,.88],
+ [.57,-.28,.77,.68, .01,.80,.44, -.65,-.54,.53],
+ [.65,-.39,.74,.32, -.12,.76,.25, -.78,-.44,.45],
+ [.69,-.37,.74,.28, -.13,.76,.22, -.82,-.48,.32],
  [.82,-.13,.72,.30, -.02,.78,.13, -.75,-.43,.50],
  [.91,.18,.64,.26, .25,.80,.04, .51,-.25,.75],
  [1,.34,.61,.23, .31,.81,-.01, .15,.44,.88]
@@ -87,7 +87,10 @@ for(let i=0;i<=n;i++){
   const qs=[spineInv.clone().multiply(upperQ),upperQ.clone().invert().multiply(lowerQ),lowerQ.clone().invert().multiply(handQ)],tilt=palm.angleTo(fore);
   const localElbow=B.spine.worldToLocal(joint.clone()),intrusion=Math.max(0,.20-localElbow.x)*Math.max(0,1-Math.abs(localElbow.z)/.25);
   const twist=x.angleTo(normal),error=actualBlade.angleTo(blade);
-  let cost=20*joint.distanceToSquared(elbowGuide)+12*intrusion**2+2.5*error**2+.40*tilt**2+.08*twist**2;
+  const tipY=s.w.y+.055*palm.y+.93*actualBlade.y;
+  // Keep the visual sword tip out of the floor throughout drive and recovery.
+  if(tipY<.10)continue;
+  let cost=20*joint.distanceToSquared(elbowGuide)+12*intrusion**2+7*error**2+.40*tilt**2+.08*twist**2;
   candidates.push({qs,cost,tilt});
  }layers.push(candidates);
 }
@@ -112,7 +115,7 @@ S.setHand(r,"L");
 data.blade=data.frames.map((row,i)=>{S.sampleClip(r,data,i/n);return [...r.sword.localToWorld(V([0,.085,0])).toArray(),...r.sword.localToWorld(V([0,.93,0])).toArray()].map(x=>Math.round(x*1e6)/1e6)});
 // A fixed cylindrical practice pad. Test the actual blade segment against
 // the cylindrical volume; use the first intersecting baked sample.
-data.target={y:.78,z:.93,radius:.14,height:.42};
+data.target={y:.70,z:1.16,radius:.14,height:.42};
 function intersects(row){
  const [ax,ay,az,bx,by,bz]=row,{y,z,radius,height}=data.target,dx=bx-ax,dy=by-ay,dz=bz-az;
  let lo=0,hi=1;
@@ -124,7 +127,66 @@ function intersects(row){
 const hits=data.blade.map((row,i)=>intersects(row)?i:-1).filter(i=>i>=0);
 if(!hits.length||hits[0]/n<.44||hits.at(-1)/n>.57||hits.some((i,j)=>j&&i!==hits[j-1]+1))throw Error("Unexpected pad intersection "+JSON.stringify(hits));
 data.contact=[hits[0]/n,hits.at(-1)/n];
-console.log({armClamp,offClamp,footClamp,maxTilt,maxJump,contact:data.contact});
+// Solid practice target: conservative collision envelope for the entire
+// sword (blade, guard, grip and pommel), including pad bands, stand and base.
+// Sample the real interpolated pose rather than linearized blade telemetry.
+const solidParts=[
+ {y:data.target.y,z:data.target.z,radius:.145,height:data.target.height},
+ {y:(data.target.y+data.target.height/2+.11)/2,z:data.target.z,radius:Math.hypot(.055,.055),height:data.target.y+data.target.height/2-.11},
+ {y:.055,z:data.target.z,radius:Math.hypot(.24,.245),height:.11}
+];
+const swordSegments=[
+ [[0,.085,0],[0,.93,0],.044],
+ [[-.115,.068,0],[.115,.068,0],.029],
+ [[0,-.13,0],[0,.068,0],.037],
+ [[0,-.15,0],[0,-.15,0],.047]
+];
+function segmentHits(a,b,part,padding){
+ const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,hh=part.height/2+padding;
+ let lo=0,hi=1;
+ if(Math.abs(dy)<1e-9){if(Math.abs(a.y-part.y)>hh)return false}
+ else{const l=(part.y-hh-a.y)/dy,h=(part.y+hh-a.y)/dy;lo=Math.max(lo,Math.min(l,h));hi=Math.min(hi,Math.max(l,h));if(lo>hi)return false}
+ const u=T.MathUtils.clamp((-a.x*dx+(part.z-a.z)*dz)/(dx*dx+dz*dz||1),lo,hi);
+ return Math.hypot(a.x+u*dx,a.z+u*dz-part.z)<=part.radius+padding;
+}
+function solidHit(){
+ return swordSegments.some(([a,b,radius])=>{const v=r.sword.localToWorld(V(a)),w=r.sword.localToWorld(V(b));return solidParts.some(part=>segmentHits(v,w,part,radius));});
+}
+const scan=1680,at=u=>{S.sampleClip(r,data,u);return solidHit()};
+let firstHit=-1;
+for(let i=0;i<=scan;i++)if(at(i/scan)){firstHit=i;break}
+if(firstHit<.40*scan||firstHit>.56*scan)throw Error("Unexpected solid target approach "+firstHit);
+let safe=(firstHit-1)/scan,hit=firstHit/scan;
+for(let i=0;i<22;i++){const mid=(safe+hit)/2;if(at(mid))hit=mid;else safe=mid}
+// A 1.5 ms allowance protects against the sampled envelope and roundoff.
+const stop=Math.max(0,safe-.0015/data.duration),withdrawAt=stop-.065;
+if(at(stop))throw Error("Solid stop intersects target");
+const snap=()=>capture().map(x=>Math.round(x*1e7)/1e7),eased=x=>x*x*(3-2*x);
+S.sampleClip(r,data,withdrawAt);const pulled=snap(),guard=data.frames[0];
+const withdrawal={duration:.86,beats:[[0,"Absorb and withdraw"],[.32,"Return to guard"],[.98,"Guard"]],frames:[]};
+for(let i=0;i<=104;i++){
+ const u=i/104;
+ if(u<=.32)S.sampleClip(r,data,stop+(withdrawAt-stop)*eased(u/.32));
+ else{
+  const w=eased((u-.32)/.68);
+  // Return body/feet along the already planted track, but bring the
+  // weapon arm directly to its relaxed guard instead of replaying the load.
+  S.sampleClip(r,data,withdrawAt*(1-w));
+  for(const name of ["armL","elbowL","handL"]){
+   const o=3+4*S.names.indexOf(name);
+   B[name].quaternion.copy(quat().fromArray(pulled,o).slerp(quat().fromArray(guard,o),w).normalize());
+  }
+  r.root.updateMatrixWorld(true);r.skeleton.update();
+ }
+ if(solidHit())throw Error("Withdrawal re-enters solid target at "+u);
+ if(r.sword.localToWorld(V([0,.93,0])).y<.08)throw Error("Withdrawal hits floor");
+ withdrawal.frames.push(snap());
+}
+data.blocked={stop,withdrawal};
+// Check interpolation between every recovery pose, not just the authored
+// samples; the wall-clock player can seek to arbitrary fractions.
+for(let i=0;i<=832;i++){S.sampleClip(r,withdrawal,i/832);if(solidHit())throw Error("Interpolated withdrawal intersects target "+i);}
+console.log({armClamp,offClamp,footClamp,maxTilt,maxJump,contact:data.contact,solidStop:stop,withdrawalFrames:withdrawal.frames.length});
 const baked='/* Original baked diagonal cut; generated by bake_diagonal_clip.cjs. */\n(function(r,d){if(typeof module==="object"&&module.exports)module.exports=d;else r.DiagonalClip=d})(globalThis,'+JSON.stringify(data)+');\n';
 const output=path.join(root,"diagonal_clip.js");
 if(process.argv.includes("--check")){if(fs.readFileSync(output,"utf8")!==baked)throw Error("Baked diagonal differs");console.log("DIAGONAL_BAKE=PASS")}else fs.writeFileSync(process.argv[2]||output,baked);

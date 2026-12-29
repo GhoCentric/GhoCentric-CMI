@@ -822,7 +822,7 @@ document.addEventListener?.("visibilitychange",()=>{
 $("perfToggle").onclick=()=>{if(dev){$("perfHud").hidden=!$("perfHud").hidden;$("perfToggle").textContent=$("perfHud").hidden?"Performance overlay: off":"Performance overlay: on"}};
 $("perfHud").hidden=true;
 // Combat Lab is isolated from the committed campaign replay.
-let lab=null,labCache=null,skeletalCache=null,labMode="parry",labRate=1,labAngle=0,labTilt=.47,labZoom=1,labPhase=0,labPaused=false,labLast=null,labLoop=false,labDebug=false,labImpact=true;
+let lab=null,labCache=null,skeletalCache=null,labMode="parry",labRate=1,labAngle=0,labTilt=.47,labZoom=1,labPhase=0,labPaused=false,labLast=null,labLoop=false,labDebug=false,labImpact="solid";
 function labSetup(){
  const stage=new T.Scene();stage.background=new T.Color(0x495747);
  stage.add(new T.HemisphereLight(0xffedcf,0x415a43,2.5));
@@ -897,7 +897,7 @@ function renderLab(t){
  renderer.render(lab.stage,cam);
 }
 function labReset(){labPhase=0;lab.hold=0;labLast=null}
-function openLab(skeletal=false){if(!dev||raidActive||busy||lab)return;clearSelection();lab=skeletal?(skeletalCache??(skeletalCache=skeletalSetup())):(labCache??(labCache=labSetup()));if(skeletal){lab.frameTimes.length=0;lab.lastHud=-Infinity;lab.stats=null;}labReset();labPaused=false;labRate=1;labAngle=0;labTilt=.47;labZoom=1;labMode=skeletal?"idle":"parry";labLoop=skeletal;labDebug=false;$("labLoop").disabled=false;if(skeletal){labAngle=.94;labTilt=.23;labImpact=true;Skeletal.setHand(lab.soldier,"R");Infantry.setHand(lab.infantry,"R");Diagonal.hide(lab.fx);$("labImpact").hidden=true;$("labImpact").textContent="Impact: on";$("labModel").disabled=false;Infantry.select(lab.infantry,"infantry");$("labModel").textContent="Model: Infantry";
+function openLab(skeletal=false){if(!dev||raidActive||busy||lab)return;clearSelection();lab=skeletal?(skeletalCache??(skeletalCache=skeletalSetup())):(labCache??(labCache=labSetup()));if(skeletal){lab.frameTimes.length=0;lab.lastHud=-Infinity;lab.stats=null;}labReset();labPaused=false;labRate=1;labAngle=0;labTilt=.47;labZoom=1;labMode=skeletal?"idle":"parry";labLoop=skeletal;labDebug=false;$("labLoop").disabled=false;if(skeletal){labAngle=.94;labTilt=.23;labImpact="solid";Skeletal.setHand(lab.soldier,"R");Infantry.setHand(lab.infantry,"R");Diagonal.hide(lab.fx);$("labImpact").hidden=true;$("labImpact").textContent="Impact: solid";$("labModel").disabled=false;Infantry.select(lab.infantry,"infantry");$("labModel").textContent="Model: Infantry";
  lab.headerHidden=$("worldHeader").hidden;lab.objectiveHidden=$("objective").hidden;lab.perfHidden=$("perfHud").hidden;
  $("worldHeader").hidden=true;$("objective").hidden=true;$("perfHud").hidden=true;}$("labLegacyModes").hidden=skeletal;$("labSkeletalModes").hidden=!skeletal;labPlayLabel();$("labLoop").textContent="Loop: "+(labLoop?"on":"off");$("labDebug").textContent="Joints: off";$("labBody").hidden=false;$("labPanel").hidden=false;$("labRestore").hidden=true;$("developer").hidden=true;$("dev").disabled=true;$("baseActions").hidden=true;pointers.clear();frameGate.reset();}
 closeLab=()=>{if(!lab)return false;if(lab.skeletal){$("worldHeader").hidden=lab.headerHidden;$("objective").hidden=lab.objectiveHidden;$("perfHud").hidden=lab.perfHidden;}lab=null;pointers.clear();$("dev").disabled=false;$("labPanel").hidden=true;$("labRestore").hidden=true;$("baseActions").hidden=false;frameGate.reset();return true;};
@@ -910,7 +910,7 @@ for(const [id,mode] of [["lab-idle","idle"],["lab-step","step"],["lab-skeletalSl
  if(diagonal){Infantry.select(lab.infantry,"infantry");$("labModel").textContent="Model: Infantry";labAngle=Math.PI/2;labTilt=.14;labZoom=1}
  else if(wasDiagonal){labAngle=.94;labTilt=.23;labZoom=1;Diagonal.hide(lab.fx)}
  labLoop=mode==="idle";$("labLoop").disabled=mode==="step";$("labLoop").textContent="Loop: "+(labLoop?"on":"off");labReset();labPaused=false;labPlayLabel();};
-$("labImpact").onclick=()=>{if(!lab?.skeletal||labMode!=="diagonal")return;labImpact=!labImpact;$("labImpact").textContent="Impact: "+(labImpact?"on":"off");labReset();labPaused=false;labPlayLabel();};
+$("labImpact").onclick=()=>{if(!lab?.skeletal||labMode!=="diagonal")return;labImpact=labImpact==="solid"?"cut":labImpact==="cut"?"off":"solid";$("labImpact").textContent="Impact: "+labImpact;labReset();labPaused=false;labPlayLabel();};
 $("labModel").onclick=()=>{if(!lab?.skeletal||labMode==="diagonal")return;const variant=lab.infantry.variant==="infantry"?"legacy":"infantry";
  Infantry.select(lab.infantry,variant);$("labModel").textContent=variant==="infantry"?"Model: Infantry":"Model: Legacy";};
 for(const [id,rate] of [["labQuarter",.25],["labHalf",.5],["labFull",1]])$(id).onclick=()=>{labRate=rate;};

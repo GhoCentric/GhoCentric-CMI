@@ -186,10 +186,26 @@ const stepBody=[
 function relaxedArm(t,step=false){
  applyArm(relaxedGuardArm);
  // Subtle local shoulder and elbow movement, preserving exact endpoint guard.
- const u=step?Math.sin(Math.PI*t)**2:(1-Math.cos(2*Math.PI*t))/2;
- B.armL.quaternion.multiply(Q((step?.10:.020)*u,0,-.018*u));
+ if(step){
+  // Left foot leads, right follows. Counter-swing around the chest's
+  // lateral axis, with a smaller range for the loaded sword arm.
+  const w=track([[0,0],[.16,0],[.36,1],[.50,.38],[.72,-1],[.90,-.32],[1,0]],t)[0];
+  const chestPitch=(bone,angle)=>bone.quaternion.premultiply(Q(angle,0,0));
+  chestPitch(B.armL,.28*w);
+  chestPitch(B.armR,-.095*w);
+  B.elbowL.quaternion.multiply(Q(-.065*w,0,0));
+  // Counter-rotate the sword hand against the small shoulder rock in
+  // chest space by a fraction, preserving its comfortable ready angle.
+  rig.root.updateMatrixWorld(true);
+  const hand=B.handR,world=hand.getWorldQuaternion(new T.Quaternion()),chest=B.spine.getWorldQuaternion(new T.Quaternion());
+  const correction=chest.clone().multiply(Q(.045*w,0,0)).multiply(chest.clone().invert());
+  hand.quaternion.copy(hand.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(correction.multiply(world)));
+  return;
+ }
+ const u=(1-Math.cos(2*Math.PI*t))/2;
+ B.armL.quaternion.multiply(Q(.020*u,0,-.018*u));
  B.elbowL.quaternion.multiply(Q(-.035*u,0,0));
- B.armR.quaternion.multiply(Q((step?-.045:-.012)*u,0,.015*u));
+ B.armR.quaternion.multiply(Q(-.012*u,0,.015*u));
  B.elbowR.quaternion.multiply(Q(.018*u,0,0));
 }
 const defs={

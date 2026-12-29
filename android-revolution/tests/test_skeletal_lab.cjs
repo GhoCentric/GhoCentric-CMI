@@ -100,7 +100,8 @@ for(const mode of S.modes){
  console.log("STANCE",mode,"peak knee flexion",peakKnee.toFixed(2),"peak wrist deviation",peakWrist.toFixed(2),"offhand elbow range",offMin.toFixed(2),offMax.toFixed(2));
 }
 S.sample(r,"idle",0);const guard=snap();S.sample(r,"idle",1);assert.deepEqual(snap(),guard,"idle seam");
-// Previous cut stays byte-for-byte identical for comparison; only guard/step arms change.
+// Accepted guard and comparison cut stay byte-for-byte identical; only step arms change.
+assert.equal(require("node:crypto").createHash("sha256").update(JSON.stringify(data.clips.idle)).digest("hex"),"1cf016301540230032d89748a5ac4c3cc3ead1d07b8923af118348871ade3773");
 assert.equal(require("node:crypto").createHash("sha256").update(JSON.stringify(data.clips.slash)).digest("hex"),"94a6d4fbd7f945539793130efa6ee06c8040aead38004670380e424d895b2c83");
 S.sample(r,"slash",0);const previousGuard=snap();S.sample(r,"slash",1);assert.deepEqual(snap(),previousGuard,"previous cut seam");
 assert.notDeepEqual(previousGuard,guard,"new guard differs from the prior comparison cut");
@@ -112,7 +113,16 @@ for(const side of ["L","R"]){
 }
 assert.ok(B.spine.worldToLocal(point("handR")).z>.16,"sword hand comfortably forward");
 S.sample(r,"step",0);assert.deepEqual(snap(),guard,"step opening");
+const handZ=side=>B.spine.worldToLocal(point("hand"+side)).z;
+const openingZ=[handZ("L"),handZ("R")],openingArms=S.names.filter(n=>/^(arm|elbow|hand)/.test(n)).map(n=>B[n].quaternion.clone());
+S.sample(r,"step",.36);const leftBack=handZ("L"),rightFront=handZ("R");
+S.sample(r,"step",.72);const leftFront=handZ("L"),rightBack=handZ("R");
+assert.ok(leftBack<openingZ[0]-.08&&leftFront>openingZ[0]+.08,"free arm swings fore and aft");
+assert.ok(rightFront>openingZ[1]+.025&&rightBack<openingZ[1]-.025,"loaded arm counter-swings");
+assert.ok(leftFront-leftBack>2*(rightFront-rightBack),"loaded arm has smaller swing");
 S.sample(r,"step",1);assert.ok(Math.abs(B.pelvis.position.z-.215)<1e-6);
+S.names.filter(n=>/^(arm|elbow|hand)/.test(n)).forEach((n,i)=>assert.ok(B[n].quaternion.angleTo(openingArms[i])<1e-6,"step ends in guard arm pose"));
+
 assert.ok(worstSwing>=.055&&worstSwing<=.065);assert.ok(closest<.04);assert.ok(maxJointSpeed<12,"joint angular velocity "+maxJointSpeed);
 assert.ok(maxBladeSpeed<15,"blade velocity "+maxBladeSpeed);
 S.debug(r,true);assert.ok(r.helper.visible&&r.joints.every(x=>x.visible));S.debug(r,false);assert.ok(!r.helper.visible&&r.joints.every(x=>!x.visible));

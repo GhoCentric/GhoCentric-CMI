@@ -263,10 +263,14 @@ for(let i=0;i<=40;i++){
 skeletal.get("labSeek").value="500";skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+16);
 const before=skeletal.w().lab;skeletal.get("labModel").onclick();assert.equal(skeletal.w().lab.model,"legacy");assert.equal(skeletal.w().lab.phase,before.phase);assert.equal(skeletal.w().lab.paused,before.paused);
 skeletal.get("labModel").onclick();assert.equal(skeletal.w().lab.model,"infantry");assert.equal(skeletal.w().lab.phase,before.phase);
-skeletal.get("lab-diagonal").onclick();assert.equal(skeletal.w().lab.mode,"diagonal");assert.equal(skeletal.w().lab.impact,true);assert.equal(skeletal.get("labModel").disabled,true);
-const d=global.DiagonalLab,holdPhase=(d.clip.contact[0]*d.clip.duration*1000+25)/d.duration(true);
+skeletal.get("lab-diagonal").onclick();assert.equal(skeletal.w().lab.mode,"diagonal");assert.equal(skeletal.w().lab.impact,"solid");assert.equal(skeletal.get("labModel").disabled,true);
+const d=global.DiagonalLab,holdPhase=(d.clip.blocked.stop*d.clip.duration*1000+25)/d.duration("solid");
 skeletal.get("labSeek").value=String(Math.round(holdPhase*1000));skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+34);assert.equal(skeletal.w().lab.event,"impact hold");
-skeletal.get("labImpact").onclick();assert.equal(skeletal.w().lab.impact,false);assert.equal(skeletal.w().lab.phase,0);
+skeletal.get("labImpact").onclick();assert.equal(skeletal.w().lab.impact,"cut");assert.equal(skeletal.w().lab.phase,0);
+const cutPhase=(d.clip.contact[0]*d.clip.duration*1000+25)/d.duration("cut");
+skeletal.get("labSeek").value=String(Math.round(cutPhase*1000));skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+34);assert.equal(skeletal.w().lab.event,"impact hold");
+skeletal.get("labImpact").onclick();assert.equal(skeletal.w().lab.impact,"off");
+skeletal.get("labImpact").onclick();assert.equal(skeletal.w().lab.impact,"solid");
 skeletal.get("lab-idle").onclick();assert.equal(skeletal.get("labModel").disabled,false);assert.equal(skeletal.get("labImpact").hidden,true);
 skeletal.get("labDebug").onclick();assert.equal(skeletal.w().lab.debug,true);
 skeletal.get("labClose").onclick();assert.equal(skeletal.w().lab,null);assert.equal(skeletal.get("worldHeader").hidden,false);assert.equal(skeletal.get("objective").hidden,false);assert.deepEqual(skeletal.w().state,savedSkeletal);
