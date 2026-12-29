@@ -16,3 +16,5 @@ Read this before modifying Android Revolution. The objective is a genuinely enjo
 - Build 20: laboratory-first combat animation calibration; deterministic paired timelines, step/seek/loop, touch orbit, debug contact markers. No campaign resolution, save format or battle replay changes. Promote lab clips to actual battles only after on-device visual approval.
 
 - Build 21: one original rigid-mesh skeletal soldier, baked original guard/forward step/slash tracks and separate Animation Lab. Preserve Build 20 paired lab for comparison. No external motion data, no gameplay progression or save mutations; visual approval is the next gate.
+
+- Build 22: original weighted infantry mesh in Animation Lab, with legacy model A/B on identical clips/skeleton and unchanged campaign visuals. Validate single model on Android before expanding body variants, refining movement and testing crowd cost. No paid or third-party assets.
