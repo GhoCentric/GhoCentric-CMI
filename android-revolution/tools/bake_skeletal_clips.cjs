@@ -20,14 +20,9 @@ function track(keys,t){
 }
 const ease=t=>{t=T.MathUtils.clamp(t,0,1);return t*t*t*(10+t*(-15+6*t))};
 const foot=(x,y,z)=>V(x,y,z);
-// Build 23 guard and compact step retained exactly; Build 24 reauthors
-// only the sword cut. Distances are in rig units.
+// Build 24 pelvis, spine, head and feet: retain the accepted guard and step.
 const left=foot(-.135,.075,.120),right=foot(.135,.075,-.145);
 const guard=[0,.709,-.005, .025,.12,0, .025,-.08,0, -.015,-.04,0];
-// Guard/step hand positions are relative to the spine. Sword yaw and elevation are
-// authored in the stage coordinate system, with rising/falling blade arc.
-// A positive yaw points toward the sword-side shoulder (+X).
-const guardHands=[-.205,-.045,.12, .305,-.070,.235, .22,.70];
 function chain(upper,lower,end,goal,pole,l1,l2,endOrientation){
  // Authoring-time fixed-length solution; then convert all rotations into local quaternions.
  rig.root.updateMatrixWorld(true);
@@ -47,32 +42,101 @@ function chain(upper,lower,end,goal,pole,l1,l2,endOrientation){
  if(endOrientation)end.quaternion.copy(worldLower.clone().invert().multiply(endOrientation));
  else end.quaternion.copy(Q(.06,0,0));
 }
-function pose(body,hands,l,r,footYawL=.035,footYawR=.40,worldWrist=null){
+function bodyPose(body,l,r,footYawL=.035,footYawR=.40){
  const [x,y,z,px,py,pz,sx,sy,sz,hx,hy,hz]=body;
  B.pelvis.position.set(x,y,z);B.pelvis.quaternion.copy(Q(px,py,pz));B.spine.quaternion.copy(Q(sx,sy,sz));B.head.quaternion.copy(Q(hx,hy,hz));
  rig.root.updateMatrixWorld(true);
- // Both knees remain directed along their respective planted foot headings.
  chain(B.thighL,B.kneeL,B.footL,l,V(-.06,0,1).applyQuaternion(Q(0,footYawL,0)),Rig.lengths.thigh,Rig.lengths.shin,Q(0,footYawL,0));
  chain(B.thighR,B.kneeR,B.footR,r,V(.06,0,1).applyQuaternion(Q(0,footYawR,0)),Rig.lengths.thigh,Rig.lengths.shin,Q(0,footYawR,0));
  rig.root.updateMatrixWorld(true);
- const [lx,ly,lz,rx,ry,rz,yaw,elev]=hands,sp=B.spine.getWorldQuaternion(new T.Quaternion());
- const direction=V(Math.sin(yaw)*Math.cos(elev),Math.sin(elev),Math.cos(yaw)*Math.cos(elev));
- chain(B.armL,B.elbowL,B.handL,B.spine.localToWorld(V(lx,ly,lz)),V(-.55,-1,-.16).applyQuaternion(sp),Rig.lengths.upperArm,Rig.lengths.forearm,null);
- // Solve wrist location, then orient the grip about the authored blade
- // direction using the actual forearm plane. This avoids the minimal-rotation
- // up-to-direction solution that spun the fist around the blade.
- chain(B.armR,B.elbowR,B.handR,(worldWrist?V(...worldWrist):B.spine.localToWorld(V(rx,ry,rz))),V(.72,-1,-.06).applyQuaternion(sp),Rig.lengths.upperArm,Rig.lengths.forearm,new T.Quaternion());
+}
+const armNames=["armL","elbowL","handL","armR","elbowR","handR"];
+const blade=(yaw,elev)=>V(Math.sin(yaw)*Math.cos(elev),Math.sin(elev),Math.cos(yaw)*Math.cos(elev));
+function readArm(){return armNames.flatMap(n=>B[n].quaternion.toArray())}
+function applyArm(rotations){for(let i=0;i<armNames.length;i++)B[armNames[i]].quaternion.fromArray(rotations,4*i).normalize()}
+function capture(){return [...B.pelvis.position.toArray(),...Rig.names.flatMap(n=>B[n].quaternion.toArray())].map(n=>Math.round(n*1e6)/1e6)}
+// Pose-tool only: choose elbow plane at an authored pose, preferring the
+// indicated bend. Place the wrist and set forearm roll as a single grip frame.
+// Blade angle may depart from the neutral perpendicular only by 12 degrees.
+// Neither hand world position nor blade direction is interpolated during playback.
+function keyArms(offGoal,wristGoal,axis,pole,chosen=null){
+ const sp=B.spine.getWorldQuaternion(new T.Quaternion());
+ chain(B.armL,B.elbowL,B.handL,B.spine.localToWorld(V(...offGoal)),V(-.38,-1,-.32).applyQuaternion(sp),Rig.lengths.upperArm,Rig.lengths.forearm,null);
+ const origin=B.armR.getWorldPosition(V()),dir=wristGoal.clone().sub(origin).normalize();
+ const ref=pole.clone().addScaledVector(dir,-pole.dot(dir)).normalize();
+ const exit=wristGoal.clone().sub(origin),d=exit.length(),l1=Rig.lengths.upperArm,l2=Rig.lengths.forearm;
+ if(d>l1+l2-.001||d<Math.abs(l1-l2)+.001)throw Error("unreachable authored wrist "+d);
+ const a=(l1*l1-l2*l2+d*d)/(2*d),height=Math.sqrt(l1*l1-a*a);
+ // Prefer the intended elbow silhouette; select a nearby plane to reduce
+ // wrist bend instead of forcing a separately aimed sword at every frame.
+ let best=Infinity,bestPole=ref;
+ if(chosen===null)for(let i=-24;i<=24;i++){
+   const angle=i*Math.PI/72, bend=ref.clone().applyAxisAngle(dir,angle);
+   const joint=origin.clone().addScaledVector(dir,a).addScaledVector(bend,height);
+   const fore=wristGoal.clone().sub(joint).normalize(),mis=Math.abs(Math.asin(T.MathUtils.clamp(fore.dot(axis),-1,1)));
+   const score=(Math.max(0,mis-.16))**2*5+angle*angle*.12;
+   if(score<best){best=score;bestPole=bend}
+ }
+ if(chosen!==null)bestPole=ref.clone().applyAxisAngle(dir,chosen);
+ chain(B.armR,B.elbowR,B.handR,wristGoal,bestPole,l1,l2,null);
  rig.root.updateMatrixWorld(true);
- const wrist=B.handR.getWorldPosition(V()),elbow=B.elbowR.getWorldPosition(V()),forearm=wrist.clone().sub(elbow).normalize();
- // Reconstruct the hand basis: palm travels along local +Z, blade along +Y.
- // A fixed small palm offset connects the forearm to the fist and hilt.
- const zAxis=forearm.clone().addScaledVector(direction,-forearm.dot(direction));
- if(zAxis.lengthSq()<.0008)throw Error("degenerate grip plane");
- zAxis.normalize();const xAxis=direction.clone().cross(zAxis).normalize();
- const grip=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(xAxis,direction,zAxis));
- B.handR.quaternion.copy(B.elbowR.getWorldQuaternion(new T.Quaternion()).invert().multiply(grip));
- const scalars=[...B.pelvis.position.toArray(),...Rig.names.flatMap(n=>B[n].quaternion.toArray())];
- return scalars.map(n=>Math.round(n*1e6)/1e6);
+ const fore=B.handR.getWorldPosition(V()).sub(B.elbowR.getWorldPosition(V())).normalize();
+ const side=axis.clone().addScaledVector(fore,-axis.dot(fore));
+ if(side.lengthSq()<1e-8)throw Error("degenerate authored grip");
+ side.normalize();
+ // A neutral grip is +Z palm along forearm and +Y blade across the palm.
+ const wristTilt=T.MathUtils.clamp(Math.asin(T.MathUtils.clamp(axis.dot(fore),-1,1)),-Math.PI/15,Math.PI/15);
+ const newAxis=side.clone().multiplyScalar(Math.cos(wristTilt)).addScaledVector(fore,Math.sin(wristTilt));
+ const palm=fore.clone().addScaledVector(newAxis,-fore.dot(newAxis)).normalize();
+ const lowerY=fore.clone().negate(),lowerZ=side,lowerX=lowerY.clone().cross(lowerZ).normalize();
+ const lowerWorld=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(lowerX,lowerY,lowerZ));
+ B.elbowR.quaternion.copy(B.armR.getWorldQuaternion(new T.Quaternion()).invert().multiply(lowerWorld));
+ const grip=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(newAxis.clone().cross(palm).normalize(),newAxis,palm));
+ B.handR.quaternion.copy(lowerWorld.clone().invert().multiply(grip));
+ return readArm();
+}
+// A fixed-local guard grip; arms flow from shoulder through elbow, and
+// the less flexed offhand hangs naturally alongside the body.
+bodyPose(guard,left,right);
+const guardArm=keyArms([-.335,-.355,.105],B.spine.localToWorld(V(.32,-.235,.295)),blade(.24,.76),V(.62,-1,-.18));
+function armKey(t,body,off,goal,yaw,elev,pole){
+ bodyPose(body,left,right);
+ const axis=blade(yaw,elev),candidates=[];
+ for(let i=-24;i<=24;i++){
+  const angle=i*Math.PI/36,rot=keyArms(off,V(...goal),axis,V(...pole),angle);
+  rig.root.updateMatrixWorld(true);
+  const actual=V(0,1,0).applyQuaternion(B.handR.getWorldQuaternion(new T.Quaternion()));
+  const error=actual.angleTo(axis);
+  candidates.push({row:[t,...rot],cost:8*error*error+.10*angle*angle});
+ }
+ return candidates;
+}
+function chooseSequence(keys){
+ const start={row:row(0,guardArm),cost:0},finish={row:row(1,guardArm),cost:0};
+ const levels=[[start],...keys,[finish]];
+ start.total=0;
+ for(let i=1;i<levels.length;i++)for(const b of levels[i]){
+  b.total=Infinity;
+  for(const a of levels[i-1]){
+   let cost=a.total+b.cost;
+   for(const [k,w] of [[13,1.4],[17,1.1],[21,.15]]){
+    const q1=new T.Quaternion().fromArray(a.row,k),q2=new T.Quaternion().fromArray(b.row,k);
+    cost+=w*q1.angleTo(q2)**2;
+   }
+   if(cost<b.total){b.total=cost;b.prev=a}
+  }
+ }
+ const rows=[];for(let p=finish;p;p=p.prev)rows.unshift(p.row);
+ return rows;
+}
+function continuousQuaternionKeys(keys){
+ // Same quaternion hemisphere, then interpolate component curves and normalize
+ // each local rotation. No independent wrist/weapon aim curve during the sweep.
+ for(let i=1;i<keys.length;i++)for(let k=1;k<keys[i].length;k+=4){
+  const a=keys[i-1].slice(k,k+4),b=keys[i].slice(k,k+4);
+  if(a.reduce((v,x,j)=>v+x*b[j],0)<0)for(let j=0;j<4;j++)keys[i][k+j]*=-1;
+ }
+ return keys;
 }
 function row(t,v){return [t,...v]}
 function changed(a,changes){const b=[...a];for(const [i,v] of Object.entries(changes))b[i]=v;return b}
@@ -94,36 +158,20 @@ const slashBody=[
  row(.76,changed(guard,{0:-.018,1:.700,2:.025,3:.055,4:-.15,6:.04,7:-.22,10:.34})),
  row(1,guard)
 ];
-// Original cut staging: world-space wrist arc across the shoulder line, with
-// the blade rising behind the crown, then sweeping past the target. Keeping
-// the wrist path in stage space avoids a forward lunge caused by compounding
-// torso rotation and a local forward hand goal. Angles are unwrapped.
-const slashHands=[
- row(0,guardHands),
- row(.10,[-.205,-.050,.105,0,0,0,.70,.92]),
- row(.23,[-.210,-.060,.090,0,0,0,2.40,.78]),
- row(.32,[-.205,-.045,.085,0,0,0,2.27,.58]),
- row(.39,[-.210,-.055,.075,0,0,0,1.32,.36]),
- row(.46,[-.220,-.065,.070,0,0,0,.15,.09]),
- row(.50,[-.232,-.078,.075,0,0,0,-.40,-.13]),
- row(.58,[-.242,-.075,.085,0,0,0,-1.28,-.55]),
- row(.66,[-.224,-.055,.120,0,0,0,-1.68,-.65]),
- row(.71,[-.217,-.050,.120,0,0,0,-2.10,-.04]),
- row(.77,[-.212,-.045,.125,0,0,0,-1.95,.80]),
- row(.88,[-.205,-.045,.120,0,0,0,-.18,1.12]),
- row(1,guardHands)
-];
-// Start/end are resolved from the exact original guard, not rounded by hand.
-pose(guard,guardHands,left,right);rig.root.updateMatrixWorld(true);
-const guardWrist=B.handR.getWorldPosition(V()).toArray();
-const wristArc=[
- row(0,guardWrist),row(.10,[.40,1.09,.12]),row(.23,[.40,1.28,-.15]),
- row(.32,[.46,1.29,-.05]),row(.39,[.54,1.23,.18]),
- row(.46,[.22,1.10,.447]),row(.50,[.02,1.04,.426]),
- row(.58,[-.28,.91,.32]),row(.66,[-.324,.868,.169]),
- row(.71,[-.254,.907,.276]),row(.77,[-.108,.984,.311]),
- row(.88,[.176,1.002,.234]),row(1,guardWrist)
-];
+// Original key poses for a lower, broad cross-body slice. The visible
+// shoulder/elbow/free arm poses are authored together; the blade follows
+// the hand bone at its fixed grip offset. Key poses only (not world paths).
+const slashArmKeys=continuousQuaternionKeys(chooseSequence([
+ armKey(.12,track(slashBody,.12),[-.34,-.32,.09],[.405,.865,.12],1.20,.60,[.55,-1,-.30]),
+ armKey(.25,track(slashBody,.25),[-.35,-.29,.04],[.47,1.03,-.135],2.12,.38,[.75,-.85,-.35]),
+ armKey(.34,track(slashBody,.34),[-.35,-.29,.06],[.54,1.04,.035],1.78,.22,[.72,-.9,-.15]),
+ armKey(.43,track(slashBody,.43),[-.34,-.33,.06],[.39,1.02,.37],.75,.06,[.60,-1,-.15]),
+ armKey(.49,track(slashBody,.49),[-.36,-.35,.015],[.14,.985,.62],-.22,.02,[.40,-1,-.10]),
+ armKey(.58,track(slashBody,.58),[-.37,-.34,-.04],[-.13,.92,.46],-1.20,-.17,[.15,-1,-.12]),
+ armKey(.68,track(slashBody,.68),[-.35,-.36,-.055],[-.25,.83,.28],-1.58,-.25,[.10,-1,-.18]),
+ armKey(.77,track(slashBody,.77),[-.33,-.36,.01],[-.16,.77,.28],-1.28,.35,[.25,-1,-.18]),
+ armKey(.88,track(slashBody,.88),[-.33,-.36,.07],[.14,.775,.29],-.25,.78,[.5,-1,-.15]),
+ ]));
 const stepBody=[
  row(0,guard),row(.12,changed(guard,{0:.035,1:.702,2:-.030,4:.16})),
  row(.30,changed(guard,{0:.008,1:.694,2:.070,3:.055,4:.09,6:.035})),
@@ -132,18 +180,28 @@ const stepBody=[
  row(.78,changed(guard,{0:-.020,1:.702,2:.214,4:.09})),
  row(1,changed(guard,{2:.215}))
 ];
+function relaxedArm(t,step=false){
+ applyArm(guardArm);
+ // Subtle local shoulder and elbow movement, preserving exact endpoint guard.
+ const u=step?Math.sin(Math.PI*t)**2:(1-Math.cos(2*Math.PI*t))/2;
+ B.armL.quaternion.multiply(Q((step?.10:.020)*u,0,-.018*u));
+ B.elbowL.quaternion.multiply(Q(-.035*u,0,0));
+ B.armR.quaternion.multiply(Q((step?-.045:-.012)*u,0,.015*u));
+ B.elbowR.quaternion.multiply(Q(.018*u,0,0));
+}
 const defs={
  idle:{duration:2.8,beats:[[0,"Guard"]],contact:[],evaluate(t){
   const wave=Math.sin(2*Math.PI*t)**3,breath=(1-Math.cos(2*Math.PI*t))/2;
-  return pose(changed(guard,{0:.005*wave,1:guard[1]+.003*breath,4:guard[4]+.012*wave,6:guard[6]+.010*breath}),
-  changed(guardHands,{1:guardHands[1]+.004*breath,4:guardHands[4]+.006*breath,7:guardHands[7]+.014*breath}),left,right);
+  bodyPose(changed(guard,{0:.005*wave,1:guard[1]+.003*breath,4:guard[4]+.012*wave,6:guard[6]+.010*breath}),left,right);
+  relaxedArm(t);return capture();
  }},
  step:{duration:1.25,beats:[[0,"Guard"],[.08,"Shift support"],[.17,"Lead step"],[.44,"Weight transfer"],[.58,"Rear foot follows"],[.93,"Guard"]],contact:[],evaluate(t){
-  return pose(track(stepBody,t),changed(guardHands,{1:guardHands[1]-.012*Math.sin(Math.PI*t)**2,4:guardHands[4]+.018*Math.sin(Math.PI*t)**2,7:guardHands[7]-.035*Math.sin(Math.PI*t)**2}),stepFoot(left,.16,.44,t,.22,.062),stepFoot(right,.53,.88,t,.22,.048));
+  bodyPose(track(stepBody,t),stepFoot(left,.16,.44,t,.22,.062),stepFoot(right,.53,.88,t,.22,.048));
+  relaxedArm(t,true);return capture();
  }},
- slash:{duration:1.75,beats:[[0,"Guard"],[.08,"Load"],[.32,"Drive"],[.47,"Through target"],[.52,"Follow-through"],[.72,"Recover"]],contact:[.47,.49],evaluate(t){
-  if(t===0||t===1)return pose(guard,guardHands,left,right);
-  return pose(track(slashBody,t),track(slashHands,t),left,right,.035,.40,track(wristArc,t));
+ slash:{duration:1.75,beats:[[0,"Guard"],[.08,"Load"],[.34,"Drive"],[.49,"Through target"],[.54,"Follow-through"],[.73,"Recover"]],contact:[.485,.518],evaluate(t){
+  bodyPose(track(slashBody,t),left,right);
+  applyArm(track(slashArmKeys,t));return capture();
  }}
 };
 const clips={};

@@ -251,7 +251,7 @@ skeletal.get("lab-step").onclick();assert.equal(skeletal.w().lab.mode,"step");as
 skeletal.get("labSeek").value="500";skeletal.get("labSeek").oninput();assert.equal(skeletal.w().lab.phase,.5);
 skeletal.get("labNext").onclick();assert.ok(skeletal.w().lab.phase>.5);skeletal.get("labPrev").onclick();assert.ok(Math.abs(skeletal.w().lab.phase-.5)<1e-8);
 skeletal.get("lab-skeletalSlash").onclick();assert.equal(skeletal.w().lab.mode,"slash");
-skeletal.get("labSeek").value="478";skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+34);assert.equal(skeletal.w().lab.event,"target window");
+skeletal.get("labSeek").value="500";skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+34);assert.equal(skeletal.w().lab.event,"target window");
 // Check the actual scene camera at normal zoom, default orbit and all baked slash phases.
 for(let i=0;i<=40;i++){
  skeletal.get("labSeek").value=String(Math.round(1000*i/40));skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+16);
@@ -260,7 +260,7 @@ for(let i=0;i<=40;i++){
  const tip=sword.localToWorld(new THREE.Vector3(0,.93,0)).project(camera);
  assert.ok(Math.abs(tip.x)<1&&Math.abs(tip.y)<1,"default slash framing: sword tip in view");
 }
-skeletal.get("labSeek").value="478";skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+16);
+skeletal.get("labSeek").value="500";skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+16);
 const before=skeletal.w().lab;skeletal.get("labModel").onclick();assert.equal(skeletal.w().lab.model,"legacy");assert.equal(skeletal.w().lab.phase,before.phase);assert.equal(skeletal.w().lab.paused,before.paused);
 skeletal.get("labModel").onclick();assert.equal(skeletal.w().lab.model,"infantry");assert.equal(skeletal.w().lab.phase,before.phase);
 skeletal.get("labDebug").onclick();assert.equal(skeletal.w().lab.debug,true);

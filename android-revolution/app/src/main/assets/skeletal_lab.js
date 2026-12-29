@@ -35,6 +35,9 @@ function create(scene){
  }
  // The forearm terminates at the wrist; move the weapon into the palm.
  attach(old.sword,bones.handR,0,0,.055);
+ // Fixed roll of the circular handle: the blade edge, not its flat, leads
+ // the broad lab slice. Never animate this weapon-relative transform.
+ old.sword.rotation.y=Math.PI*.23;
  old.arms[1].hand.position.z=.045;
  // The exact same rigid components move with their parents; no skin-weight distortion.
  const skeleton=new T.Skeleton(names.map(n=>bones[n]));

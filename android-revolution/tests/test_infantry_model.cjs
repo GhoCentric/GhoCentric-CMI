@@ -36,7 +36,10 @@ for(const name of ["pale knee wrap L","pale knee wrap R","pale boot ankle collar
   const c=srgb(i);assert.ok(Math.min(c.r,c.g,c.b)>.60&&Math.max(c.r,c.g,c.b)>.64,"light textile wrap");
  }
 }
-const soft=expected.slice(0,7).map(n=>patches.get(n));
+const yoke=patches.get("weighted hip yoke");assert.ok(yoke&&yoke.kind==="cloth");
+const soft=[...expected.slice(0,7).map(n=>patches.get(n)),yoke];
+let threeBoneHip=0;for(let i=yoke.start;i<yoke.start+yoke.count;i++)if(weights[i].filter(w=>w>1e-6).length===3)threeBoneHip++;
+assert.ok(threeBoneHip>0,"hip yoke blends pelvis and both thighs");
 for(const patch of soft)assert.ok(weighted.some(i=>i>=patch.start&&i<patch.start+patch.count),patch.name);
 const hard=model.patches.filter(p=>p.kind!=="cloth");
 for(const patch of hard)for(let i=patch.start;i<patch.start+patch.count;i++)assert.equal(Math.max(...weights[i]),1,patch.name);
@@ -80,7 +83,7 @@ for(const mode of S.modes){
  }
 }
 assert.ok(minY>=-.001,"model penetrates floor "+minY);assert.ok(maxRigidError<1e-6,"rigid plate distortion");
-assert.ok(maxBlend>.005,"weighted vertices actually deform");assert.ok(maxEdgeRatio<4,"soft-surface edge stretch "+maxEdgeRatio);
+assert.ok(maxBlend>.005,"weighted vertices actually deform");assert.ok(maxEdgeRatio<2.5,"soft-surface edge stretch "+maxEdgeRatio);
 S.sample(rig,"slash",.48);
 const snapshot=()=>rig.ordered.flatMap(b=>[...b.position.toArray(),...b.quaternion.toArray()]);
 const pose=snapshot(),tip=rig.sword.localToWorld(new T.Vector3(0,.93,0)).toArray();

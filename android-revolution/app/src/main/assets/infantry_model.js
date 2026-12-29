@@ -1,4 +1,4 @@
-/* Original Build 24 closed-helm infantry sculpt. Geometry is authored in the neutral bind
+/* Original Build 25 closed-helm infantry sculpt. Geometry is authored in the neutral bind
    skeleton, not regenerated during playback. Soft surfaces blend weights
    across joints; each rigid plate, boot and glove has one owning bone. */
 (function(root,factory){
@@ -94,10 +94,24 @@ function create(rig){
  [.207,.160,.108,0,.006],[.290,.184,.120,0,0],[.365,.187,.110,0,-.005],
  [.414,.150,.089,0,-.005],[.465,.075,.064,0,-.005],[.505,.060,.053,0,0]
  ],C.black,torsoWeight,{segments:24,label:"weighted tailored arming coat"});
+ // A fitted soft hip yoke bridges the coat and the two trouser tops.
+ // It remains beneath the belt and side panels. Blend both thigh bones
+ // through the crotch, with the rim on the pelvis; a lifted center hem
+ // preserves the separate leg silhouette rather than forming a skirt.
+ function hipWeights(p){
+  const influence=.66*ease((.025-p.y)/.155)*(.30+.70*ease(Math.abs(p.x)/.15)),right=ease((p.x+.15)/.30);
+  return [["pelvis",1-influence],["thighL",influence*(1-right)],["thighR",influence*right]];
+ }
+ loft("cloth","pelvis",[
+  [-.139,.188,.088,0,0,C.pants],[-.092,.201,.101,0,0,C.pants],
+  [-.032,.198,.108,0,0,C.pants],[.025,.174,.108,0,0,C.blackDark]
+ ],C.pants,hipWeights,{segments:24,label:"weighted hip yoke",sculpt(p){
+  if(p.y<-.075)p.y+=.072*(1-ease(Math.abs(p.x)/.16))*ease((-.075-p.y)/.064);
+ }});
  // Split side panels, not a floating box skirt. Individual panels are
  // weighted toward their matching upper thigh near the lower hem.
  for(const [s,side] of [[-1,"L"],[1,"R"]]){
-  const panelWeight=p=>blend("pelvis","thigh"+side,.64*ease((-p.y-.035)/.18));
+  const panelWeight=p=>blend("pelvis","thigh"+side,.78*ease((-p.y-.025)/.165));
   loft("cloth","pelvis",[[-.192,.091,.104,s*.099,-.007,C.blackDark],[-.156,.101,.111,s*.095,-.006],
    [-.061,.106,.120,s*.087,0],[.012,.096,.106,s*.079,0]],C.black,panelWeight,{segments:16,label:"weighted split tunic "+side});
  }
@@ -223,7 +237,7 @@ function create(rig){
   }
   // One smooth leg surface from hip to ankle; blend around knee and hip.
   function legWeights(p){
-   if(p.y>-.095)return blend(thigh,"pelvis",.58*ease((p.y+.095)/.145));
+   if(p.y>-.160)return blend(thigh,"pelvis",ease((p.y+.160)/.205));
    return blend(thigh,knee,ease((-p.y-.255)/.167));
   }
   loft("cloth",thigh,[

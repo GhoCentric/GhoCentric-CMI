@@ -866,7 +866,7 @@ function renderLab(t){
  if(lab.skeletal){
    const frame=Skeletal.sample(lab.soldier,labMode,labPhase);lab.dummy.visible=labMode==="slash";Skeletal.debug(lab.soldier,labDebug);
    lab.event=frame.contact?"target window":null;
-   // The higher backswing needs headroom. Keep the approved guard/step framing unchanged.
+   // Retain the full practice-target framing and the approved guard/step camera.
    const cut=labMode==="slash",centerY=cut?.85:.35;
    const aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight),cam=lab.cam,half=(cut?1.57:1.50)/labZoom;
    cam.left=-half*aspect;cam.right=-cam.left;cam.top=half;cam.bottom=-half;
