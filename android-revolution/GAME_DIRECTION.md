@@ -39,3 +39,5 @@ Read this before modifying Android Revolution. The objective is a genuinely enjo
 - Build 35: torso-led overhead and thrust hilt clearance; selectable passive armored infantry practice target with deterministic region contact and recoil. Accepted cuts and campaign preserved. Next: region-specific reactions and damage presentation after device acceptance.
 
 - Build 36: preserve accepted diagonal and two-handed baked tracks exactly; rebuild overhead/thrust body and elbow trajectories, maintain grip and clearance gates. Add isolated deterministic armor, wounded, incapacitated and fatal opponent reactions, a joint-level mesh breakaway for supported cut contacts, and resettable impact presentation. Lab outcomes are selected fixtures, not campaign combat decisions. Device approval precedes paired animation integration.
+
+- Build 37: polish overhead and thrust only; constrain and smooth the authored left-elbow plane and weapon controls, add an explicit planted lead-foot thrust step and stronger weight transfer, preserve the accepted diagonals, infantry, reactions, paired Combat Lab and campaign exactly. Verify on device before production integration.

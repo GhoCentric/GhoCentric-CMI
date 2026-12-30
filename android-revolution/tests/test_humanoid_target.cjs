@@ -6,6 +6,7 @@ assert.equal(target.rig.root.visible,false);assert.equal(target.rig.sword.visibl
 for(const name of ["diagonal","twohand","overhead","thrust"]){
  const clip=require(root+name+"_clip.js"),plan=H.prepare(target,clip);
  assert.ok(plan.u>.26&&plan.u<.72&&plan.stop<plan.u&&plan.region);
+ if(name==="thrust")assert.ok(plan.stop>.38&&plan.u<.49&&plan.region==="torso","lead foot plants before blocked/body contact");
  assert.equal(H.prepare(target,clip),plan,"cached contact plan");
  assert.equal(H.sweep(H.proxies(target,8),clip),null,"out of range cannot hit");
  assert.equal(H.hitAt(plan.shapes,clip,plan.stop),null,"clear stop");

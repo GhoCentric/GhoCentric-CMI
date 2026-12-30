@@ -23,7 +23,27 @@ function armCandidate(side,h,blade,angle,palmRef,jointGuide){
  if(authored){
   const desired=B.spine.localToWorld(authored.clone()).sub(origin);desired.addScaledVector(axis,-desired.dot(axis));
   if(desired.lengthSq()<1e-8)return null;
-  bend.lerp(desired.normalize(),(side==="R"?options.rightElbowWeight:undefined)??options.elbowWeight??.85).normalize();
+  const weight=(side==="R"?options.rightElbowWeight:undefined)??options.elbowWeight??.85;
+  desired.normalize();
+  if(options.authoredPlane&&side==="L"){
+   // The authored plane controls the elbow on the two-link reach circle.
+   // Soft wrist feedback continuously limits how far it can deviate from
+   // the mechanically natural plane, without clipping its time derivative.
+   const turn=Math.atan2(axis.dot(bend.clone().cross(desired)),bend.dot(desired));
+   const proposed=turn*weight;
+   const candidate=bend.clone().applyAxisAngle(axis,proposed);
+   const tilt=Math.acos(clamp(((d-a)*axis.dot(palm)-height*candidate.dot(palm))/l2,-1,1));
+   const resistance=1/(1+Math.pow(tilt/(.65),6));
+   bend.applyAxisAngle(axis,proposed*(.35+.65*resistance));
+  }else bend.lerp(desired,weight).normalize();
+ }
+ if(jointGuide&&authored&&options.smoothAuthoredElbow&&side==="L"){
+  const desired=B.spine.localToWorld(jointGuide.clone()).sub(origin);
+  desired.addScaledVector(axis,-desired.dot(axis));
+  if(desired.lengthSq()>1e-8){
+   const turn=Math.atan2(axis.dot(bend.clone().cross(desired.normalize())),bend.dot(desired));
+   bend.applyAxisAngle(axis,turn*.82*options.elbowFilterWeight);
+  }
  }
  if(jointGuide&&!authored){
   const desired=jointGuide.clone().sub(origin);desired.addScaledVector(axis,-desired.dot(axis));
@@ -103,11 +123,22 @@ const elbowGuides=rightElbows.map((p,i)=>{
  for(let j=-12;j<=12;j++){const weight=Math.exp(-.5*(j/4)**2);v.addScaledVector(rightElbows[(i+j+n)%n],weight);w+=weight;}
  return v.divideScalar(w);
 });
+const leftElbowGuides=options.smoothAuthoredElbow?poses.map((pose,i)=>{
+ sampleBody(i/n);
+ const c=armCandidate("L",pose.h.clone().addScaledVector(pose.blade,-spacing),pose.blade,tracks.L[i],pose.palm);
+ if(!c)throw Error("Unreachable authored left elbow "+i);
+ return c.localElbow;
+}):null;
+const leftFiltered=leftElbowGuides?.map((p,i)=>{
+ const v=V(0,0,0);let total=0;
+ for(let j=-20;j<=20;j++){const weight=Math.exp(-.5*(j/7)**2);v.addScaledVector(leftElbowGuides[(i+j+n)%n],weight);total+=weight;}
+ return v.divideScalar(total);
+});
 let maxJump=0;
 for(let i=0;i<=n;i++){
  sampleBody(i/n);const h=poses[i].h,blade=poses[i].blade,err=[];
  for(const side of sides){
-  const center=h.clone().addScaledVector(blade,side==="L"?-spacing:0),c=armCandidate(side,center,blade,tracks[side][i],poses[i].palm,side==="R"?elbowGuides[i]:null);if(!c)throw Error("Smoothed grip unreachable "+side+" "+i);
+  const center=h.clone().addScaledVector(blade,side==="L"?-spacing:0),c=armCandidate(side,center,blade,tracks[side][i],poses[i].palm,side==="R"?elbowGuides[i]:leftFiltered?.[i]);if(!c)throw Error("Smoothed grip unreachable "+side+" "+i);
   ["arm","elbow","hand"].forEach((prefix,k)=>B[prefix+side].quaternion.copy(c.qs[k]));r.root.updateMatrixWorld(true);
   const tilt=c.tilt*180/Math.PI;err.push([tilt,tracks[side][i]*180/Math.PI]);stats.wrist=Math.max(stats.wrist,tilt);stats.roll=Math.max(stats.roll,Math.abs(c.roll)*180/Math.PI);stats.elbow=Math.min(stats.elbow,c.elbow*180/Math.PI);stats.reach=Math.max(stats.reach,c.d);stats.grip=Math.max(stats.grip,B["hand"+side].localToWorld(V(0,0,.055)).distanceTo(center));
  }
