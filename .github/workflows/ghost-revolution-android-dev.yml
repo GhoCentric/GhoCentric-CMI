@@ -78,7 +78,7 @@ jobs:
           actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' signing.txt)
           expected=$(cat WORLD_DEV_CERT_SHA256.txt)
           test "$actual" = "$expected"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.ghocentric.revolution.dev.world' versionCode='33'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.ghocentric.revolution.dev.world' versionCode='34'"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$APK" | tee permissions.txt
           if grep -q "android.permission.INTERNET" permissions.txt; then echo "Unexpected INTERNET permission"; exit 1; fi
           cp "$APK" ghost-revolution-world-dev.apk

@@ -5,6 +5,8 @@ const V=(...x)=>new T.Vector3(...x),Q=()=>new T.Quaternion(),clamp=T.MathUtils.c
 const r=S.create(new T.Scene()),B=r.bones;
 S.extendGrip(r);S.setHand(r,"R");S.sampleClip(r,base,0);
 const guardH=B.handR.localToWorld(V(0,0,.055)),guardQ=B.handR.getWorldQuaternion(Q()),guardD=V(0,1,0).applyQuaternion(guardQ),guardP=V(0,0,1).applyQuaternion(guardQ),guardChest=B.spine.getWorldQuaternion(Q()),guardHead=B.head.getWorldQuaternion(Q());
+const guardRoot=B.pelvis.position.clone(),guardHip=B.pelvis.quaternion.clone();
+const guardFeet=Object.fromEntries(["R","L"].map(side=>[side,{p:B["foot"+side].getWorldPosition(V()),q:B["foot"+side].getWorldQuaternion(Q()),kneePole:B["knee"+side].getWorldPosition(V()).sub(B["thigh"+side].getWorldPosition(V())),elbow:B.spine.worldToLocal(B["elbow"+side].getWorldPosition(V()))}]));
 const leftPalm=V(0,0,1).applyQuaternion(B.handL.getWorldQuaternion(Q()));
 const guardRolls={R:0,L:Math.atan2(guardD.dot(guardP.clone().cross(leftPalm)),guardP.dot(leftPalm))};
 const v=a=>Array.isArray(a)?V(...a):a.clone();
@@ -20,30 +22,57 @@ function curve(keys,t){
  return av.multiplyScalar(2*u**3-3*u*u+1).addScaledVector(bv,-2*u**3+3*u*u).addScaledVector(slope(i),d*(u**3-2*u*u+u)).addScaledVector(slope(i+1),d*(u**3-u*u));
 }
 const cfg={
- overhead:{duration:1.86,target:{y:.88,z:1.12,radius:.14,height:.42},beats:[[0,"Guard"],[.10,"Lift"],[.32,"Drive"],[.49,"Through target"],[.60,"Follow-through"],[.74,"Recover"],[.98,"Guard"]],
- h:[[0,guardH],[.12,[.12,1.05,.39]],[.29,[.10,1.46,.27]],[.35,[.09,1.47,.26]],[.44,[.07,1.32,.42]],[.52,[.055,.99,.48]],[.60,[.04,.76,.43]],[.68,[.04,.74,.38]],[.78,[.19,.80,.30]],[.88,[.20,.91,.30]],[1,guardH]],
- d:[[0,guardD],[.12,[.12,.95,.24]],[.29,[.02,.75,-.66]],[.35,[.01,.84,-.54]],[.44,[.01,.85,.53]],[.52,[.01,-.05,1]],[.60,[-.02,-.45,.89]],[.68,[.02,-.39,.92]],[.78,[.73,.28,.62]],[.88,[.35,.65,.68]],[1,guardD]],
+ overhead:{duration:1.86,target:{y:.88,z:1.03,radius:.14,height:.42},beats:[[0,"Guard"],[.10,"Lift"],[.32,"Drive"],[.49,"Through target"],[.60,"Follow-through"],[.74,"Recover"],[.98,"Guard"]],
+ h:[[0,guardH],[.12,[.12,1.06,.36]],[.29,[.055,1.40,.35]],[.35,[.055,1.40,.35]],[.44,[.04,1.18,.36]],[.52,[.04,.90,.34]],[.60,[.04,.75,.32]],[.68,[.04,.78,.32]],[.78,[.09,.84,.33]],[.88,[.15,.93,.29]],[1,guardH]],
+ d:[[0,guardD],[.12,[.12,.95,.24]],[.29,[.02,.75,-.66]],[.35,[.01,.94,-.35]],[.44,[.01,.88,.48]],[.52,[.01,-.05,1]],[.60,[-.02,-.45,.89]],[.68,[.02,-.39,.92]],[.78,[.73,.28,.62]],[.88,[.35,.65,.68]],[1,guardD]],
  p:[[0,guardP],[.12,[-.65,-.15,.75]],[.29,[-.6,.64,.5]],[.35,[-.60,.59,.55]],[.44,[-.7,-.30,.55]],[.52,[-.75,-.6,.04]],[.60,[-.75,-.45,-.32]],[.68,[-.75,-.5,-.25]],[.78,[-.55,-.45,.64]],[.88,[-.72,-.4,.39]],[1,guardP]],contactMin:.43,contactMax:.70},
  thrust:{kind:"thrust",duration:1.64,target:{y:.96,z:1.49,radius:.14,height:.36},beats:[[0,"Guard"],[.10,"Chamber"],[.32,"Extend"],[.48,"Contact"],[.61,"Withdraw"],[.83,"Recover"],[.98,"Guard"]],
- h:[[0,guardH],[.15,[.12,.88,.33]],[.30,[.13,.90,.35]],[.46,[.035,.96,.43]],[.53,[.035,.96,.53]],[.61,[.035,.96,.49]],[.75,[.08,.91,.40]],[1,guardH]],
+ h:[[0,guardH],[.15,[.12,.90,.27]],[.30,[.09,.93,.29]],[.46,[.035,.96,.43]],[.53,[.035,.96,.53]],[.61,[.035,.96,.49]],[.75,[.08,.93,.32]],[1,guardH]],
  d:[[0,guardD],[.15,[.05,.20,.98]],[.30,[.05,.12,1]],[.46,[0,0,1]],[.61,[0,0,1]],[.75,[.10,.33,.94]],[1,guardD]],
- p:[[0,guardP],[.15,[-1,-.12,.03]],[.30,[-1,-.12,.02]],[.46,[-1,-.16,0]],[.61,[-1,-.16,0]],[.75,[-1,-.18,.05]],[1,guardP]],contactMin:.32,contactMax:.83}
+ p:[[0,guardP],[.15,[-.64,.77,.03]],[.30,[-.45,.89,.02]],[.46,[-.33,.94,0]],[.61,[-.33,.94,0]],[.75,[-.55,.84,.05]],[1,guardP]],contactMin:.32,contactMax:.83}
 };
 for(const name of ["overhead","thrust"]){
  const c=cfg[name],data={duration:c.duration,beats:c.beats,target:c.target,gripSpacing:base.gripSpacing,frames:[],...(c.kind?{kind:c.kind}:{})};
- // Preserve accepted rooted leg and pelvis motion; bias the chest back toward
- // the starting forward direction for the centerline attacks.
- const options={frames:Math.round(c.duration*120),fullRoll:true,guardRolls,contactMin:c.contactMin,contactMax:c.contactMax};
+ // Centerline attacks have independent weight transfer and chest poses.
+ // Preserve guard feet in world space with exact two-link leg IK.
+ const options={frames:Math.round(c.duration*120),fullRoll:true,guardRolls,contactMin:c.contactMin,contactMax:c.contactMax,elbowWeight:name==="overhead"?.28:.42,postureCost:name==="overhead"?140:200,smoothRadius:26,smoothSigma:9,leftSmoothRadius:25,leftSmoothSigma:8,guardEase:23};
  if(name==="overhead")options.edgeNormal=V(1,0,0);
+ const rot=(x,y,z)=>Q().setFromEuler(new T.Euler(x,y,z,"YXZ"));
+ function plant(side){
+  const upper=B["thigh"+side],lower=B["knee"+side],foot=B["foot"+side],goal=guardFeet[side],origin=upper.getWorldPosition(V());
+  const axis=goal.p.clone().sub(origin),d=axis.length(),l=S.lengths.thigh;
+  if(d>=2*l-.0005)throw Error("Planted foot unreachable "+side+" "+d);
+  axis.normalize();const guide=goal.kneePole.clone();
+  const bend=guide.clone().addScaledVector(axis,-guide.dot(axis)).normalize(),knee=origin.clone().addScaledVector(axis,d/2).addScaledVector(bend,Math.sqrt(l*l-d*d/4));
+  const normal=axis.clone().cross(bend).normalize(),ori=delta=>{const y=delta.normalize().negate();return Q().setFromRotationMatrix(new T.Matrix4().makeBasis(normal,y,normal.clone().cross(y).normalize()))};
+  const u=ori(knee.clone().sub(origin)),f=ori(goal.p.clone().sub(knee));
+  upper.quaternion.copy(B.pelvis.getWorldQuaternion(Q()).invert().multiply(u));lower.quaternion.copy(u.clone().invert().multiply(f));foot.quaternion.copy(f.clone().invert().multiply(goal.q));
+ }
+ let phase=0;
+ const guides=side=>{
+  const k=side==="R"?1:-1,g=guardFeet[side].elbow;
+  return name==="overhead"?[[0,g],[.13,[k*.38,-.02,.18]],[.30,[k*.37,.24,.20]],[.36,[k*.37,.24,.22]],[.46,[k*.35,.18,.18]],[.57,[k*.32,-.08,.16]],[.69,[k*.32,-.12,.12]],[.84,[k*.33,-.10,.12]],[1,g]]:
+   [[0,g],[.15,[k*.34,-.11,.11]],[.30,[k*.32,-.11,.14]],[.50,[k*.30,-.065,.24]],[.61,[k*.30,-.07,.20]],[.78,[k*.32,-.12,.12]],[1,g]];
+ };
+ options.elbowGuide=side=>curve(guides(side),phase);
+ const untunedWeight=1-options.elbowWeight;
  function sampleBody(t){
-  if(options.edgeNormal)options.edgeWeight=100*smooth(clamp((t-.35)/.10,0,1))*smooth(clamp((.68-t)/.08,0,1));
-  S.sampleClip(r,base,t);
-  const w=smooth(clamp(t/.14,0,1))*smooth(clamp((1-t)/.14,0,1))*.85;
-  const chest=B.spine.getWorldQuaternion(Q()).slerp(guardChest,w);
+  phase=t;S.sampleClip(r,base,0);
+  const settle=smooth(clamp(t/.13,0,1))*smooth(clamp((1-t)/.13,0,1));
+  options.elbowWeight=1-untunedWeight*settle;
+  const w=smooth(clamp(t/.12,0,1))*smooth(clamp((1-t)/.12,0,1));
+  if(options.edgeNormal)options.edgeWeight=180*smooth(clamp((t-.35)/.10,0,1))*smooth(clamp((.68-t)/.08,0,1));
+  const motion=curve(name==="overhead"?[[0,[0,0,0]],[.26,[0,-.01,-.028]],[.40,[0,-.018,0]],[.55,[0,-.05,.105]],[.70,[0,-.04,.065]],[1,[0,0,0]]]:
+   [[0,[0,0,0]],[.27,[0,-.016,-.022]],[.39,[0,-.025,.018]],[.53,[0,-.050,.12]],[.61,[0,-.04,.09]],[1,[0,0,0]]],t);
+  B.pelvis.position.copy(guardRoot).add(motion);
+  B.pelvis.quaternion.copy(guardHip).slerp(rot(.05,0,0),.60*w);
+  const pitch=curve(name==="overhead"?[[0,[0,0,0]],[.29,[-.09,0,0]],[.53,[.20,0,0]],[.68,[.12,0,0]],[1,[0,0,0]]]:[[0,[0,0,0]],[.27,[-.035,0,0]],[.53,[.26,0,0]],[.66,[.15,0,0]],[1,[0,0,0]]],t).x;
+  const chest=guardChest.clone().slerp(rot(pitch,0,0),w*.85);
+  r.root.updateMatrixWorld(true);
   B.spine.quaternion.copy(B.pelvis.getWorldQuaternion(Q()).invert().multiply(chest));
+  B.head.quaternion.copy(chest.clone().invert().multiply(guardHead.clone().slerp(rot(0,0,0),w*.8)));
   r.root.updateMatrixWorld(true);
-  B.head.quaternion.copy(chest.clone().invert().multiply(B.head.getWorldQuaternion(Q()).slerp(guardHead,w)));
-  r.root.updateMatrixWorld(true);
+  plant("R");plant("L");r.root.updateMatrixWorld(true);
  }
  function weapon(t){
   sampleBody(t);

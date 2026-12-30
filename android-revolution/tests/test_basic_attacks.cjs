@@ -2,10 +2,15 @@ const assert=require("node:assert/strict"),path=require("node:path"),root=path.j
 const T=require(root+"vendor/three.min.js"),S=require(root+"skeletal_lab.js")(T,require(root+"swordplay.js")(T),require(root+"skeletal_clips.js")),C=require(root+"cut_target.js")(T);
 const V=(...a)=>new T.Vector3(...a),Q=()=>new T.Quaternion(),deg=x=>x*180/Math.PI;
 const clamp=T.MathUtils.clamp;
+const hash=filename=>require("node:crypto").createHash("sha256").update(require("node:fs").readFileSync(root+filename)).digest("hex");
+// Device-approved Build 33 tracks are immutable during this targeted repair.
+assert.equal(hash("twohand_clip.js"),"ea9b5660fc329fafe68aa36d203581fd612db03f901432d3dc2a9fb29ea83c85");
+assert.equal(hash("diagonal_clip.js"),"30d283921ea58556168134d05f180b808ff0056274ff7057521a0a3883a80bb6");
+assert.equal(hash("skeletal_clips.js"),"a5fddf727fbfb11bb1fc420a3051e72cfb42e7139b28905217f10b57f95a25b0");
 for(const name of ["overhead","thrust"]){
  const clip=require(root+name+"_clip.js"),D=require(root+"diagonal_lab.js")(T,S,clip,C),stage=new T.Scene(),r=S.create(stage),fx=D.create(stage);S.extendGrip(r);S.setHand(r,"R");
  const p=name=>r.bones[name].getWorldPosition(V()),dir=(name,...v)=>V(...v).applyQuaternion(r.bones[name].getWorldQuaternion(Q()));
- const n=clip.frames.length-1,stats={grip:0,axis:0,wrist:0,elbow:180,foot:0,tip:Infinity,clearance:Infinity,jump:0,edgeFlat:0};
+ const n=clip.frames.length-1,stats={grip:0,axis:0,wrist:0,elbow:180,foot:0,tip:Infinity,clearance:Infinity,jump:0,edgeFlat:0,accel:0};
  const foot=()=>[...p("footL").toArray(),...p("footR").toArray()];
  S.sampleClip(r,clip,0);const first=foot(),parts=[{y:clip.target.y,radius:Math.max(.145,clip.target.radius),height:clip.target.height},{y:(clip.target.y+clip.target.height/2+.11)/2,radius:Math.hypot(.055,.055),height:clip.target.y+clip.target.height/2-.11},{y:.055,radius:Math.hypot(.24,.245),height:.11}];
  const segments=[[[0,.085,0],[0,.93,0],.044],[[-.115,.068,0],[.115,.068,0],.029],[[0,-.255,0],[0,.068,0],.037],[[0,-.28,0],[0,-.28,0],.047]];
@@ -34,10 +39,27 @@ for(const name of ["overhead","thrust"]){
    const v=p(joint),dist=v.distanceTo(a.clone().addScaledVector(d,clamp(v.clone().sub(a).dot(d)/d.lengthSq(),0,1)));stats.clearance=Math.min(stats.clearance,dist);assert.ok(dist>min,joint+" blade clearance");
   }
  }
+ const accepted=require(root+"twohand_clip.js").frames[0];
+ assert.deepEqual(clip.frames[0].slice(0,3),accepted.slice(0,3));
+ for(let k=3;k<accepted.length;k+=4)assert.ok(deg(Q().fromArray(accepted,k).normalize().angleTo(Q().fromArray(clip.frames[0],k).normalize()))<.001,"shared guard pose");
  assert.deepEqual(clip.frames[0],clip.frames.at(-1));assert.deepEqual(clip.blocked.withdrawal.frames.at(-1),clip.frames[0]);
  for(let i=0;i<=4*n;i++){S.sampleClip(r,clip,i/(4*n));inspect();}
  for(let i=1;i<=n;i++){
-  for(let k=3;k<clip.frames[i].length;k+=4)stats.jump=Math.max(stats.jump,deg(Q().fromArray(clip.frames[i-1],k).normalize().angleTo(Q().fromArray(clip.frames[i],k).normalize())));
+  const t=i/n;S.sampleClip(r,clip,t);
+  const local=side=>r.bones.spine.worldToLocal(p("elbow"+side));
+  const R=local("R"),L=local("L");
+  assert.ok(Math.abs(r.bones.pelvis.position.x)<.001,"centerline weight transfer");
+  if(name==="thrust"&&t>=.15&&t<=.80){
+   assert.ok(R.y<.09&&L.y<.09&&Math.abs(R.x)<.44&&Math.abs(L.x)<.32,"thrust elbows remain below shoulder and close to sides");
+  }
+  if(name==="overhead"&&t>=.55&&t<=.69){
+   assert.ok(R.y<.24&&L.y<.12,"both elbows descend after overhead contact");
+  }
+  for(let k=3;k<clip.frames[i].length;k+=4){
+   const q=Q().fromArray(clip.frames[i-1],k).normalize().invert().multiply(Q().fromArray(clip.frames[i],k).normalize());
+   stats.jump=Math.max(stats.jump,deg(q.angleTo(Q())));
+   if(i>1){const a=Q().fromArray(clip.frames[i-2],k).normalize().invert().multiply(Q().fromArray(clip.frames[i-1],k).normalize());stats.accel=Math.max(stats.accel,deg(a.angleTo(q)));}
+  }
   if(name==="overhead"&&i/n>=clip.contact[0]&&i/n<=clip.contact[1]){
    S.sampleClip(r,clip,i/n);const vel=V(...clip.blade[i+1].slice(3)).sub(V(...clip.blade[i-1].slice(3))).normalize();stats.edgeFlat=Math.max(stats.edgeFlat,Math.abs(vel.dot(V(0,0,1).applyQuaternion(r.sword.getWorldQuaternion(Q())))));
   }
@@ -60,7 +82,7 @@ for(const name of ["overhead","thrust"]){
  else {D.effects(fx,D.sample(r,.85,"cut"));assert.ok(!fx.intact.visible&&fx.halves.every(x=>x.visible));}
  D.effects(fx,D.sample(r,.5,"off"));assert.ok(!fx.dummy.visible&&!fx.soft.visible&&!fx.trail.visible);
  console.log(name.toUpperCase()+"_MOTION",stats,clip.contact,clip.blocked.stop);
- assert.ok(stats.grip<.0015&&stats.axis<.3&&stats.wrist<38&&stats.elbow>45&&stats.foot<.0003&&stats.tip>.25&&stats.jump<6,"bounded baked animation");
+ assert.ok(stats.grip<.0015&&stats.axis<.3&&stats.wrist<38&&stats.elbow>45&&stats.foot<.0003&&stats.tip>.25&&stats.jump<(name==="overhead"?4.3:2.4)&&stats.accel<(name==="overhead"?.75:.60),"bounded baked animation");
 }
 // Build 32 recorded right-arm/forearm finite-difference peaks .892803 / .432796 degrees.
 // The new joint guide must actually reduce peak shoulder and elbow angular changes.

@@ -33,3 +33,5 @@ Read this before modifying Android Revolution. The objective is a genuinely enjo
 
 - Build 32: retarget the separate two-handed clip from the accepted single-hand diagonal direction, phases and body tracks; adapt hilt reach for the support arm, constrained grip roll, recovery and fixed edge indexing. Keep the original diagonal exact. Next: basic attack library and defensive reactions, then portable textured skeletal assets and paired cinematic integration following device approval.
 - Build 33: keep approved diagonal and walking, polish paired right elbow using socket-preserving smoothing, extract reusable offline grip baker. Add independent two-handed overhead and thrust clips with attack-specific impact presentation. Next after device review: opposite-direction cut/transitions, defensive/hit reactions, paired cinematic authoring and phased battle integration; maintain separate character-quality track.
+
+- Build 34: targeted overhead/thrust repair only; independent centerline body, planted guard feet, authored elbow guides and smoother grip roll. Accepted one-/two-hand cuts are pinned; next attack/reaction expansion waits for device visual confirmation.

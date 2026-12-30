@@ -5,6 +5,7 @@ const n=options.frames??210,duration=data.duration,spacing=data.gripSpacing;
 const stats={reach:0,wrist:0,roll:0,elbow:180,grip:0};
 function armCandidate(side,h,blade,angle,palmRef,jointGuide){
  const origin=B["arm"+side].getWorldPosition(V()),chest=B.spine.getWorldQuaternion(Q());
+ const authored=options.elbowGuide?.(side);
  const guide=V(side==="R"?1:-1,-1,-.30).applyQuaternion(chest),l1=S.lengths.upperArm,l2=S.lengths.forearm;
  // A hand socket has a direction and orientation. Use the reflected approved
  // palm as the reference and select only a bounded roll about the hilt.
@@ -19,7 +20,12 @@ function armCandidate(side,h,blade,angle,palmRef,jointGuide){
  const down=guide.clone().addScaledVector(axis,-guide.dot(axis));
  if(bend.length()<.005||down.length()<.005)return null;
  bend.normalize().addScaledVector(down.normalize(),.21).normalize();
- if(jointGuide){
+ if(authored){
+  const desired=B.spine.localToWorld(authored.clone()).sub(origin);desired.addScaledVector(axis,-desired.dot(axis));
+  if(desired.lengthSq()<1e-8)return null;
+  bend.lerp(desired.normalize(),options.elbowWeight??.85).normalize();
+ }
+ if(jointGuide&&!authored){
   const desired=jointGuide.clone().sub(origin);desired.addScaledVector(axis,-desired.dot(axis));
   if(desired.lengthSq()>1e-8)bend.lerp(desired.normalize(),.65).normalize();
  }
@@ -37,7 +43,8 @@ function armCandidate(side,h,blade,angle,palmRef,jointGuide){
  const wrong=Math.max(0,.20-sign*knuckle.x);
  const flat=V(0,0,1).applyAxisAngle(V(0,1,0),Math.PI*.23+65*Math.PI/180).applyQuaternion(handQ);
  const edgeCost=side==="R"&&options.edgeNormal?(options.edgeWeight??0)*(1-flat.dot(options.edgeNormal)**2):0;
- const cost=edgeCost+38*tilt**2+1.8*(raw-roll)**2+(side==="R"?4:.8)*angle**2+250*intrusion**2+100*behind**2+60*high**2+120*wrong**2;
+ const posture=authored?localElbow.distanceToSquared(authored)*(options.postureCost??180):0;
+ const cost=posture+edgeCost+38*tilt**2+1.8*(raw-roll)**2+(side==="R"?4:.8)*angle**2+250*intrusion**2+100*behind**2+60*high**2+120*wrong**2;
  return {angles:[angle],qs:[chest.clone().invert().multiply(upperQ),upperQ.clone().invert().multiply(lowerQ),lowerQ.clone().invert().multiply(handQ)],cost,tilt,roll,elbow:u.clone().negate().angleTo(f),d,h,wrist,joint,localElbow};
 }
 const capture=()=>[...B.pelvis.position.toArray(),...S.names.flatMap(name=>B[name].quaternion.toArray())].map(x=>Math.round(x*1e7)/1e7);
@@ -71,7 +78,7 @@ for(const side of sides){
  for(let i=1;i<angles.length;i++){while(angles[i]-angles[i-1]>Math.PI)angles[i]-=2*Math.PI;while(angles[i]-angles[i-1]<-Math.PI)angles[i]+=2*Math.PI}
  // Smooth the bounded socket roll, then solve exact wrist/hilt
  // positions again instead of filtering bones independently.
- const radius=side==="R"?(options.smoothRadius??22):16,sigma=side==="R"?(options.smoothSigma??7.5):5.5;
+ const radius=side==="R"?(options.smoothRadius??22):(options.leftSmoothRadius??16),sigma=side==="R"?(options.smoothSigma??7.5):(options.leftSmoothSigma??5.5);
  if(Math.abs(angles[0]-angles[n])>.45)throw Error("Guard socket solution changed "+side);
  // Circular filtering avoids a wrist/elbow snap across the loop boundary.
  tracks[side]=angles.map((a,i)=>{
@@ -79,7 +86,7 @@ for(const side of sides){
  });
  if(options.guardRolls){
   tracks[side]=tracks[side].map((a,i)=>{
-   const t=Math.min(1,i/12,(n-i)/12),w=t*t*(3-2*t);
+   const easeFrames=options.guardEase??12,t=Math.min(1,i/easeFrames,(n-i)/easeFrames),w=t*t*(3-2*t);
    return options.guardRolls[side]+(a-options.guardRolls[side])*w;
   });
  }
