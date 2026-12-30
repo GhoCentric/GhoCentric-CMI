@@ -117,7 +117,7 @@ for(let i=0;i<=n;i++){
 }
 console.log("POSE",stats,"MAX_JUMP",maxJump);
 data.frames[n]=data.frames[0].slice();
-S.extendGrip(r);S.setHand(r,"R");
+S.extendGrip(r,!!options.compactGrip);S.setHand(r,"R");
 const swordPoints=()=>[...r.sword.localToWorld(V(0,.085,0)).toArray(),...r.sword.localToWorld(V(0,.93,0)).toArray()].map(x=>Math.round(x*1e6)/1e6);
 data.blade=data.frames.map((row,i)=>{S.sampleClip(r,data,i/n);return swordPoints()});
 const segmentHits=(a,b,p,pad=0)=>{
@@ -131,7 +131,7 @@ console.log("CONTACT",hits.map(i=>i/n));
 if(!hits.length||hits[0]/n<(options.contactMin??.40)||hits.at(-1)/n>(options.contactMax??.59)||hits.some((i,j)=>j&&i!==hits[j-1]+1))throw Error("Unexpected pad intersection");
 data.contact=[hits[0]/n,hits.at(-1)/n];
 const parts=[{...data.target,radius:Math.max(.145,data.target.radius)},{y:(data.target.y+data.target.height/2+.11)/2,z:data.target.z,radius:Math.hypot(.055,.055),height:data.target.y+data.target.height/2-.11},{y:.055,z:data.target.z,radius:Math.hypot(.24,.245),height:.11}];
-const segments=[[[0,.085,0],[0,.93,0],.044],[[-.115,.068,0],[.115,.068,0],.029],[[0,-.255,0],[0,.068,0],.037],[[0,-.28,0],[0,-.28,0],.047]];
+const segments=[[[0,.085,0],[0,.93,0],.044],[[-.115,.068,0],[.115,.068,0],.029],[[0,options.compactGrip?-.190:-.255,0],[0,.068,0],.037],[[0,options.compactGrip?-.215:-.28,0],[0,options.compactGrip?-.215:-.28,0],.047]];
 function solidHit(){return segments.some(([a,b,pad])=>{const A=r.sword.localToWorld(V(...a)),B=r.sword.localToWorld(V(...b));return parts.some(p=>segmentHits(A,B,p,pad))})}
 const scan=1920,at=u=>{S.sampleClip(r,data,u);return solidHit()};
 let first=-1;for(let i=0;i<=scan;i++)if(at(i/scan)){first=i;break}

@@ -35,3 +35,5 @@ Read this before modifying Android Revolution. The objective is a genuinely enjo
 - Build 33: keep approved diagonal and walking, polish paired right elbow using socket-preserving smoothing, extract reusable offline grip baker. Add independent two-handed overhead and thrust clips with attack-specific impact presentation. Next after device review: opposite-direction cut/transitions, defensive/hit reactions, paired cinematic authoring and phased battle integration; maintain separate character-quality track.
 
 - Build 34: targeted overhead/thrust repair only; independent centerline body, planted guard feet, authored elbow guides and smoother grip roll. Accepted one-/two-hand cuts are pinned; next attack/reaction expansion waits for device visual confirmation.
+
+- Build 35: torso-led overhead and thrust hilt clearance; selectable passive armored infantry practice target with deterministic region contact and recoil. Accepted cuts and campaign preserved. Next: region-specific reactions and damage presentation after device acceptance.

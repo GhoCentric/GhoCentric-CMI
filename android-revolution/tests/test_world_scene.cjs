@@ -32,7 +32,7 @@ function harness(dev,initialTroops,reportPath,reinforcements=false,starved=false
   constructor(){this.shadowMap={};this.capabilities={isWebGL2:true};this.info={render:{calls:1}}}
   setPixelRatio(){}setSize(){}render(scene,camera){scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);lastRender={scene,camera};renderCount++}
  }};
- delete global.StrongholdWitness;global.Swordplay=require(path.join(root,"swordplay.js"))(THREE);global.SiegeScene=require(path.join(root,"siege_scene.js"))(THREE,global.Swordplay);global.BattleMotion=require(path.join(root,"battle_motion.js"));global.ArmyView=require(path.join(root,"army_view.js"))(THREE,global.Swordplay);global.Presentation=require(path.join(root,"presentation.js"));global.SkeletalLab=require(path.join(root,"skeletal_lab.js"))(THREE,global.Swordplay,require(path.join(root,"skeletal_clips.js")));global.InfantryModel=require(path.join(root,"infantry_model.js"))(THREE);global.DiagonalLab=require(path.join(root,"diagonal_lab.js"))(THREE,global.SkeletalLab,require(path.join(root,"diagonal_clip.js")));global.TwoHandLab=require(path.join(root,"diagonal_lab.js"))(THREE,global.SkeletalLab,require(path.join(root,"twohand_clip.js")));global.OverheadLab=require(path.join(root,"diagonal_lab.js"))(THREE,global.SkeletalLab,require(path.join(root,"overhead_clip.js")));global.ThrustLab=require(path.join(root,"diagonal_lab.js"))(THREE,global.SkeletalLab,require(path.join(root,"thrust_clip.js")));
+ delete global.StrongholdWitness;global.Swordplay=require(path.join(root,"swordplay.js"))(THREE);global.SiegeScene=require(path.join(root,"siege_scene.js"))(THREE,global.Swordplay);global.BattleMotion=require(path.join(root,"battle_motion.js"));global.ArmyView=require(path.join(root,"army_view.js"))(THREE,global.Swordplay);global.Presentation=require(path.join(root,"presentation.js"));global.SkeletalLab=require(path.join(root,"skeletal_lab.js"))(THREE,global.Swordplay,require(path.join(root,"skeletal_clips.js")));global.InfantryModel=require(path.join(root,"infantry_model.js"))(THREE);global.HumanoidTarget=require(path.join(root,"humanoid_target.js"))(THREE,global.SkeletalLab,global.InfantryModel);global.DiagonalLab=require(path.join(root,"diagonal_lab.js"))(THREE,global.SkeletalLab,require(path.join(root,"diagonal_clip.js")));global.TwoHandLab=require(path.join(root,"diagonal_lab.js"))(THREE,global.SkeletalLab,require(path.join(root,"twohand_clip.js")));global.OverheadLab=require(path.join(root,"diagonal_lab.js"))(THREE,global.SkeletalLab,require(path.join(root,"overhead_clip.js")));global.ThrustLab=require(path.join(root,"diagonal_lab.js"))(THREE,global.SkeletalLab,require(path.join(root,"thrust_clip.js")));
  require("node:vm").runInThisContext(fs.readFileSync(path.join(root,"stronghold.js"),"utf8"),{filename:"stronghold.js"});
  assert.equal(get("fault").hidden,true,get("faultText").textContent);
  assert.equal(typeof global.StrongholdWitness,"function");
@@ -290,6 +290,19 @@ for(const impact of ["solid","cut","off"]){
 }
 }
 skeletal.get("lab-diagonal").onclick();assert.equal(skeletal.w().lab.mode,"diagonal");
+skeletal.get("labTarget").onclick();assert.equal(skeletal.w().lab.target,"human");assert.equal(skeletal.get("labImpact").textContent,"Impact: armor");
+for(const [id,mode] of [["lab-diagonal","diagonal"],["lab-twohand","twohand"],["lab-skeletalOverhead","overhead"],["lab-skeletalThrust","thrust"]]){
+ skeletal.get(id).onclick();let hit=false;
+ for(let i=0;i<=50;i++){skeletal.get("labSeek").value=String(i*20);skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+16);
+  const {scene}=skeletal.lastRender(),target=scene.getObjectByName("Armored practice opponent");
+  assert.ok(target.visible);assert.ok(!scene.children.some(o=>o.visible&&o.name.startsWith("Diagonal ")&&o.name.includes("target")));
+  if(skeletal.w().lab.event==="impact hold"){assert.ok(skeletal.w().lab.region);hit=true;}
+ }
+ assert.ok(hit,mode+" humanoid hit");
+}
+skeletal.get("labImpact").onclick();assert.equal(skeletal.get("labImpact").textContent,"Impact: body hit");
+skeletal.get("labImpact").onclick();skeletal.sampleAt(skeletal.time()+34);assert.equal(skeletal.lastRender().scene.getObjectByName("Armored practice opponent").visible,false);
+skeletal.get("labImpact").onclick();skeletal.get("labTarget").onclick();assert.equal(skeletal.w().lab.target,"straw");
 skeletal.get("lab-idle").onclick();assert.equal(skeletal.get("labModel").disabled,false);assert.equal(skeletal.get("labImpact").hidden,true);
 skeletal.get("labDebug").onclick();assert.equal(skeletal.w().lab.debug,true);
 skeletal.get("labClose").onclick();assert.equal(skeletal.w().lab,null);assert.equal(skeletal.get("worldHeader").hidden,false);assert.equal(skeletal.get("objective").hidden,false);assert.deepEqual(skeletal.w().state,savedSkeletal);

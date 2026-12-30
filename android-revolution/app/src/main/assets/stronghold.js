@@ -26,7 +26,7 @@ try {
 const T=window.THREE;
 const Motion=window.Swordplay;
 const Skeletal=window.SkeletalLab;
-const Infantry=window.InfantryModel;
+const Infantry=window.InfantryModel,Humanoid=window.HumanoidTarget;
 const Diagonal=window.DiagonalLab,TwoHand=window.TwoHandLab,Overhead=window.OverheadLab,Thrust=window.ThrustLab;
 const Siege=window.SiegeScene;
 const Travel=window.BattleMotion;
@@ -822,7 +822,7 @@ document.addEventListener?.("visibilitychange",()=>{
 $("perfToggle").onclick=()=>{if(dev){$("perfHud").hidden=!$("perfHud").hidden;$("perfToggle").textContent=$("perfHud").hidden?"Performance overlay: off":"Performance overlay: on"}};
 $("perfHud").hidden=true;
 // Combat Lab is isolated from the committed campaign replay.
-let lab=null,labCache=null,skeletalCache=null,labMode="parry",labRate=1,labAngle=0,labTilt=.47,labZoom=1,labPhase=0,labPaused=false,labLast=null,labLoop=false,labDebug=false,labImpact="solid";
+let lab=null,labCache=null,skeletalCache=null,labMode="parry",labRate=1,labAngle=0,labTilt=.47,labZoom=1,labPhase=0,labPaused=false,labLast=null,labLoop=false,labDebug=false,labImpact="solid",labTarget="straw";
 function labSetup(){
  const stage=new T.Scene();stage.background=new T.Color(0x495747);
  stage.add(new T.HemisphereLight(0xffedcf,0x415a43,2.5));
@@ -861,15 +861,21 @@ function labFX(mode){
  if(mode==="thrust")return lab.fxThrust??(lab.fxThrust=Thrust.create(lab.stage));
  throw Error("Unknown weapon lab mode");
 }
-function labImpactLabel(){return "Impact: "+(labMode==="thrust"&&labImpact==="cut"?"yield":labImpact)}
+function labImpactLabel(){if(labTarget==="human")return "Impact: "+({solid:"armor",cut:"body hit",off:"off"}[labImpact]);return "Impact: "+(labMode==="thrust"&&labImpact==="cut"?"yield":labImpact)}
 function selectLabRig(two){
  if(two&&!lab.two){const soldier=Skeletal.create(lab.stage),infantry=Infantry.create(soldier,true);Skeletal.extendGrip(soldier);lab.two={soldier,infantry};lab.fxTwo=TwoHand.create(lab.stage);}
  const chosen=two?lab.two:lab.single;
  for(const entry of [lab.single,lab.two])if(entry){entry.soldier.root.visible=entry===chosen;entry.soldier.shadow.visible=entry===chosen;Skeletal.debug(entry.soldier,false);}
  lab.soldier=chosen.soldier;lab.infantry=chosen.infantry;
+ if(two)Skeletal.extendGrip(lab.soldier,!!swingLab(labMode)?.clip.compactGrip);
+ if(lab.human)Humanoid.hide(lab.human);lab.plan=null;
  Diagonal.hide(lab.fx);if(lab.fxTwo)TwoHand.hide(lab.fxTwo);if(lab.fxOverhead)Overhead.hide(lab.fxOverhead);if(lab.fxThrust)Thrust.hide(lab.fxThrust);
 }
-function labDuration(mode){return lab?.skeletal?(swingLab(mode)?.duration(labImpact)??Skeletal.duration(mode)):Motion.labDuration(mode)}
+function prepareHuman(){
+ if(!swingLab(labMode)||labTarget!=="human"){lab.plan=null;if(lab.human)Humanoid.hide(lab.human);return;}
+ lab.human??=Humanoid.create(lab.stage);lab.plan=Humanoid.prepare(lab.human,swingLab(labMode).clip);
+}
+function labDuration(mode){if(lab?.skeletal&&lab.plan&&swingLab(mode))return Humanoid.duration(lab.plan,labImpact);return lab?.skeletal?(swingLab(mode)?.duration(labImpact)??Skeletal.duration(mode)):Motion.labDuration(mode)}
 function labPlayLabel(){ $("labPause").textContent=labPaused?"Play":"Pause"; }
 function renderLab(t){
  if(!lab)return;
@@ -881,9 +887,10 @@ function renderLab(t){
    else {labPaused=true;labPlayLabel()}
  }
  if(lab.skeletal){
-   const swing=swingLab(labMode),diagonal=!!swing,frame=swing?swing.sample(lab.soldier,labPhase,labImpact):Skeletal.sample(lab.soldier,labMode,labPhase);
+   const swing=swingLab(labMode),diagonal=!!swing,frame=swing?(lab.plan?Humanoid.sample(lab.soldier,lab.plan,labPhase,labImpact):swing.sample(lab.soldier,labPhase,labImpact)):Skeletal.sample(lab.soldier,labMode,labPhase);
    lab.dummy.visible=labMode==="slash";Skeletal.debug(lab.soldier,labDebug);
-   if(swing)swing.effects(labFX(labMode),frame);
+   if(swing){if(lab.plan){swing.hide(labFX(labMode));Humanoid.effects(lab.human,lab.plan,frame);}else swing.effects(labFX(labMode),frame);}
+   lab.region=frame.region??null;
    lab.event=frame.holding?"impact hold":frame.contact?"target window":null;
    // Retain the full practice-target framing and the approved guard/step camera.
    const cut=labMode==="slash",centerY=labMode==="overhead"?1.25:diagonal?1.10:cut?.85:.35,centerZ=diagonal?.25:.46;
@@ -895,7 +902,7 @@ function renderLab(t){
      const list=lab.frameTimes.slice().sort((a,b)=>a-b);
      lab.stats=list.length?{fps:Math.round(1000*list.length/list.reduce((a,b)=>a+b,0)),p95:Math.round(list[Math.ceil(.95*list.length)-1])}:null;
      const perf=lab.stats?" · "+lab.stats.fps+" FPS / "+lab.stats.p95+"ms p95":"";
-     $("labStatus").textContent=frame.phase+" · "+(labPhase*labDuration(labMode)/1000).toFixed(2)+"s · "+labRate+"×"+perf;
+     $("labStatus").textContent=frame.phase+(frame.region?" · "+frame.region:"")+" · "+(labPhase*labDuration(labMode)/1000).toFixed(2)+"s · "+labRate+"×"+perf;
      lab.lastHud=t;lab.hudMode=labMode;lab.hudPhase=labPhase;
    }
    $("labSeek").value=Math.round(labPhase*1000);
@@ -913,7 +920,7 @@ function renderLab(t){
  renderer.render(lab.stage,cam);
 }
 function labReset(){labPhase=0;lab.hold=0;labLast=null}
-function openLab(skeletal=false){if(!dev||raidActive||busy||lab)return;clearSelection();lab=skeletal?(skeletalCache??(skeletalCache=skeletalSetup())):(labCache??(labCache=labSetup()));if(skeletal){lab.frameTimes.length=0;lab.lastHud=-Infinity;lab.stats=null;}labReset();labPaused=false;labRate=1;labAngle=0;labTilt=.47;labZoom=1;labMode=skeletal?"idle":"parry";labLoop=skeletal;labDebug=false;$("labLoop").disabled=false;if(skeletal){labAngle=.94;labTilt=.23;labImpact="solid";selectLabRig(false);Skeletal.setHand(lab.soldier,"R");Infantry.setHand(lab.infantry,"R");Diagonal.hide(lab.fx);$("labImpact").hidden=true;$("labImpact").textContent="Impact: solid";$("labModel").disabled=false;Infantry.select(lab.infantry,"infantry");$("labModel").textContent="Model: Infantry";
+function openLab(skeletal=false){if(!dev||raidActive||busy||lab)return;clearSelection();lab=skeletal?(skeletalCache??(skeletalCache=skeletalSetup())):(labCache??(labCache=labSetup()));if(skeletal){lab.frameTimes.length=0;lab.lastHud=-Infinity;lab.stats=null;}labReset();labPaused=false;labRate=1;labAngle=0;labTilt=.47;labZoom=1;labMode=skeletal?"idle":"parry";labLoop=skeletal;labDebug=false;$("labLoop").disabled=false;if(skeletal){labAngle=.94;labTilt=.23;labImpact="solid";labTarget="straw";selectLabRig(false);$("labTarget").hidden=true;$("labTarget").textContent="Target: Straw";Skeletal.setHand(lab.soldier,"R");Infantry.setHand(lab.infantry,"R");Diagonal.hide(lab.fx);$("labImpact").hidden=true;$("labImpact").textContent="Impact: solid";$("labModel").disabled=false;Infantry.select(lab.infantry,"infantry");$("labModel").textContent="Model: Infantry";
  lab.headerHidden=$("worldHeader").hidden;lab.objectiveHidden=$("objective").hidden;lab.perfHidden=$("perfHud").hidden;
  $("worldHeader").hidden=true;$("objective").hidden=true;$("perfHud").hidden=true;}$("labLegacyModes").hidden=skeletal;$("labSkeletalModes").hidden=!skeletal;$("labComparison").hidden=true;$("labCompare").setAttribute("aria-expanded","false");labPlayLabel();$("labLoop").textContent="Loop: "+(labLoop?"on":"off");$("labDebug").textContent="Joints: off";$("labBody").hidden=false;$("labPanel").hidden=false;$("labRestore").hidden=true;$("developer").hidden=true;$("dev").disabled=true;$("baseActions").hidden=true;pointers.clear();frameGate.reset();}
 closeLab=()=>{if(!lab)return false;if(lab.skeletal){$("worldHeader").hidden=lab.headerHidden;$("objective").hidden=lab.objectiveHidden;$("perfHud").hidden=lab.perfHidden;}lab=null;pointers.clear();$("dev").disabled=false;$("labPanel").hidden=true;$("labRestore").hidden=true;$("baseActions").hidden=false;frameGate.reset();return true;};
@@ -922,12 +929,13 @@ for(const mode of Motion.labModes)$("lab-"+mode).onclick=()=>{if(!lab||lab.skele
 for(const [id,mode] of [["lab-idle","idle"],["lab-step","step"],["lab-skeletalSlash","slash"],["lab-diagonal","diagonal"],["lab-twohand","twohand"],["lab-skeletalOverhead","overhead"],["lab-skeletalThrust","thrust"]])$(id).onclick=()=>{if(!lab?.skeletal)return;
  const diagonal=!!swingLab(mode),wasDiagonal=!!swingLab(labMode);labMode=mode;selectLabRig(diagonal&&mode!=="diagonal");
  Skeletal.setHand(lab.soldier,mode==="diagonal"?"L":"R");Infantry.setHand(lab.infantry,mode==="diagonal"?"L":"R");
- $("labModel").disabled=diagonal;$("labImpact").hidden=!diagonal;$("labImpact").textContent=labImpactLabel();
+ $("labModel").disabled=diagonal;$("labImpact").hidden=!diagonal;$("labTarget").hidden=!diagonal;$("labImpact").textContent=labImpactLabel();prepareHuman();
  if(diagonal){Infantry.select(lab.infantry,"infantry");$("labModel").textContent="Model: Infantry";labAngle=mode==="thrust"?.55:Math.PI/2;labTilt=.14;labZoom=1}
  else if(wasDiagonal){labAngle=.94;labTilt=.23;labZoom=1;Diagonal.hide(lab.fx)}
  labLoop=mode==="idle";$("labLoop").disabled=mode==="step";$("labLoop").textContent="Loop: "+(labLoop?"on":"off");labReset();labPaused=false;labPlayLabel();};
 $("labCompare").onclick=()=>{if(!lab?.skeletal)return;const opening=$("labComparison").hidden;$("labComparison").hidden=!opening;$("labCompare").setAttribute("aria-expanded",String(opening));if(!opening&&labMode==="slash")$("lab-diagonal").onclick();};
 $("labImpact").onclick=()=>{if(!lab?.skeletal||!swingLab(labMode))return;labImpact=labImpact==="solid"?"cut":labImpact==="cut"?"off":"solid";$("labImpact").textContent=labImpactLabel();labReset();labPaused=false;labPlayLabel();};
+$("labTarget").onclick=()=>{if(!lab?.skeletal||!swingLab(labMode))return;labTarget=labTarget==="straw"?"human":"straw";$("labTarget").textContent="Target: "+(labTarget==="human"?"Infantry":"Straw");$("labImpact").textContent=labImpactLabel();prepareHuman();labReset();labPaused=false;labPlayLabel();};
 $("labModel").onclick=()=>{if(!lab?.skeletal||swingLab(labMode))return;const variant=lab.infantry.variant==="infantry"?"legacy":"infantry";
  Infantry.select(lab.infantry,variant);$("labModel").textContent=variant==="infantry"?"Model: Infantry":"Model: Legacy";};
 for(const [id,rate] of [["labQuarter",.25],["labHalf",.5],["labFull",1]])$(id).onclick=()=>{labRate=rate;};
@@ -969,6 +977,6 @@ if(renderer.shadowMap.enabled&&(!raidActive&&t-lastShadow>500||raidActive&&t-las
 requestAnimationFrame(animate)}
 resize();renderer.render(scene,camera);requestAnimationFrame(animate);rpc("state",{},data=>{syncWorld(data);$("loading").hidden=true});
 // Read-only test witness; no game state mutation and no external API.
-window.StrongholdWitness=()=>({lab:lab?{model:lab.infantry?.variant??null,skeletal:!!lab.skeletal,stats:lab.stats??null,mode:labMode,impact:swingLab(labMode)?labImpact:null,phase:labPhase,rate:labRate,paused:labPaused,angle:labAngle,tilt:labTilt,zoom:labZoom,loop:labLoop,debug:labDebug,event:lab.event,errors:lab.errors}:null,buildings:buildings.map(b=>({id:b.id,door:[b.door.x,b.door.z],screen:(()=>{const v=b.g.position.clone().add(new T.Vector3(0,1.3,0)).project(camera);return [(v.x+1)*canvas.clientWidth/2,(1-v.y)*canvas.clientHeight/2]})()})),player:[player.g.position.x,player.g.position.z],actors:actors.length,selected:selected?.id??null,zoom,route:player.route.length,focus:[focus.x,focus.z],fps,raidActive,replayDone,cinematic,highlightsEnabled,highlights:highlightPlan.map(e=>({...e})),highlightUsed,victoryCameraStage,entryWitness:entrySchedule?entrySchedule.entries.map((e,i)=>({kind:e.kind,gateAt:entrySchedule.routes[i].delay+entrySchedule.routes[i].gateTime})):[],graphics:profile.name,frameTarget:profile.fps,siegeState:siegeState?{...siegeState}:null,siegeDuration:siegePlan?siegePlan.duration+leadIn:null,reinforceLeadIn:leadIn,armyPresentation:formationsView.witness(),performance:perfInfo,unitPositions:battleUnits.map(a=>({role:a.role,xyz:a.g.position.toArray(),heading:a.g.rotation.y})),contactWitness:JSON.parse(JSON.stringify(contactWitness)),roundMs:ROUND_MS,casualtyKinds:casualties.map(c=>c?.kind??null),visibleDetachedHeads:battleUnits.filter(a=>a.lostHead?.visible).length,focusRings:focusRings.filter(r=>r.visible).length,bladeLevels:battleUnits.map(a=>a.bladeLevel??0),stainCount:pools.filter(p=>p.visible).length,priorStainCount:priorEffects.visible?priorEffects.children.filter(p=>p.isMesh&&stainGeometries.includes(p.geometry)).length:0,reserveCounts:formation?Object.fromEntries(roles.map(r=>[r,formation.filter(u=>u[0]===r&&u[1]<0).length])):null,wallArchers:battleUnits.filter(a=>a.role==="archer"&&a.g.position.y>3).length,droppedWeapons:dropped.filter(x=>x.visible).length,ramPosition:siege.ram.position.toArray(),formation:formation?JSON.parse(JSON.stringify(formation)):null,slots:slots.map(tile=>{const v=tile.position.clone().project(camera);return {slot:tile.userData.slot,selected:!!selectedTile&&tile.userData.slot[0]===selectedTile[0]&&tile.userData.slot[1]===selectedTile[1],opacity:tile.material.opacity,color:tile.material.color.getHex(),screen:[(v.x+1)*canvas.clientWidth/2,(1-v.y)*canvas.clientHeight/2]}}),visibleCombatActors:battleUnits.filter(a=>a.g.visible).length,inactiveCounts:Object.fromEntries(["reserve","royal","retired","fallen"].map(k=>[k,inactiveRecords.filter(r=>r.kind===k).length])),state:snapshot?JSON.parse(JSON.stringify(snapshot.state)):null,renderer:renderer.capabilities.isWebGL2?"WebGL2":"WebGL1"});
+window.StrongholdWitness=()=>({lab:lab?{model:lab.infantry?.variant??null,skeletal:!!lab.skeletal,stats:lab.stats??null,mode:labMode,impact:swingLab(labMode)?labImpact:null,target:swingLab(labMode)?labTarget:null,region:lab.region??null,phase:labPhase,rate:labRate,paused:labPaused,angle:labAngle,tilt:labTilt,zoom:labZoom,loop:labLoop,debug:labDebug,event:lab.event,errors:lab.errors}:null,buildings:buildings.map(b=>({id:b.id,door:[b.door.x,b.door.z],screen:(()=>{const v=b.g.position.clone().add(new T.Vector3(0,1.3,0)).project(camera);return [(v.x+1)*canvas.clientWidth/2,(1-v.y)*canvas.clientHeight/2]})()})),player:[player.g.position.x,player.g.position.z],actors:actors.length,selected:selected?.id??null,zoom,route:player.route.length,focus:[focus.x,focus.z],fps,raidActive,replayDone,cinematic,highlightsEnabled,highlights:highlightPlan.map(e=>({...e})),highlightUsed,victoryCameraStage,entryWitness:entrySchedule?entrySchedule.entries.map((e,i)=>({kind:e.kind,gateAt:entrySchedule.routes[i].delay+entrySchedule.routes[i].gateTime})):[],graphics:profile.name,frameTarget:profile.fps,siegeState:siegeState?{...siegeState}:null,siegeDuration:siegePlan?siegePlan.duration+leadIn:null,reinforceLeadIn:leadIn,armyPresentation:formationsView.witness(),performance:perfInfo,unitPositions:battleUnits.map(a=>({role:a.role,xyz:a.g.position.toArray(),heading:a.g.rotation.y})),contactWitness:JSON.parse(JSON.stringify(contactWitness)),roundMs:ROUND_MS,casualtyKinds:casualties.map(c=>c?.kind??null),visibleDetachedHeads:battleUnits.filter(a=>a.lostHead?.visible).length,focusRings:focusRings.filter(r=>r.visible).length,bladeLevels:battleUnits.map(a=>a.bladeLevel??0),stainCount:pools.filter(p=>p.visible).length,priorStainCount:priorEffects.visible?priorEffects.children.filter(p=>p.isMesh&&stainGeometries.includes(p.geometry)).length:0,reserveCounts:formation?Object.fromEntries(roles.map(r=>[r,formation.filter(u=>u[0]===r&&u[1]<0).length])):null,wallArchers:battleUnits.filter(a=>a.role==="archer"&&a.g.position.y>3).length,droppedWeapons:dropped.filter(x=>x.visible).length,ramPosition:siege.ram.position.toArray(),formation:formation?JSON.parse(JSON.stringify(formation)):null,slots:slots.map(tile=>{const v=tile.position.clone().project(camera);return {slot:tile.userData.slot,selected:!!selectedTile&&tile.userData.slot[0]===selectedTile[0]&&tile.userData.slot[1]===selectedTile[1],opacity:tile.material.opacity,color:tile.material.color.getHex(),screen:[(v.x+1)*canvas.clientWidth/2,(1-v.y)*canvas.clientHeight/2]}}),visibleCombatActors:battleUnits.filter(a=>a.g.visible).length,inactiveCounts:Object.fromEntries(["reserve","royal","retired","fallen"].map(k=>[k,inactiveRecords.filter(r=>r.kind===k).length])),state:snapshot?JSON.parse(JSON.stringify(snapshot.state)):null,renderer:renderer.capabilities.isWebGL2?"WebGL2":"WebGL1"});
 } catch (err) {$("loading").hidden=true;$("fault").hidden=false;$("faultText").textContent="This device could not start the 3D scene. "+String(err.message||err).slice(0,160);console.error(err)}
 })();

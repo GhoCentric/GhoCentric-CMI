@@ -59,10 +59,11 @@ function setHand(rig,side){
 }
 // Extend only the independent two-handed lab weapon. Its blade and
 // crossguard are identical to the ordinary sword; the short-grip rig is untouched.
-function extendGrip(rig){
- if(rig.longGrip)return;
+function extendGrip(rig,compact=false){
+ if(rig.longGrip&&rig.compactGrip===compact)return;
  const [handle,pommel]=rig.sword.children;
- handle.scale.y=.30;handle.position.y=-.105; pommel.position.y=-.28;
+ handle.scale.y=compact?.235:.30;handle.position.y=compact?-.0725:-.105; pommel.position.y=compact?-.215:-.28;
+ rig.compactGrip=compact;
  rig.longGrip=true;
 }
 function sample(rig,mode,phase){return sampleClip(rig,data.clips[mode],phase)}
