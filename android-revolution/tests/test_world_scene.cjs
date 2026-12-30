@@ -32,7 +32,7 @@ function harness(dev,initialTroops,reportPath,reinforcements=false,starved=false
   constructor(){this.shadowMap={};this.capabilities={isWebGL2:true};this.info={render:{calls:1}}}
   setPixelRatio(){}setSize(){}render(scene,camera){scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);lastRender={scene,camera};renderCount++}
  }};
- delete global.StrongholdWitness;global.Swordplay=require(path.join(root,"swordplay.js"))(THREE);global.SiegeScene=require(path.join(root,"siege_scene.js"))(THREE,global.Swordplay);global.BattleMotion=require(path.join(root,"battle_motion.js"));global.ArmyView=require(path.join(root,"army_view.js"))(THREE,global.Swordplay);global.Presentation=require(path.join(root,"presentation.js"));global.SkeletalLab=require(path.join(root,"skeletal_lab.js"))(THREE,global.Swordplay,require(path.join(root,"skeletal_clips.js")));global.InfantryModel=require(path.join(root,"infantry_model.js"))(THREE);global.DiagonalLab=require(path.join(root,"diagonal_lab.js"))(THREE,global.SkeletalLab,require(path.join(root,"diagonal_clip.js")));global.TwoHandLab=require(path.join(root,"diagonal_lab.js"))(THREE,global.SkeletalLab,require(path.join(root,"twohand_clip.js")));
+ delete global.StrongholdWitness;global.Swordplay=require(path.join(root,"swordplay.js"))(THREE);global.SiegeScene=require(path.join(root,"siege_scene.js"))(THREE,global.Swordplay);global.BattleMotion=require(path.join(root,"battle_motion.js"));global.ArmyView=require(path.join(root,"army_view.js"))(THREE,global.Swordplay);global.Presentation=require(path.join(root,"presentation.js"));global.SkeletalLab=require(path.join(root,"skeletal_lab.js"))(THREE,global.Swordplay,require(path.join(root,"skeletal_clips.js")));global.InfantryModel=require(path.join(root,"infantry_model.js"))(THREE);global.DiagonalLab=require(path.join(root,"diagonal_lab.js"))(THREE,global.SkeletalLab,require(path.join(root,"diagonal_clip.js")));global.TwoHandLab=require(path.join(root,"diagonal_lab.js"))(THREE,global.SkeletalLab,require(path.join(root,"twohand_clip.js")));global.OverheadLab=require(path.join(root,"diagonal_lab.js"))(THREE,global.SkeletalLab,require(path.join(root,"overhead_clip.js")));global.ThrustLab=require(path.join(root,"diagonal_lab.js"))(THREE,global.SkeletalLab,require(path.join(root,"thrust_clip.js")));
  require("node:vm").runInThisContext(fs.readFileSync(path.join(root,"stronghold.js"),"utf8"),{filename:"stronghold.js"});
  assert.equal(get("fault").hidden,true,get("faultText").textContent);
  assert.equal(typeof global.StrongholdWitness,"function");
@@ -272,19 +272,22 @@ const cutPhase=(d.clip.contact[0]*d.clip.duration*1000+25)/d.duration("cut");
 skeletal.get("labSeek").value=String(Math.round(cutPhase*1000));skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+34);assert.equal(skeletal.w().lab.event,"impact hold");
 skeletal.get("labImpact").onclick();assert.equal(skeletal.w().lab.impact,"off");
 skeletal.get("labImpact").onclick();assert.equal(skeletal.w().lab.impact,"solid");
-skeletal.get("lab-twohand").onclick();assert.equal(skeletal.w().lab.mode,"twohand");assert.equal(skeletal.get("labModel").disabled,true);
-const two=global.TwoHandLab;
+for(const [id,mode] of [["lab-twohand","twohand"],["lab-skeletalOverhead","overhead"],["lab-skeletalThrust","thrust"]]){
+skeletal.get(id).onclick();assert.equal(skeletal.w().lab.mode,mode);assert.equal(skeletal.get("labModel").disabled,true);
 for(const impact of ["solid","cut","off"]){
- assert.equal(skeletal.w().lab.impact,impact);
+ assert.equal(skeletal.w().lab.impact,impact);assert.equal(skeletal.get("labImpact").textContent,"Impact: "+(mode==="thrust"&&impact==="cut"?"yield":impact));
  for(let i=0;i<=40;i++){
   skeletal.get("labSeek").value=String(Math.round(i*25));skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+16);
   const {scene,camera}=skeletal.lastRender(),visible=[];
   scene.traverse(o=>{if(o.name==="handR"&&o.children.some(c=>c.isGroup)){let a=o;while(a&&a.visible)a=a.parent;if(!a)visible.push(o);}});
   assert.equal(visible.length,1,"one active sword rig");
+  const targets=scene.children.filter(o=>o.visible&&["Diagonal solid practice target","Diagonal breakaway practice target"].includes(o.name));
+  assert.equal(targets.length,impact==="off"?0:1,mode+" only one active target");
   const sword=visible[0].children.find(c=>c.isGroup),tip=sword.localToWorld(new THREE.Vector3(0,.93,0)).project(camera);
-  assert.ok(Math.abs(tip.x)<1&&Math.abs(tip.y)<1,"twohand tip framed");
+  assert.ok(Math.abs(tip.x)<1&&Math.abs(tip.y)<1,mode+" tip framed");
  }
  skeletal.get("labImpact").onclick();
+}
 }
 skeletal.get("lab-diagonal").onclick();assert.equal(skeletal.w().lab.mode,"diagonal");
 skeletal.get("lab-idle").onclick();assert.equal(skeletal.get("labModel").disabled,false);assert.equal(skeletal.get("labImpact").hidden,true);

@@ -27,7 +27,7 @@ const T=window.THREE;
 const Motion=window.Swordplay;
 const Skeletal=window.SkeletalLab;
 const Infantry=window.InfantryModel;
-const Diagonal=window.DiagonalLab,TwoHand=window.TwoHandLab;
+const Diagonal=window.DiagonalLab,TwoHand=window.TwoHandLab,Overhead=window.OverheadLab,Thrust=window.ThrustLab;
 const Siege=window.SiegeScene;
 const Travel=window.BattleMotion;
 const Policy=window.Presentation,frameGate=Policy.frameGate();
@@ -851,15 +851,23 @@ function skeletalSetup(){
  pad.position.y=1.10;dummy.add(pad);
  for(const y of [.93,1.25]){const band=new T.Mesh(new T.CylinderGeometry(.145,.145,.036,12),new T.MeshStandardMaterial({color:0x66523b}));band.position.y=y;dummy.add(band)}
  const cam=new T.OrthographicCamera(-1,1,1,-1,.1,40);
- return {stage,soldier,infantry,single:{soldier,infantry},two:null,dummy,fx:Diagonal.create(stage),fxTwo:null,cam,hold:0,errors:[],skeletal:true,frameTimes:[],lastHud:-Infinity,stats:null};
+ return {stage,soldier,infantry,single:{soldier,infantry},two:null,dummy,fx:Diagonal.create(stage),fxTwo:null,fxOverhead:null,fxThrust:null,cam,hold:0,errors:[],skeletal:true,frameTimes:[],lastHud:-Infinity,stats:null};
 }
-function swingLab(mode){return mode==="diagonal"?Diagonal:mode==="twohand"?TwoHand:null}
+function swingLab(mode){return mode==="diagonal"?Diagonal:mode==="twohand"?TwoHand:mode==="overhead"?Overhead:mode==="thrust"?Thrust:null}
+function labFX(mode){
+ if(mode==="diagonal")return lab.fx;
+ if(mode==="twohand")return lab.fxTwo;
+ if(mode==="overhead")return lab.fxOverhead??(lab.fxOverhead=Overhead.create(lab.stage));
+ if(mode==="thrust")return lab.fxThrust??(lab.fxThrust=Thrust.create(lab.stage));
+ throw Error("Unknown weapon lab mode");
+}
+function labImpactLabel(){return "Impact: "+(labMode==="thrust"&&labImpact==="cut"?"yield":labImpact)}
 function selectLabRig(two){
  if(two&&!lab.two){const soldier=Skeletal.create(lab.stage),infantry=Infantry.create(soldier,true);Skeletal.extendGrip(soldier);lab.two={soldier,infantry};lab.fxTwo=TwoHand.create(lab.stage);}
  const chosen=two?lab.two:lab.single;
  for(const entry of [lab.single,lab.two])if(entry){entry.soldier.root.visible=entry===chosen;entry.soldier.shadow.visible=entry===chosen;Skeletal.debug(entry.soldier,false);}
  lab.soldier=chosen.soldier;lab.infantry=chosen.infantry;
- Diagonal.hide(lab.fx);if(lab.fxTwo)TwoHand.hide(lab.fxTwo);
+ Diagonal.hide(lab.fx);if(lab.fxTwo)TwoHand.hide(lab.fxTwo);if(lab.fxOverhead)Overhead.hide(lab.fxOverhead);if(lab.fxThrust)Thrust.hide(lab.fxThrust);
 }
 function labDuration(mode){return lab?.skeletal?(swingLab(mode)?.duration(labImpact)??Skeletal.duration(mode)):Motion.labDuration(mode)}
 function labPlayLabel(){ $("labPause").textContent=labPaused?"Play":"Pause"; }
@@ -875,11 +883,11 @@ function renderLab(t){
  if(lab.skeletal){
    const swing=swingLab(labMode),diagonal=!!swing,frame=swing?swing.sample(lab.soldier,labPhase,labImpact):Skeletal.sample(lab.soldier,labMode,labPhase);
    lab.dummy.visible=labMode==="slash";Skeletal.debug(lab.soldier,labDebug);
-   if(swing)swing.effects(labMode==="twohand"?lab.fxTwo:lab.fx,frame);
+   if(swing)swing.effects(labFX(labMode),frame);
    lab.event=frame.holding?"impact hold":frame.contact?"target window":null;
    // Retain the full practice-target framing and the approved guard/step camera.
-   const cut=labMode==="slash",centerY=diagonal?1.10:cut?.85:.35,centerZ=diagonal?.25:.46;
-   const aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight),cam=lab.cam,half=(diagonal?Math.max(1.43,1.50/aspect):cut?1.57:1.50)/labZoom;
+   const cut=labMode==="slash",centerY=labMode==="overhead"?1.25:diagonal?1.10:cut?.85:.35,centerZ=diagonal?.25:.46;
+   const aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight),cam=lab.cam,half=(diagonal?Math.max(labMode==="overhead"?1.57:1.43,1.50/aspect):cut?1.57:1.50)/labZoom;
    cam.left=-half*aspect;cam.right=-cam.left;cam.top=half;cam.bottom=-half;
    cam.position.set(5*Math.cos(labAngle)*Math.cos(labTilt),centerY+5*Math.sin(labTilt),centerZ+5*Math.sin(labAngle)*Math.cos(labTilt));cam.lookAt(0,centerY,centerZ);cam.updateProjectionMatrix();
    if(elapsed>0){lab.frameTimes.push(elapsed);if(lab.frameTimes.length>90)lab.frameTimes.shift()}
@@ -911,15 +919,15 @@ function openLab(skeletal=false){if(!dev||raidActive||busy||lab)return;clearSele
 closeLab=()=>{if(!lab)return false;if(lab.skeletal){$("worldHeader").hidden=lab.headerHidden;$("objective").hidden=lab.objectiveHidden;$("perfHud").hidden=lab.perfHidden;}lab=null;pointers.clear();$("dev").disabled=false;$("labPanel").hidden=true;$("labRestore").hidden=true;$("baseActions").hidden=false;frameGate.reset();return true;};
 $("openLab").onclick=()=>openLab(false);$("openSkeletal").onclick=()=>openLab(true);$("labClose").onclick=()=>closeLab();
 for(const mode of Motion.labModes)$("lab-"+mode).onclick=()=>{if(!lab||lab.skeletal)return;labMode=mode;labReset();labPaused=false;labPlayLabel();};
-for(const [id,mode] of [["lab-idle","idle"],["lab-step","step"],["lab-skeletalSlash","slash"],["lab-diagonal","diagonal"],["lab-twohand","twohand"]])$(id).onclick=()=>{if(!lab?.skeletal)return;
- const diagonal=!!swingLab(mode),wasDiagonal=!!swingLab(labMode);labMode=mode;selectLabRig(mode==="twohand");
+for(const [id,mode] of [["lab-idle","idle"],["lab-step","step"],["lab-skeletalSlash","slash"],["lab-diagonal","diagonal"],["lab-twohand","twohand"],["lab-skeletalOverhead","overhead"],["lab-skeletalThrust","thrust"]])$(id).onclick=()=>{if(!lab?.skeletal)return;
+ const diagonal=!!swingLab(mode),wasDiagonal=!!swingLab(labMode);labMode=mode;selectLabRig(diagonal&&mode!=="diagonal");
  Skeletal.setHand(lab.soldier,mode==="diagonal"?"L":"R");Infantry.setHand(lab.infantry,mode==="diagonal"?"L":"R");
- $("labModel").disabled=diagonal;$("labImpact").hidden=!diagonal;
- if(diagonal){Infantry.select(lab.infantry,"infantry");$("labModel").textContent="Model: Infantry";labAngle=Math.PI/2;labTilt=.14;labZoom=1}
+ $("labModel").disabled=diagonal;$("labImpact").hidden=!diagonal;$("labImpact").textContent=labImpactLabel();
+ if(diagonal){Infantry.select(lab.infantry,"infantry");$("labModel").textContent="Model: Infantry";labAngle=mode==="thrust"?.55:Math.PI/2;labTilt=.14;labZoom=1}
  else if(wasDiagonal){labAngle=.94;labTilt=.23;labZoom=1;Diagonal.hide(lab.fx)}
  labLoop=mode==="idle";$("labLoop").disabled=mode==="step";$("labLoop").textContent="Loop: "+(labLoop?"on":"off");labReset();labPaused=false;labPlayLabel();};
 $("labCompare").onclick=()=>{if(!lab?.skeletal)return;const opening=$("labComparison").hidden;$("labComparison").hidden=!opening;$("labCompare").setAttribute("aria-expanded",String(opening));if(!opening&&labMode==="slash")$("lab-diagonal").onclick();};
-$("labImpact").onclick=()=>{if(!lab?.skeletal||!swingLab(labMode))return;labImpact=labImpact==="solid"?"cut":labImpact==="cut"?"off":"solid";$("labImpact").textContent="Impact: "+labImpact;labReset();labPaused=false;labPlayLabel();};
+$("labImpact").onclick=()=>{if(!lab?.skeletal||!swingLab(labMode))return;labImpact=labImpact==="solid"?"cut":labImpact==="cut"?"off":"solid";$("labImpact").textContent=labImpactLabel();labReset();labPaused=false;labPlayLabel();};
 $("labModel").onclick=()=>{if(!lab?.skeletal||swingLab(labMode))return;const variant=lab.infantry.variant==="infantry"?"legacy":"infantry";
  Infantry.select(lab.infantry,variant);$("labModel").textContent=variant==="infantry"?"Model: Infantry":"Model: Legacy";};
 for(const [id,rate] of [["labQuarter",.25],["labHalf",.5],["labFull",1]])$(id).onclick=()=>{labRate=rate;};

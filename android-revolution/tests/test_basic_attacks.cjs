@@ -1,0 +1,72 @@
+const assert=require("node:assert/strict"),path=require("node:path"),root=path.join(__dirname,"../app/src/main/assets/");
+const T=require(root+"vendor/three.min.js"),S=require(root+"skeletal_lab.js")(T,require(root+"swordplay.js")(T),require(root+"skeletal_clips.js")),C=require(root+"cut_target.js")(T);
+const V=(...a)=>new T.Vector3(...a),Q=()=>new T.Quaternion(),deg=x=>x*180/Math.PI;
+const clamp=T.MathUtils.clamp;
+for(const name of ["overhead","thrust"]){
+ const clip=require(root+name+"_clip.js"),D=require(root+"diagonal_lab.js")(T,S,clip,C),stage=new T.Scene(),r=S.create(stage),fx=D.create(stage);S.extendGrip(r);S.setHand(r,"R");
+ const p=name=>r.bones[name].getWorldPosition(V()),dir=(name,...v)=>V(...v).applyQuaternion(r.bones[name].getWorldQuaternion(Q()));
+ const n=clip.frames.length-1,stats={grip:0,axis:0,wrist:0,elbow:180,foot:0,tip:Infinity,clearance:Infinity,jump:0,edgeFlat:0};
+ const foot=()=>[...p("footL").toArray(),...p("footR").toArray()];
+ S.sampleClip(r,clip,0);const first=foot(),parts=[{y:clip.target.y,radius:Math.max(.145,clip.target.radius),height:clip.target.height},{y:(clip.target.y+clip.target.height/2+.11)/2,radius:Math.hypot(.055,.055),height:clip.target.y+clip.target.height/2-.11},{y:.055,radius:Math.hypot(.24,.245),height:.11}];
+ const segments=[[[0,.085,0],[0,.93,0],.044],[[-.115,.068,0],[.115,.068,0],.029],[[0,-.255,0],[0,.068,0],.037],[[0,-.28,0],[0,-.28,0],.047]];
+ function collision(inv){
+  for(const [a,b,pad] of segments){const A=r.sword.localToWorld(V(...a)).applyMatrix4(inv),B=r.sword.localToWorld(V(...b)).applyMatrix4(inv),d=B.clone().sub(A);
+   for(const part of parts){let lo=0,hi=1,hh=part.height/2+pad;
+    if(Math.abs(d.y)<1e-9){if(Math.abs(A.y-part.y)>hh)continue;}
+    else{const l=(part.y-hh-A.y)/d.y,h=(part.y+hh-A.y)/d.y;lo=Math.max(lo,Math.min(l,h));hi=Math.min(hi,Math.max(l,h));if(lo>hi)continue;}
+    const k=clamp(-(A.x*d.x+A.z*d.z)/(d.x*d.x+d.z*d.z||1),lo,hi);
+    if(Math.hypot(A.x+d.x*k,A.z+d.z*k)<=part.radius+pad)return true;
+   }
+  }return false;
+ }
+ function inspect(){
+  const h=r.sword.localToWorld(V(0,0,0)),blade=dir("handR",0,1,0);
+  for(const side of ["R","L"]){
+   const center=h.clone().addScaledVector(blade,side==="L"?-clip.gripSpacing:0);
+   stats.grip=Math.max(stats.grip,r.bones["hand"+side].localToWorld(V(0,0,.055)).distanceTo(center));
+   stats.axis=Math.max(stats.axis,deg(dir("hand"+side,0,1,0).angleTo(blade)));
+   stats.wrist=Math.max(stats.wrist,deg(dir("hand"+side,0,0,1).angleTo(p("hand"+side).sub(p("elbow"+side)))));
+   stats.elbow=Math.min(stats.elbow,deg(p("arm"+side).sub(p("elbow"+side)).angleTo(p("hand"+side).sub(p("elbow"+side)))));
+  }
+  stats.foot=Math.max(stats.foot,...foot().map((x,i)=>Math.abs(x-first[i])));
+  const a=r.sword.localToWorld(V(0,.085,0)),b=r.sword.localToWorld(V(0,.93,0)),d=b.clone().sub(a);stats.tip=Math.min(stats.tip,b.y);
+  for(const [joint,min] of [["head",.24],["spine",.20],["pelvis",.24],["kneeL",.135],["kneeR",.135]]){
+   const v=p(joint),dist=v.distanceTo(a.clone().addScaledVector(d,clamp(v.clone().sub(a).dot(d)/d.lengthSq(),0,1)));stats.clearance=Math.min(stats.clearance,dist);assert.ok(dist>min,joint+" blade clearance");
+  }
+ }
+ assert.deepEqual(clip.frames[0],clip.frames.at(-1));assert.deepEqual(clip.blocked.withdrawal.frames.at(-1),clip.frames[0]);
+ for(let i=0;i<=4*n;i++){S.sampleClip(r,clip,i/(4*n));inspect();}
+ for(let i=1;i<=n;i++){
+  for(let k=3;k<clip.frames[i].length;k+=4)stats.jump=Math.max(stats.jump,deg(Q().fromArray(clip.frames[i-1],k).normalize().angleTo(Q().fromArray(clip.frames[i],k).normalize())));
+  if(name==="overhead"&&i/n>=clip.contact[0]&&i/n<=clip.contact[1]){
+   S.sampleClip(r,clip,i/n);const vel=V(...clip.blade[i+1].slice(3)).sub(V(...clip.blade[i-1].slice(3))).normalize();stats.edgeFlat=Math.max(stats.edgeFlat,Math.abs(vel.dot(V(0,0,1).applyQuaternion(r.sword.getWorldQuaternion(Q())))));
+  }
+ }
+ const fixed=new T.Matrix4().makeTranslation(0,0,-clip.target.z);
+ for(let i=0;i<=1600;i++){const frame=D.sample(r,i/1600,"solid");inspect();D.effects(fx,frame);fx.dummy.updateMatrixWorld(true);assert.ok(!collision(fixed),name+" solid still envelope "+i);assert.ok(!collision(fx.dummy.matrixWorld.clone().invert()),name+" solid moving envelope "+i);}
+ const tip=u=>V(...clip.blade[Math.round(u*n)].slice(3));
+ if(name==="overhead"){
+  assert.ok(tip(.32).y>2&&tip(.32).z<0&&tip(.62).y<.55,"overhead high to low arc");assert.ok(Math.abs(tip(.52).x)<.15&&stats.edgeFlat<.18,"vertical edge-led cut");
+  const plane=C.plane(clip);assert.ok(Math.abs(plane.normal.x)>.95,"vertical cut plane");
+  const fragments=C.split(clip.target.radius,clip.target.height,plane);assert.ok(fragments.every(f=>f.cap.length>=3));
+ }else{
+  const a=tip(.46),b=tip(.53);assert.ok(b.z>a.z+.06&&Math.abs(a.y-b.y)<.015&&Math.abs(a.x-b.x)<.02&&b.z>clip.target.z-clip.target.radius,"axial extension into straw");assert.ok(b.z<clip.target.z+clip.target.radius,"no passage through far surface");
+  assert.ok(tip(.75).z<b.z-.06,"withdrawal");assert.equal(fx.halves.length,0);
+ }
+ const hold=(clip.contact[0]*clip.duration*1000+25)/D.duration("cut");
+ D.effects(fx,D.sample(r,hold,"cut"));
+ assert.ok(fx.intact.visible);assert.equal(fx.soft.visible,true);
+ if(name==="thrust"){assert.equal(fx.puncture.visible,true);D.effects(fx,D.sample(r,.66,"cut"));assert.ok(fx.intact.visible&&fx.intact.position.z>0&&fx.intact.position.z<=.045);D.effects(fx,D.sample(r,0,"cut"));assert.equal(fx.puncture.visible,false);assert.equal(fx.intact.position.z,0);}
+ else {D.effects(fx,D.sample(r,.85,"cut"));assert.ok(!fx.intact.visible&&fx.halves.every(x=>x.visible));}
+ D.effects(fx,D.sample(r,.5,"off"));assert.ok(!fx.dummy.visible&&!fx.soft.visible&&!fx.trail.visible);
+ console.log(name.toUpperCase()+"_MOTION",stats,clip.contact,clip.blocked.stop);
+ assert.ok(stats.grip<.0015&&stats.axis<.3&&stats.wrist<38&&stats.elbow>45&&stats.foot<.0003&&stats.tip>.25&&stats.jump<6,"bounded baked animation");
+}
+// Build 32 recorded right-arm/forearm finite-difference peaks .892803 / .432796 degrees.
+// The new joint guide must actually reduce peak shoulder and elbow angular changes.
+const two=require(root+"twohand_clip.js");
+for(const [joint,limit] of [["armR",.70],["elbowR",.432796]]){const k=3+4*S.names.indexOf(joint),d=two.frames;let peak=0,prev=null;
+ for(let i=1;i<d.length;i++){const q=Q().fromArray(d[i-1],k).normalize().invert().multiply(Q().fromArray(d[i],k).normalize());if(prev)peak=Math.max(peak,deg(prev.angleTo(q)));prev=q;}
+ assert.ok(peak<limit,joint+" smoothing "+peak);console.log("TWOHAND_SMOOTHING",joint,peak);
+}
+console.log("BASIC_ATTACKS=PASS");

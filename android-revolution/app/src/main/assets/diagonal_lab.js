@@ -2,12 +2,12 @@
    Collision envelope and withdrawal are authored offline; campaign untouched. */
 (function(root,factory){
  if(typeof module==="object"&&module.exports)module.exports=factory;
- else {root.DiagonalLab=factory(root.THREE,root.SkeletalLab,root.DiagonalClip,root.CutTarget);root.TwoHandLab=factory(root.THREE,root.SkeletalLab,root.TwoHandClip,root.CutTarget);}
+ else {root.DiagonalLab=factory(root.THREE,root.SkeletalLab,root.DiagonalClip,root.CutTarget);root.TwoHandLab=factory(root.THREE,root.SkeletalLab,root.TwoHandClip,root.CutTarget);root.OverheadLab=factory(root.THREE,root.SkeletalLab,root.OverheadClip,root.CutTarget);root.ThrustLab=factory(root.THREE,root.SkeletalLab,root.ThrustClip,root.CutTarget);}
 })(globalThis,function(T,S,clip,Cut){
 "use strict";
 Cut??=require("./cut_target.js")(T);
 const motionMs=clip.duration*1000,cutHold=50,solidHold=65,cutMs=clip.contact[0]*motionMs,solidMs=clip.blocked.stop*motionMs,withdrawMs=clip.blocked.withdrawal.duration*1000,segments=8;
-const clamp=T.MathUtils.clamp;
+const clamp=T.MathUtils.clamp,thrust=clip.kind==="thrust";
 function duration(mode){
  if(mode==="solid")return solidMs+solidHold+withdrawMs;
  if(mode==="cut")return motionMs+cutHold;
@@ -49,21 +49,40 @@ function create(stage){
  const supportY=clip.target.y-clip.target.height/2;
  mesh(soft,new T.BoxGeometry(.09,supportY-.11,.09),0x84613c,(supportY+.11)/2,.24);
  mesh(soft,new T.BoxGeometry(.09,.045,.28),0x84613c,supportY-.023,.14);
- const cutPlane=Cut.plane(clip),fragments=Cut.split(clip.target.radius,clip.target.height,cutPlane);
+ const cutPlane=thrust?null:Cut.plane(clip),fragments=thrust?[]:Cut.split(clip.target.radius,clip.target.height,cutPlane);
  const intact=mesh(soft,new T.CylinderGeometry(clip.target.radius,clip.target.radius,clip.target.height,24),0xbaa368,clip.target.y);
  const straw=[material(0xbaa368),material(0xd5bd87)];straw.forEach(m=>m.side=T.DoubleSide);
  const halves=fragments.map(f=>{const group=new T.Group();soft.add(group);group.add(new T.Mesh(f.geometry,straw));group.position.copy(f.pivot).add(new T.Vector3(0,clip.target.y,0));return group;});
+ // A thrust uses a yielding pad, not a slicing fracture. The visible mark
+ // stays with the pad and never appears in rigid/off modes.
+ let puncture=null,punctureZ=0;
+ if(thrust){
+  const tip=clip.blade[Math.round(clip.contact[0]*(clip.blade.length-1))].slice(3);
+  const x=clamp(tip[0],-clip.target.radius*.75,clip.target.radius*.75);
+  punctureZ=-Math.sqrt(clip.target.radius**2-x*x)-.003;
+  puncture=new T.Mesh(new T.CircleGeometry(.024,18),material(0x55452d));
+  puncture.rotation.y=Math.atan2(x,punctureZ);puncture.position.set(x,clamp(tip[1],clip.target.y-clip.target.height/2+.03,clip.target.y+clip.target.height/2-.03),punctureZ);soft.add(puncture);
+ }
  const geo=new T.BufferGeometry(),positions=new Float32Array((segments+1)*6),indices=[];
  for(let i=0;i<segments;i++){const k=i*2;indices.push(k,k+1,k+2,k+1,k+3,k+2)}
  geo.setAttribute("position",new T.BufferAttribute(positions,3).setUsage(T.DynamicDrawUsage));geo.setIndex(indices);
  const trail=new T.Mesh(geo,new T.MeshBasicMaterial({color:0xe0d9c0,side:T.DoubleSide,transparent:true,opacity:0,depthWrite:false}));
  trail.name="Diagonal blade trail";trail.frustumCulled=false;stage.add(trail);
- const fx={dummy,soft,halves,intact,fragments,cutPlane,trail,positions};hide(fx);return fx;
+ const fx={dummy,soft,halves,intact,fragments,cutPlane,trail,positions,puncture,punctureZ};hide(fx);return fx;
 }
 function hide(fx){fx.dummy.visible=false;fx.soft.visible=false;fx.trail.visible=false;fx.dummy.rotation.set(0,0,0)}
 function effects(fx,frame){
  fx.dummy.visible=frame.mode==="solid";fx.soft.visible=frame.mode==="cut";
- fx.dummy.rotation.set(frame.recoil*.32,0,(clip.gripSpacing?1:-1)*frame.recoil);
+ fx.dummy.rotation.set(thrust?Math.max(0,frame.recoil)*.45:frame.recoil*.32,0,thrust?0:(clip.gripSpacing?1:-1)*frame.recoil);
+ if(thrust){
+  const hit=frame.mode==="cut"&&frame.u>=clip.contact[0];
+  const k=clamp(frame.u*(clip.blade.length-1),0,clip.blade.length-1),i=Math.floor(k),j=Math.min(i+1,clip.blade.length-1);
+  const tip=clip.blade[i][5]+(clip.blade[j][5]-clip.blade[i][5])*(k-i);
+  const yieldDist=hit?clamp((tip-clip.target.z+clip.target.radius)*.35,0,.045):0;
+  fx.intact.visible=true;fx.intact.position.z=yieldDist;
+  fx.puncture.visible=hit;fx.puncture.position.z=fx.punctureZ+yieldDist;
+  fx.trail.visible=false;return;
+ }
  const age=frame.breakAge,travel=Math.min(1,age/.28),fall=Math.min(1,age/.48),broken=age>0;
  fx.intact.visible=!broken;
  for(let i=0;i<2;i++){
