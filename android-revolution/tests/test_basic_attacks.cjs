@@ -90,10 +90,12 @@ for(const name of ["overhead","thrust"]){
   S.sampleClip(r,clip,.43);
   const lean=V(0,1,0).applyQuaternion(r.bones.spine.getWorldQuaternion(Q()));
   assert.ok(lean.z>Math.sin(16*Math.PI/180),"torso leads overhead drive");
+  assert.ok(clip.frames[Math.round(.56*n)][2]-clip.frames[0][2]>.14,"overhead weight transfer");
   assert.ok(tip(.32).y>2&&tip(.32).z<0&&tip(.62).y<.55,"overhead high to low arc");assert.ok(Math.abs(tip(.52).x)<.15&&stats.edgeFlat<.18,"vertical edge-led cut");
   const plane=C.plane(clip);assert.ok(Math.abs(plane.normal.x)>.95,"vertical cut plane");
   const fragments=C.split(clip.target.radius,clip.target.height,plane);assert.ok(fragments.every(f=>f.cap.length>=3));
  }else{
+  assert.ok(clip.frames[Math.round(.53*n)][2]-clip.frames[0][2]>.19,"thrust commits body weight");
   const a=tip(.46),b=tip(.53);assert.ok(b.z>a.z+.06&&Math.abs(a.y-b.y)<.015&&Math.abs(a.x-b.x)<.02&&b.z>clip.target.z-clip.target.radius,"axial extension into straw");assert.ok(b.z<clip.target.z+clip.target.radius,"no passage through far surface");
   assert.ok(tip(.75).z<b.z-.06,"withdrawal");assert.equal(fx.halves.length,0);
  }

@@ -300,7 +300,11 @@ for(const [id,mode] of [["lab-diagonal","diagonal"],["lab-twohand","twohand"],["
  }
  assert.ok(hit,mode+" humanoid hit");
 }
-skeletal.get("labImpact").onclick();assert.equal(skeletal.get("labImpact").textContent,"Impact: body hit");
+for(const [label,outcome] of [["body hit","Wounded"],["severe","Incapacitated"],["fatal","Fatal"]]){
+ skeletal.get("labImpact").onclick();assert.equal(skeletal.get("labImpact").textContent,"Impact: "+label);
+ skeletal.get("labSeek").value="1000";skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+16);
+ assert.equal(skeletal.w().lab.outcome,outcome);assert.ok(skeletal.lastRender().scene.getObjectByName("Armored practice opponent").visible);
+}
 skeletal.get("labImpact").onclick();skeletal.sampleAt(skeletal.time()+34);assert.equal(skeletal.lastRender().scene.getObjectByName("Armored practice opponent").visible,false);
 skeletal.get("labImpact").onclick();skeletal.get("labTarget").onclick();assert.equal(skeletal.w().lab.target,"straw");
 skeletal.get("lab-idle").onclick();assert.equal(skeletal.get("labModel").disabled,false);assert.equal(skeletal.get("labImpact").hidden,true);

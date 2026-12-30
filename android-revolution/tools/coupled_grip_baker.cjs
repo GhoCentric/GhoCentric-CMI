@@ -23,7 +23,7 @@ function armCandidate(side,h,blade,angle,palmRef,jointGuide){
  if(authored){
   const desired=B.spine.localToWorld(authored.clone()).sub(origin);desired.addScaledVector(axis,-desired.dot(axis));
   if(desired.lengthSq()<1e-8)return null;
-  bend.lerp(desired.normalize(),options.elbowWeight??.85).normalize();
+  bend.lerp(desired.normalize(),(side==="R"?options.rightElbowWeight:undefined)??options.elbowWeight??.85).normalize();
  }
  if(jointGuide&&!authored){
   const desired=jointGuide.clone().sub(origin);desired.addScaledVector(axis,-desired.dot(axis));
