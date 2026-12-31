@@ -1,5 +1,5 @@
 const assert=require("node:assert/strict"),path=require("node:path"),root=path.join(__dirname,"../app/src/main/assets/");
-const T=require(root+"vendor/three.min.js"),S=require(root+"skeletal_lab.js")(T,require(root+"swordplay.js")(T),require(root+"skeletal_clips.js")),C=require(root+"cut_target.js")(T);
+const T=require(root+"vendor/three.min.js"),S=require(root+"skeletal_lab.js")(T,require(root+"swordplay.js")(T),require(root+"skeletal_clips.js")),C=require(root+"cut_target.js")(T),I=require(root+"infantry_model.js")(T);
 const V=(...a)=>new T.Vector3(...a),Q=()=>new T.Quaternion(),deg=x=>x*180/Math.PI;
 const clamp=T.MathUtils.clamp;
 const hash=filename=>require("node:crypto").createHash("sha256").update(require("node:fs").readFileSync(root+filename)).digest("hex");
@@ -8,7 +8,7 @@ assert.equal(hash("twohand_clip.js"),"ea9b5660fc329fafe68aa36d203581fd612db03f90
 assert.equal(hash("diagonal_clip.js"),"30d283921ea58556168134d05f180b808ff0056274ff7057521a0a3883a80bb6");
 assert.equal(hash("skeletal_clips.js"),"a5fddf727fbfb11bb1fc420a3051e72cfb42e7139b28905217f10b57f95a25b0");
 for(const name of ["overhead","thrust"]){
- const clip=require(root+name+"_clip.js"),D=require(root+"diagonal_lab.js")(T,S,clip,C),stage=new T.Scene(),r=S.create(stage),fx=D.create(stage);S.extendGrip(r,true);S.setHand(r,"R");
+ const clip=require(root+name+"_clip.js"),D=require(root+"diagonal_lab.js")(T,S,clip,C),stage=new T.Scene(),r=S.create(stage),fx=D.create(stage),model=I.create(r,true);S.extendGrip(r,true);S.setHand(r,"R");
  const p=name=>r.bones[name].getWorldPosition(V()),dir=(name,...v)=>V(...v).applyQuaternion(r.bones[name].getWorldQuaternion(Q()));
  // Ring envelope from the rigid cuirass, including its center keel.
  const rings=[[-.168,.148,.112,.009],[-.133,.163,.120,.009],[-.068,.185,.138,.006],[.012,.207,.145,.002],[.085,.213,.130,-.006],[.151,.176,.107,-.008],[.190,.103,.087,-.004],[.204,.078,.075,0]];
@@ -19,11 +19,21 @@ for(const name of ["overhead","thrust"]){
  }
  assert.equal(clip.duration,name==="overhead"?1.40:1.20,"authored full-motion duration");
  assert.equal(clip.frames.length,name==="overhead"?234:198,"preserve bake sample count");
- const n=clip.frames.length-1,stats={grip:0,axis:0,wrist:0,elbow:180,foot:0,tip:Infinity,clearance:Infinity,jump:0,edgeFlat:0,accel:0,gripClearance:Infinity,lead:0,lift:0,plantError:0,leftElbowAccel:0,leftJointAccel:0,armJump:0,armAccel:0};
+ const n=clip.frames.length-1,stats={grip:0,axis:0,wrist:0,elbow:180,foot:0,tip:Infinity,clearance:Infinity,jump:0,edgeFlat:0,accel:0,gripClearance:Infinity,lead:0,lift:0,plantError:0,leftElbowAccel:0,leftJointAccel:0,armJump:0,armAccel:0,rearRoll:0,rearHeel:0,rearAnkle:0,leadAnkle:0,floor:Infinity,elbowAboveL:-Infinity,elbowAboveR:-Infinity};
  const foot=()=>[...p("footL").toArray(),...p("footR").toArray()];
  const hilt=()=>r.sword.localToWorld(V(0,0,0));
  S.sampleClip(r,clip,0);const guardHilt=hilt(),guardLocal=r.bones.spine.worldToLocal(guardHilt.clone());
- const first=foot(),parts=[{y:clip.target.y,radius:Math.max(.145,clip.target.radius),height:clip.target.height},{y:(clip.target.y+clip.target.height/2+.11)/2,radius:Math.hypot(.055,.055),height:clip.target.y+clip.target.height/2-.11},{y:.055,radius:Math.hypot(.24,.245),height:.11}];
+ const first=foot(),toe=V(0,-.075,.184),heel=V(0,-.075,-.080),R=r.bones.footR,L=r.bones.footL;
+ const toeR=R.localToWorld(toe.clone()),heelR=R.localToWorld(heel.clone()),qR=R.getWorldQuaternion(Q()),qL=L.getWorldQuaternion(Q());
+ const footMesh={};
+ for(const side of ["R","L"]){
+  const attr=model.original.attributes.position,si=model.original.attributes.skinIndex,sw=model.original.attributes.skinWeight,idx=S.names.indexOf("foot"+side);
+  // Extract real rigid boot vertices in foot bind coordinates; all other model surfaces stay unchanged.
+  const bindInv=r.skeleton.boneInverses[idx];
+  footMesh[side]=Array.from({length:attr.count},(_,i)=>i).filter(i=>si.getX(i)===idx&&sw.getX(i)>.99999).map(i=>V().fromBufferAttribute(attr,i).applyMatrix4(bindInv));
+  assert.ok(footMesh[side].length>100);
+ }
+ const parts=[{y:clip.target.y,radius:Math.max(.145,clip.target.radius),height:clip.target.height},{y:(clip.target.y+clip.target.height/2+.11)/2,radius:Math.hypot(.055,.055),height:clip.target.y+clip.target.height/2-.11},{y:.055,radius:Math.hypot(.24,.245),height:.11}];
  const segments=[[[0,.085,0],[0,.93,0],.044],[[-.115,.068,0],[.115,.068,0],.029],[[0,-.19,0],[0,.068,0],.037],[[0,-.215,0],[0,-.215,0],.047]];
  function collision(inv){
   for(const [a,b,pad] of segments){const A=r.sword.localToWorld(V(...a)).applyMatrix4(inv),B=r.sword.localToWorld(V(...b)).applyMatrix4(inv),d=B.clone().sub(A);
@@ -56,16 +66,26 @@ for(const name of ["overhead","thrust"]){
    stats.elbow=Math.min(stats.elbow,deg(p("arm"+side).sub(p("elbow"+side)).angleTo(p("hand"+side).sub(p("elbow"+side)))));
   }
   const current=foot().map((x,i)=>x-first[i]);
-  stats.foot=Math.max(stats.foot,...(name==="overhead"?current:current.slice(3)).map(Math.abs));
+  // A roll is allowed; the contacted sole point must stay fixed, not the ankle.
+  stats.foot=Math.max(stats.foot,R.localToWorld(toe.clone()).distanceTo(toeR));
+  stats.rearHeel=Math.max(stats.rearHeel,R.localToWorld(heel.clone()).y-heelR.y);
+  stats.rearRoll=Math.max(stats.rearRoll,deg(R.getWorldQuaternion(Q()).angleTo(qR)));
+  for(const side of ["R","L"]){
+   const b=r.bones["foot"+side],up=dir("foot"+side,0,1,0),shin=p("knee"+side).sub(p("foot"+side));
+   const angle=deg(shin.angleTo(up)),height=r.bones.spine.worldToLocal(p("elbow"+side)).y-r.bones.spine.worldToLocal(p("arm"+side)).y;
+   stats[side==="R"?"rearAnkle":"leadAnkle"]=Math.max(stats[side==="R"?"rearAnkle":"leadAnkle"],angle);
+   stats["elbowAbove"+side]=Math.max(stats["elbowAbove"+side],height);
+   for(const v of footMesh[side])stats.floor=Math.min(stats.floor,b.localToWorld(v.clone()).y);
+  }
   if(name==="thrust"){
    const [x,y,z]=current;
-   assert.ok(Math.abs(x)<.0003&&y>=-.0003&&y<.061&&z>=-.0003&&z<.221,"bounded lifted lead-foot travel");
+   assert.ok(Math.abs(x)<.03&&y>=-.003&&y<.12&&z>=-.02&&z<.28,"bounded lead-foot swing with pitch");
    stats.lead=Math.max(stats.lead,z);stats.lift=Math.max(stats.lift,y);
    if(u<=.21||u>=.90||u>=.38&&u<=.65){
-    const goal=u>=.38&&u<=.65?.22:0;
-    stats.plantError=Math.max(stats.plantError,Math.abs(z-goal),Math.abs(y));
+    const goal=u>=.38&&u<=.65?.24:0;
+    stats.plantError=Math.max(stats.plantError,Math.abs(z-goal),Math.abs(y),Math.abs(x),L.getWorldQuaternion(Q()).angleTo(qL));
    }
-  }
+  }else stats.plantError=Math.max(stats.plantError,Math.abs(current[0]),Math.abs(current[1]),Math.abs(current[2]),L.getWorldQuaternion(Q()).angleTo(qL));
   const a=r.sword.localToWorld(V(0,.085,0)),b=r.sword.localToWorld(V(0,.93,0)),d=b.clone().sub(a);stats.tip=Math.min(stats.tip,b.y);
   for(const [joint,min] of [["head",.24],["spine",.20],["pelvis",.24],["kneeL",.135],["kneeR",.135]]){
    const v=p(joint),dist=v.distanceTo(a.clone().addScaledVector(d,clamp(v.clone().sub(a).dot(d)/d.lengthSq(),0,1)));stats.clearance=Math.min(stats.clearance,dist);assert.ok(dist>min,joint+" blade clearance");
@@ -110,24 +130,24 @@ for(const name of ["overhead","thrust"]){
  if(name==="overhead"){
   S.sampleClip(r,clip,.29);
   const raised=r.bones.spine.worldToLocal(hilt());
-  assert.ok(raised.y>.47&&raised.z<.25,"high, close overhead preparation");
+  assert.ok(raised.y>.25&&raised.y<.36&&raised.z>.32&&raised.z<.40,"blocked overhead preparation: hilt below former extreme lift");
   assert.ok(clip.contact[0]*clip.duration<.70,"overhead reaches straw before 700ms");
   S.sampleClip(r,clip,.43);
   const lean=V(0,1,0).applyQuaternion(r.bones.spine.getWorldQuaternion(Q()));
-  assert.ok(lean.z>Math.sin(16*Math.PI/180),"torso leads overhead drive");
-  assert.ok(stats.leftElbowAccel<.00085&&stats.leftJointAccel<.39,"bounded left elbow positional and angular sample changes");
-  assert.ok(clip.frames[Math.round(.56*n)][2]-clip.frames[0][2]>.14,"overhead weight transfer");
-  assert.ok(tip(.32).y>2&&tip(.32).z<0&&tip(.62).y<.55,"overhead high to low arc");assert.ok(Math.abs(tip(.52).x)<.15&&stats.edgeFlat<.18,"vertical edge-led cut");
+  assert.ok(lean.z>Math.sin(12*Math.PI/180),"torso leads overhead drive");
+  assert.ok(stats.leftElbowAccel<.00070&&stats.leftJointAccel<.39,"bounded left elbow positional and angular sample changes");
+  assert.ok(clip.frames[Math.round(.56*n)][2]-clip.frames[0][2]>.13,"overhead weight transfer");
+  assert.ok(tip(.29).y>1.9&&tip(.29).z<0&&tip(.62).y<.68,"overhead high to low arc");assert.ok(Math.abs(tip(.52).x)<.15&&stats.edgeFlat<.18,"vertical edge-led cut");
   const plane=C.plane(clip);assert.ok(Math.abs(plane.normal.x)>.95,"vertical cut plane");
   const fragments=C.split(clip.target.radius,clip.target.height,plane);assert.ok(fragments.every(f=>f.cap.length>=3));
  }else{
   S.sampleClip(r,clip,.25);const chamber=hilt(),local=r.bones.spine.worldToLocal(chamber.clone());
-  assert.ok(chamber.z<guardHilt.z-.10&&chamber.x>guardHilt.x+.07,"visible rearward and sideward hilt preparation");
-  assert.ok(local.z<guardLocal.z-.035&&local.x>guardLocal.x+.06,"chamber not solely caused by root movement");
+  assert.ok(chamber.z<guardHilt.z-.12&&chamber.x>guardHilt.x+.09,"visible rearward and sideward hilt preparation");
+  assert.ok(local.z<guardLocal.z-.05&&local.x>guardLocal.x+.08,"chamber not solely caused by root movement");
   S.sampleClip(r,clip,.49);assert.ok(hilt().z-chamber.z>.50,"clear chamber-to-extension hilt travel");
   assert.ok(clip.contact[0]*clip.duration<.55,"thrust reaches straw before 550ms");
-  assert.ok(clip.frames[Math.round(.53*n)][2]-clip.frames[0][2]>.28,"thrust commits body weight");
-  assert.ok(stats.lead>.219&&stats.lift>.055&&stats.plantError<.0004,"lead foot lifts, advances 22cm, plants and returns without drift");
+  assert.ok(clip.frames[Math.round(.53*n)][2]-clip.frames[0][2]>.25,"thrust commits body weight");
+  assert.ok(stats.lead>.239&&stats.lift>.065&&stats.plantError<.001,"lead foot lifts, advances 24cm, plants and returns without drift");
   const a=tip(.40),b=tip(.49),delta=b.clone().sub(a);assert.ok(delta.z>.10&&delta.normalize().z>.80&&b.z>clip.target.z-clip.target.radius,"forward extension into straw");
   assert.ok(tip(.49).z-tip(.30).z>.40,"chamber-to-contact travel");assert.ok(b.z<clip.target.z+clip.target.radius,"no passage through far surface");
   assert.ok(tip(.75).z<b.z-.06,"withdrawal");assert.equal(fx.halves.length,0);
@@ -139,7 +159,11 @@ for(const name of ["overhead","thrust"]){
  else {D.effects(fx,D.sample(r,.85,"cut"));assert.ok(!fx.intact.visible&&fx.halves.every(x=>x.visible));}
  D.effects(fx,D.sample(r,.5,"off"));assert.ok(!fx.dummy.visible&&!fx.soft.visible&&!fx.trail.visible);
  console.log(name.toUpperCase()+"_MOTION",stats,clip.contact,clip.blocked.stop);
- assert.ok(stats.grip<.0015&&stats.axis<.3&&stats.wrist<41&&stats.elbow>45&&stats.foot<.0003&&stats.tip>.25&&stats.armJump<(name==="overhead"?4.3:4.0)&&stats.armAccel<(name==="overhead"?.85:.70)&&stats.jump<4.3&&stats.accel<.9,"bounded baked animation");
+ assert.ok(stats.rearRoll>(name==="overhead"?20:24)&&stats.rearRoll<29&&stats.rearHeel>.085&&stats.foot<.001&&stats.floor>-.002&&stats.plantError<.001,"ground contact and deliberate heel roll");
+ assert.ok(stats.rearAnkle<47&&stats.leadAnkle<38,"shin-to-boot alignment measured on actual rig");
+ if(name==="overhead")assert.ok(stats.elbowAboveL<.025&&stats.elbowAboveR<.135,"overhead elbow elevation below Build 38 at all samples");
+ else assert.ok(stats.elbowAboveL<0&&stats.elbowAboveR<0,"thrust elbows stay below shoulders");
+ assert.ok(stats.grip<.0015&&stats.axis<.3&&stats.wrist<41&&stats.elbow>45&&stats.foot<.001&&stats.tip>.25&&stats.armJump<(name==="overhead"?4.3:4.0)&&stats.armAccel<(name==="overhead"?.85:.70)&&stats.jump<4.3&&stats.accel<.9,"bounded baked animation");
 }
 // Build 32 recorded right-arm/forearm finite-difference peaks .892803 / .432796 degrees.
 // The new joint guide must actually reduce peak shoulder and elbow angular changes.

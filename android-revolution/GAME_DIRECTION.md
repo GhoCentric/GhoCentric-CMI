@@ -43,3 +43,5 @@ Read this before modifying Android Revolution. The objective is a genuinely enjo
 - Build 37: polish overhead and thrust only; constrain and smooth the authored left-elbow plane and weapon controls, add an explicit planted lead-foot thrust step and stronger weight transfer, preserve the accepted diagonals, infantry, reactions, paired Combat Lab and campaign exactly. Verify on device before production integration.
 
 - Build 38: sharpen the overhead and thrust with faster authored action durations, closer overhead lift and a deliberate rearward/sideward thrust chamber; preserve the accepted diagonals, guard/walk, model and opponent reaction implementation. Verify on device before combat integration.
+
+- Build 39: Animation Foundation V2, beginning with overhead and thrust. Author body and contact poses before solving the coupled grips; use virtual heel/toe pivots on the existing boot mesh and inspect skinned key poses offline from two angles. Numeric joint, grip, floor/contact and motion checks complement, but do not replace, device visual approval. Accepted diagonal tracks and campaign remain untouched.

@@ -25,7 +25,7 @@ function armCandidate(side,h,blade,angle,palmRef,jointGuide){
   if(desired.lengthSq()<1e-8)return null;
   const weight=(side==="R"?options.rightElbowWeight:undefined)??options.elbowWeight??.85;
   desired.normalize();
-  if(options.authoredPlane&&side==="L"){
+  if(options.authoredPlane&&(side==="L"||options.bothAuthoredPlanes)){
    // The authored plane controls the elbow on the two-link reach circle.
    // Soft wrist feedback continuously limits how far it can deviate from
    // the mechanically natural plane, without clipping its time derivative.
@@ -64,7 +64,8 @@ function armCandidate(side,h,blade,angle,palmRef,jointGuide){
  const flat=V(0,0,1).applyAxisAngle(V(0,1,0),Math.PI*.23+65*Math.PI/180).applyQuaternion(handQ);
  const edgeCost=side==="R"&&options.edgeNormal?(options.edgeWeight??0)*(1-flat.dot(options.edgeNormal)**2):0;
  const posture=authored?localElbow.distanceToSquared(authored)*(options.postureCost??180):0;
- const cost=posture+edgeCost+38*tilt**2+1.8*(raw-roll)**2+(side==="R"?4:.8)*angle**2+250*intrusion**2+100*behind**2+60*high**2+120*wrong**2;
+ const highCost=options.limitElbowHeight?3500*Math.max(0,localElbow.y-.22)**2:0;
+ const cost=highCost+posture+edgeCost+(options.wristCost??38)*tilt**2+1.8*(raw-roll)**2+(side==="R"?4:.8)*angle**2+250*intrusion**2+100*behind**2+60*high**2+120*wrong**2;
  return {angles:[angle],qs:[chest.clone().invert().multiply(upperQ),upperQ.clone().invert().multiply(lowerQ),lowerQ.clone().invert().multiply(handQ)],cost,tilt,roll,elbow:u.clone().negate().angleTo(f),d,h,wrist,joint,localElbow};
 }
 const capture=()=>[...B.pelvis.position.toArray(),...S.names.flatMap(name=>B[name].quaternion.toArray())].map(x=>Math.round(x*1e7)/1e7);
