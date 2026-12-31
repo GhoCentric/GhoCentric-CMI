@@ -62,7 +62,7 @@ function pose(target,plan,frame){
  const pulse=ease(age/.085)*(1-ease((age-.13)/.46)),recover=ease((age-.27)/.67);
  const hurt=mode==="cut"?ease(age/.15)*(1-.52*recover):mode==="severe"?ease(age/.20):mode==="fatal"?ease(age/.14):0;
  const collapse=mode==="fatal"?ease((age-.15)/.79):0,down=mode==="severe"?ease((age-.16)/.55):0;
- const sign=plan.point[0]>=0?-1:1,side=plan.region.startsWith("left")?"L":"R",other=side==="L"?"R":"L";
+ const sign=plan.clip.kind==="sweep"&&Math.abs(plan.direction[0])>.12?Math.sign(plan.direction[0]):plan.point[0]>=0?-1:1,side=plan.region.startsWith("left")?"L":"R",other=side==="L"?"R":"L";
  // Armor is a short flinch; body hit shifts the balance and retains a hurt
  // pose; severe descends into a braced crouch; fatal settles on the floor.
  const step=mode==="solid"?0:ease((age-.065)/.30),second=mode==="solid"?0:ease((age-.29)/.38);

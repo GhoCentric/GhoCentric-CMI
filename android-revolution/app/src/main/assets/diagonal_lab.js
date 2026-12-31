@@ -2,7 +2,7 @@
    Collision envelope and withdrawal are authored offline; campaign untouched. */
 (function(root,factory){
  if(typeof module==="object"&&module.exports)module.exports=factory;
- else {root.DiagonalLab=factory(root.THREE,root.SkeletalLab,root.DiagonalClip,root.CutTarget);root.TwoHandLab=factory(root.THREE,root.SkeletalLab,root.TwoHandClip,root.CutTarget);root.OverheadLab=factory(root.THREE,root.SkeletalLab,root.OverheadClip,root.CutTarget);root.ThrustLab=factory(root.THREE,root.SkeletalLab,root.ThrustClip,root.CutTarget);root.HalfThrustLab=factory(root.THREE,root.SkeletalLab,root.HalfThrustClip,root.CutTarget);}
+ else {root.DiagonalLab=factory(root.THREE,root.SkeletalLab,root.DiagonalClip,root.CutTarget);root.TwoHandLab=factory(root.THREE,root.SkeletalLab,root.TwoHandClip,root.CutTarget);root.OverheadLab=factory(root.THREE,root.SkeletalLab,root.OverheadClip,root.CutTarget);root.ThrustLab=factory(root.THREE,root.SkeletalLab,root.ThrustClip,root.CutTarget);root.HalfThrustLab=factory(root.THREE,root.SkeletalLab,root.HalfThrustClip,root.CutTarget);root.AssistedSweepLab=factory(root.THREE,root.SkeletalLab,root.AssistedSweepClip,root.CutTarget);}
 })(globalThis,function(T,S,clip,Cut){
 "use strict";
 Cut??=require("./cut_target.js")(T);
@@ -73,7 +73,8 @@ function create(stage){
 function hide(fx){fx.dummy.visible=false;fx.soft.visible=false;fx.trail.visible=false;fx.dummy.rotation.set(0,0,0)}
 function effects(fx,frame){
  fx.dummy.visible=frame.mode==="solid";fx.soft.visible=frame.mode==="cut";
- fx.dummy.rotation.set(thrust?Math.max(0,frame.recoil)*.45:frame.recoil*.32,0,thrust?0:(clip.gripSpacing?1:-1)*frame.recoil);
+ if(clip.kind==="sweep")fx.dummy.rotation.set(Math.abs(frame.recoil)*.25,0,-Math.abs(frame.recoil));
+ else fx.dummy.rotation.set(thrust?Math.max(0,frame.recoil)*.45:frame.recoil*.32,0,thrust?0:(clip.gripSpacing?1:-1)*frame.recoil);
  if(thrust){
   const hit=frame.mode==="cut"&&frame.u>=clip.contact[0];
   const k=clamp(frame.u*(clip.blade.length-1),0,clip.blade.length-1),i=Math.floor(k),j=Math.min(i+1,clip.blade.length-1);

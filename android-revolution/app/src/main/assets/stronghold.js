@@ -27,7 +27,7 @@ const T=window.THREE;
 const Motion=window.Swordplay;
 const Skeletal=window.SkeletalLab;
 const Infantry=window.InfantryModel,Humanoid=window.HumanoidTarget;
-const Diagonal=window.DiagonalLab,TwoHand=window.TwoHandLab,Overhead=window.OverheadLab,Thrust=window.ThrustLab,HalfThrust=window.HalfThrustLab;
+const Diagonal=window.DiagonalLab,TwoHand=window.TwoHandLab,Overhead=window.OverheadLab,Thrust=window.ThrustLab,HalfThrust=window.HalfThrustLab,AssistedSweep=window.AssistedSweepLab;
 const Siege=window.SiegeScene;
 const Travel=window.BattleMotion;
 const Policy=window.Presentation,frameGate=Policy.frameGate();
@@ -851,15 +851,16 @@ function skeletalSetup(){
  pad.position.y=1.10;dummy.add(pad);
  for(const y of [.93,1.25]){const band=new T.Mesh(new T.CylinderGeometry(.145,.145,.036,12),new T.MeshStandardMaterial({color:0x66523b}));band.position.y=y;dummy.add(band)}
  const cam=new T.OrthographicCamera(-1,1,1,-1,.1,40);
- return {stage,soldier,infantry,single:{soldier,infantry},two:null,dummy,fx:Diagonal.create(stage),fxTwo:null,fxOverhead:null,fxThrust:null,fxHalfThrust:null,cam,hold:0,errors:[],skeletal:true,frameTimes:[],lastHud:-Infinity,stats:null};
+ return {stage,soldier,infantry,single:{soldier,infantry},two:null,dummy,fx:Diagonal.create(stage),fxTwo:null,fxOverhead:null,fxThrust:null,fxHalfThrust:null,fxAssistedSweep:null,cam,hold:0,errors:[],skeletal:true,frameTimes:[],lastHud:-Infinity,stats:null};
 }
-function swingLab(mode){return mode==="diagonal"?Diagonal:mode==="twohand"?TwoHand:mode==="overhead"?Overhead:mode==="thrust"?Thrust:mode==="halfthrust"?HalfThrust:null}
+function swingLab(mode){return mode==="diagonal"?Diagonal:mode==="twohand"?TwoHand:mode==="overhead"?Overhead:mode==="thrust"?Thrust:mode==="halfthrust"?HalfThrust:mode==="assistedsweep"?AssistedSweep:null}
 function labFX(mode){
  if(mode==="diagonal")return lab.fx;
  if(mode==="twohand")return lab.fxTwo;
  if(mode==="overhead")return lab.fxOverhead??(lab.fxOverhead=Overhead.create(lab.stage));
  if(mode==="thrust")return lab.fxThrust??(lab.fxThrust=Thrust.create(lab.stage));
  if(mode==="halfthrust")return lab.fxHalfThrust??(lab.fxHalfThrust=HalfThrust.create(lab.stage));
+ if(mode==="assistedsweep")return lab.fxAssistedSweep??(lab.fxAssistedSweep=AssistedSweep.create(lab.stage));
  throw Error("Unknown weapon lab mode");
 }
 function labImpactLabel(){if(labTarget==="human")return "Impact: "+({solid:"armor",cut:"body hit",severe:"severe",fatal:"fatal",off:"off"}[labImpact]);return "Impact: "+(swingLab(labMode)?.clip.kind==="thrust"&&labImpact==="cut"?"yield":labImpact)}
@@ -870,7 +871,7 @@ function selectLabRig(two){
  lab.soldier=chosen.soldier;lab.infantry=chosen.infantry;
  if(two)Skeletal.extendGrip(lab.soldier,swingLab(labMode)?.clip.compactGrip||false);
  if(lab.human)Humanoid.hide(lab.human);lab.plan=null;
- Diagonal.hide(lab.fx);if(lab.fxTwo)TwoHand.hide(lab.fxTwo);if(lab.fxOverhead)Overhead.hide(lab.fxOverhead);if(lab.fxThrust)Thrust.hide(lab.fxThrust);if(lab.fxHalfThrust)HalfThrust.hide(lab.fxHalfThrust);
+ Diagonal.hide(lab.fx);if(lab.fxTwo)TwoHand.hide(lab.fxTwo);if(lab.fxOverhead)Overhead.hide(lab.fxOverhead);if(lab.fxThrust)Thrust.hide(lab.fxThrust);if(lab.fxHalfThrust)HalfThrust.hide(lab.fxHalfThrust);if(lab.fxAssistedSweep)AssistedSweep.hide(lab.fxAssistedSweep);
 }
 function prepareHuman(){
  if(!swingLab(labMode)||labTarget!=="human"){lab.plan=null;if(lab.human)Humanoid.hide(lab.human);return;}
@@ -927,7 +928,7 @@ function openLab(skeletal=false){if(!dev||raidActive||busy||lab)return;clearSele
 closeLab=()=>{if(!lab)return false;if(lab.skeletal){$("worldHeader").hidden=lab.headerHidden;$("objective").hidden=lab.objectiveHidden;$("perfHud").hidden=lab.perfHidden;}lab=null;pointers.clear();$("dev").disabled=false;$("labPanel").hidden=true;$("labRestore").hidden=true;$("baseActions").hidden=false;frameGate.reset();return true;};
 $("openLab").onclick=()=>openLab(false);$("openSkeletal").onclick=()=>openLab(true);$("labClose").onclick=()=>closeLab();
 for(const mode of Motion.labModes)$("lab-"+mode).onclick=()=>{if(!lab||lab.skeletal)return;labMode=mode;labReset();labPaused=false;labPlayLabel();};
-for(const [id,mode] of [["lab-idle","idle"],["lab-step","step"],["lab-skeletalSlash","slash"],["lab-diagonal","diagonal"],["lab-twohand","twohand"],["lab-skeletalOverhead","overhead"],["lab-skeletalThrust","thrust"],["lab-halfthrust","halfthrust"]])$(id).onclick=()=>{if(!lab?.skeletal)return;
+for(const [id,mode] of [["lab-idle","idle"],["lab-step","step"],["lab-skeletalSlash","slash"],["lab-diagonal","diagonal"],["lab-twohand","twohand"],["lab-skeletalOverhead","overhead"],["lab-skeletalThrust","thrust"],["lab-halfthrust","halfthrust"],["lab-assistedsweep","assistedsweep"]])$(id).onclick=()=>{if(!lab?.skeletal)return;
  const diagonal=!!swingLab(mode),wasDiagonal=!!swingLab(labMode);labMode=mode;selectLabRig(diagonal&&mode!=="diagonal");
  Skeletal.setHand(lab.soldier,mode==="diagonal"?"L":"R");Infantry.setHand(lab.infantry,mode==="diagonal"?"L":"R");
  $("labModel").disabled=diagonal;$("labImpact").hidden=!diagonal;$("labTarget").hidden=!diagonal;$("labImpact").textContent=labImpactLabel();prepareHuman();

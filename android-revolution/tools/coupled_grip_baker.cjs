@@ -61,7 +61,8 @@ function armCandidate(side,h,blade,angle,palmRef,jointGuide){
    const point=center.clone().addScaledVector(radialPose,height),local=point.clone().applyMatrix4(inverse);
    const tilt=palm.angleTo(wrist.clone().sub(point)),high=Math.max(0,local.y-.135),out=Math.max(0,Math.abs(local.x)-.435);
    const inside=Math.max(0,.16-sign*local.x)*Math.max(0,1-Math.abs(local.z)/.23);
-   return (options.wristCost??120)*tilt*tilt+160*local.distanceToSquared(desired)+6500*high*high+9500*out*out+10000*inside*inside+
+   const rightGuide=options.stableElbowFilter&&side==="R";
+   return (options.wristCost??120)*tilt*tilt+(rightGuide?600:160)*local.distanceToSquared(desired)+(rightGuide?18000:6500)*high*high+9500*out*out+(rightGuide?22000:10000)*inside*inside+
     (jointGuide?1600*local.distanceToSquared(jointGuide):0);
   }
   let best=0,bestCost=Infinity;
@@ -73,7 +74,8 @@ function armCandidate(side,h,blade,angle,palmRef,jointGuide){
    desired.addScaledVector(axis,-desired.dot(axis));
    if(desired.lengthSq()>1e-8){
     const turn=Math.atan2(axis.dot(bend.clone().cross(desired.normalize())),bend.dot(desired));
-    bend.applyAxisAngle(axis,turn*.88*(options.elbowFilterWeight??1));
+    if(options.stableElbowFilter)bend.copy(desired);
+    else bend.applyAxisAngle(axis,turn*.88*(options.elbowFilterWeight??1));
    }
   }
  }
@@ -94,7 +96,7 @@ function armCandidate(side,h,blade,angle,palmRef,jointGuide){
  const posture=authored?localElbow.distanceToSquared(authored)*(options.postureCost??180):0;
  const highCost=options.limitElbowHeight?(options.elbowHeightCost??3500)*Math.max(0,localElbow.y-(options.elbowCeiling??.22))**2:0;
  const outwardCost=options.elbowOutwardLimit?(options.elbowOutwardCost??2600)*Math.max(0,Math.abs(localElbow.x)-options.elbowOutwardLimit)**2:0;
- const cost=outwardCost+highCost+posture+edgeCost+(options.wristCost??38)*tilt**2+1.8*(raw-roll)**2+(side==="R"?4:.8)*angle**2+250*intrusion**2+100*behind**2+60*high**2+120*wrong**2;
+ const cost=outwardCost+highCost+posture+edgeCost+(options.wristCost??38)*tilt**2+1.8*(raw-roll)**2+(side==="R"?4:.8)*angle**2+(options.stableElbowFilter&&side==="R"?1400:250)*intrusion**2+100*behind**2+60*high**2+120*wrong**2;
  return {angles:[angle],qs:[chest.clone().invert().multiply(upperQ),upperQ.clone().invert().multiply(lowerQ),lowerQ.clone().invert().multiply(handQ)],cost,tilt,roll,elbow:u.clone().negate().angleTo(f),d,h,wrist,joint,localElbow};
 }
 const capture=()=>[...B.pelvis.position.toArray(),...S.names.flatMap(name=>B[name].quaternion.toArray())].map(x=>Math.round(x*1e7)/1e7);
@@ -150,7 +152,7 @@ const rightElbows=poses.map((pose,i)=>{
 });
 const elbowGuides=rightElbows.map((p,i)=>{
  const v=V(0,0,0);let w=0;
- const radius=options.smoothAuthoredRight?22:12,sigma=options.smoothAuthoredRight?8:4;
+ const radius=options.stableElbowFilter?42:options.smoothAuthoredRight?22:12,sigma=options.stableElbowFilter?14:options.smoothAuthoredRight?8:4;
  for(let j=-radius;j<=radius;j++){const weight=Math.exp(-.5*(j/sigma)**2);v.addScaledVector(rightElbows[(i+j+n)%n],weight);w+=weight;}
  return v.divideScalar(w);
 });
