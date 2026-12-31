@@ -41,3 +41,5 @@ Read this before modifying Android Revolution. The objective is a genuinely enjo
 - Build 36: preserve accepted diagonal and two-handed baked tracks exactly; rebuild overhead/thrust body and elbow trajectories, maintain grip and clearance gates. Add isolated deterministic armor, wounded, incapacitated and fatal opponent reactions, a joint-level mesh breakaway for supported cut contacts, and resettable impact presentation. Lab outcomes are selected fixtures, not campaign combat decisions. Device approval precedes paired animation integration.
 
 - Build 37: polish overhead and thrust only; constrain and smooth the authored left-elbow plane and weapon controls, add an explicit planted lead-foot thrust step and stronger weight transfer, preserve the accepted diagonals, infantry, reactions, paired Combat Lab and campaign exactly. Verify on device before production integration.
+
+- Build 38: sharpen the overhead and thrust with faster authored action durations, closer overhead lift and a deliberate rearward/sideward thrust chamber; preserve the accepted diagonals, guard/walk, model and opponent reaction implementation. Verify on device before combat integration.
