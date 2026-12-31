@@ -7,8 +7,8 @@ const hash=filename=>require("node:crypto").createHash("sha256").update(require(
 assert.equal(hash("twohand_clip.js"),"ea9b5660fc329fafe68aa36d203581fd612db03f901432d3dc2a9fb29ea83c85");
 assert.equal(hash("diagonal_clip.js"),"30d283921ea58556168134d05f180b808ff0056274ff7057521a0a3883a80bb6");
 assert.equal(hash("skeletal_clips.js"),"a5fddf727fbfb11bb1fc420a3051e72cfb42e7139b28905217f10b57f95a25b0");
-for(const name of ["overhead","thrust"]){
- const clip=require(root+name+"_clip.js"),D=require(root+"diagonal_lab.js")(T,S,clip,C),stage=new T.Scene(),r=S.create(stage),fx=D.create(stage),model=I.create(r,true);S.extendGrip(r,true);S.setHand(r,"R");
+for(const name of ["overhead","thrust","halfthrust"]){
+ const clip=require(root+name+"_clip.js"),thrust=clip.kind==="thrust",half=name==="halfthrust",D=require(root+"diagonal_lab.js")(T,S,clip,C),stage=new T.Scene(),r=S.create(stage),fx=D.create(stage),model=I.create(r,true);S.extendGrip(r,clip.compactGrip);S.setHand(r,"R");
  const p=name=>r.bones[name].getWorldPosition(V()),dir=(name,...v)=>V(...v).applyQuaternion(r.bones[name].getWorldQuaternion(Q()));
  // Ring envelope from the rigid cuirass, including its center keel.
  const rings=[[-.168,.148,.112,.009],[-.133,.163,.120,.009],[-.068,.185,.138,.006],[.012,.207,.145,.002],[.085,.213,.130,-.006],[.151,.176,.107,-.008],[.190,.103,.087,-.004],[.204,.078,.075,0]];
@@ -17,7 +17,7 @@ for(const name of ["overhead","thrust"]){
   if(Math.abs(point.y-y)>pad||Math.abs(point.x)>x+pad)return Infinity;
   return Math.abs(point.z-cz)-(z+pad)*Math.sqrt(Math.max(0,1-(point.x/(x+pad))**2))-.009;
  }
- assert.equal(clip.duration,name==="overhead"?1.40:1.20,"authored full-motion duration");
+ assert.equal(clip.duration,name==="overhead"?1.25:1.10,"authored full-motion duration");
  assert.equal(clip.frames.length,name==="overhead"?234:198,"preserve bake sample count");
  const n=clip.frames.length-1,stats={grip:0,axis:0,wrist:0,elbow:180,foot:0,tip:Infinity,clearance:Infinity,jump:0,edgeFlat:0,accel:0,gripClearance:Infinity,lead:0,lift:0,plantError:0,leftElbowAccel:0,leftJointAccel:0,armJump:0,armAccel:0,rearRoll:0,rearHeel:0,rearAnkle:0,leadAnkle:0,floor:Infinity,elbowAboveL:-Infinity,elbowAboveR:-Infinity};
  const foot=()=>[...p("footL").toArray(),...p("footR").toArray()];
@@ -34,7 +34,7 @@ for(const name of ["overhead","thrust"]){
   assert.ok(footMesh[side].length>100);
  }
  const parts=[{y:clip.target.y,radius:Math.max(.145,clip.target.radius),height:clip.target.height},{y:(clip.target.y+clip.target.height/2+.11)/2,radius:Math.hypot(.055,.055),height:clip.target.y+clip.target.height/2-.11},{y:.055,radius:Math.hypot(.24,.245),height:.11}];
- const segments=[[[0,.085,0],[0,.93,0],.044],[[-.115,.068,0],[.115,.068,0],.029],[[0,-.19,0],[0,.068,0],.037],[[0,-.215,0],[0,-.215,0],.047]];
+ const segments=[[[0,.085,0],[0,.93,0],.044],[[-.115,.068,0],[.115,.068,0],.029],[[0,half?-.08:-.19,0],[0,.068,0],.037],[[0,half?-.105:-.215,0],[0,half?-.105:-.215,0],.047]];
  function collision(inv){
   for(const [a,b,pad] of segments){const A=r.sword.localToWorld(V(...a)).applyMatrix4(inv),B=r.sword.localToWorld(V(...b)).applyMatrix4(inv),d=B.clone().sub(A);
    for(const part of parts){let lo=0,hi=1,hh=part.height/2+pad;
@@ -52,14 +52,14 @@ for(const name of ["overhead","thrust"]){
     const world=r.sword.localToWorld(V(...pa).lerp(V(...pb),k/20));
     const gap=armorGap(r.bones.spine.worldToLocal(world.clone()),pad);
     stats.gripClearance=Math.min(stats.gripClearance,gap);
-    assert.ok(gap>0,name+" rear hilt/crossguard intersects chest");
+    assert.ok(gap>0,name+" rear hilt/crossguard intersects chest at "+u+" gap "+gap+" world "+world.toArray());
     const pelvis=r.bones.pelvis.worldToLocal(world.clone());
-    if(pelvis.y>=-.105-pad&&pelvis.y<=.132+pad)assert.ok((pelvis.x/(.19+pad))**2+((pelvis.z-.005)/(.145+pad))**2>1,name+" hilt enters waist envelope");
+    if(pelvis.y>=-.105-pad&&pelvis.y<=.132+pad)assert.ok((pelvis.x/(.19+pad))**2+((pelvis.z-.005)/(.145+pad))**2>1,name+" hilt enters waist envelope at "+u);
    }
   }
   const h=r.sword.localToWorld(V(0,0,0)),blade=dir("handR",0,1,0);
   for(const side of ["R","L"]){
-   const center=h.clone().addScaledVector(blade,side==="L"?-clip.gripSpacing:0);
+   const center=h.clone().addScaledVector(blade,side==="L"?(clip.secondarySocket??-clip.gripSpacing):0);
    stats.grip=Math.max(stats.grip,r.bones["hand"+side].localToWorld(V(0,0,.055)).distanceTo(center));
    stats.axis=Math.max(stats.axis,deg(dir("hand"+side,0,1,0).angleTo(blade)));
    stats.wrist=Math.max(stats.wrist,deg(dir("hand"+side,0,0,1).angleTo(p("hand"+side).sub(p("elbow"+side)))));
@@ -77,7 +77,7 @@ for(const name of ["overhead","thrust"]){
    stats["elbowAbove"+side]=Math.max(stats["elbowAbove"+side],height);
    for(const v of footMesh[side])stats.floor=Math.min(stats.floor,b.localToWorld(v.clone()).y);
   }
-  if(name==="thrust"){
+  if(thrust){
    const [x,y,z]=current;
    assert.ok(Math.abs(x)<.03&&y>=-.003&&y<.12&&z>=-.02&&z<.28,"bounded lead-foot swing with pitch");
    stats.lead=Math.max(stats.lead,z);stats.lift=Math.max(stats.lift,y);
@@ -92,7 +92,8 @@ for(const name of ["overhead","thrust"]){
   }
  }
  const accepted=require(root+"twohand_clip.js").frames[0],other=require(root+(name==="overhead"?"thrust":"overhead")+"_clip.js").frames[0];
- assert.deepEqual(clip.frames[0],other);
+ if(half){assert.notDeepEqual(clip.frames[0],other);assert.ok(clip.secondarySocket>.15&&clip.secondarySocket<.19,"secondary socket on first section of blade");}
+ else assert.deepEqual(clip.frames[0],other);
  assert.deepEqual(clip.frames[0].slice(0,3),accepted.slice(0,3));
  for(let k=3;k<accepted.length;k+=4)if(k<15||k>=39)assert.ok(deg(Q().fromArray(accepted,k).normalize().angleTo(Q().fromArray(clip.frames[0],k).normalize()))<.001,"shared guard pose");
  assert.deepEqual(clip.frames[0],clip.frames.at(-1));assert.deepEqual(clip.blocked.withdrawal.frames.at(-1),clip.frames[0]);
@@ -105,8 +106,10 @@ for(const name of ["overhead","thrust"]){
   if(previousElbow){const velocity=L.clone().sub(previousElbow);if(previousVelocity)stats.leftElbowAccel=Math.max(stats.leftElbowAccel,velocity.distanceTo(previousVelocity));previousVelocity=velocity;}
   previousElbow=L.clone();
   assert.ok(Math.abs(r.bones.pelvis.position.x)<.001,"centerline weight transfer");
-  if(name==="thrust"&&t>=.15&&t<=.80){
-   assert.ok(R.y<.11&&L.y<.09&&Math.abs(R.x)<.44&&Math.abs(L.x)<.32,"thrust elbows remain below shoulder and close to sides");
+  if(thrust&&t>=.15&&t<=.80){
+   // Side chamber may briefly open the upper arm; require tuck again during drive and recovery.
+   const chamber=t<.40;
+   assert.ok(R.y<(chamber?.18:.15)&&L.y<(half?.15:.10)&&Math.abs(R.x)<(chamber?.515:.44)&&Math.abs(L.x)<.36,name+" elbows at "+t+" R="+R.toArray()+" L="+L.toArray());
   }
   if(name==="overhead"&&t>=.55&&t<=.69){
    assert.ok(R.y<.24&&L.y<.12,"both elbows descend after overhead contact");
@@ -130,21 +133,23 @@ for(const name of ["overhead","thrust"]){
  if(name==="overhead"){
   S.sampleClip(r,clip,.29);
   const raised=r.bones.spine.worldToLocal(hilt());
-  assert.ok(raised.y>.25&&raised.y<.36&&raised.z>.32&&raised.z<.40,"blocked overhead preparation: hilt below former extreme lift");
+  assert.ok(raised.y>.22&&raised.y<.36&&raised.z>.32&&raised.z<.40,"blocked overhead preparation: hilt below former extreme lift");
   assert.ok(clip.contact[0]*clip.duration<.70,"overhead reaches straw before 700ms");
   S.sampleClip(r,clip,.43);
   const lean=V(0,1,0).applyQuaternion(r.bones.spine.getWorldQuaternion(Q()));
   assert.ok(lean.z>Math.sin(12*Math.PI/180),"torso leads overhead drive");
   assert.ok(stats.leftElbowAccel<.00070&&stats.leftJointAccel<.39,"bounded left elbow positional and angular sample changes");
   assert.ok(clip.frames[Math.round(.56*n)][2]-clip.frames[0][2]>.13,"overhead weight transfer");
-  assert.ok(tip(.29).y>1.9&&tip(.29).z<0&&tip(.62).y<.68,"overhead high to low arc");assert.ok(Math.abs(tip(.52).x)<.15&&stats.edgeFlat<.18,"vertical edge-led cut");
-  const plane=C.plane(clip);assert.ok(Math.abs(plane.normal.x)>.95,"vertical cut plane");
+  assert.ok(tip(.29).y>1.90&&tip(.29).z<0&&tip(.62).y<.68,"overhead high to low arc");assert.ok(tip(.29).x-tip(.56).x>.38&&stats.edgeFlat<.18,"oblique edge-led cut");
+  const plane=C.plane(clip);assert.ok(Math.abs(plane.normal.x)>.85&&Math.abs(plane.normal.y)>.20,"oblique cut plane");
+  S.sampleClip(r,clip,.31);const liftElbow=r.bones.spine.worldToLocal(p("elbowL"));S.sampleClip(r,clip,.43);const driveElbow=r.bones.spine.worldToLocal(p("elbowL"));assert.ok(liftElbow.y-driveElbow.y>.035,"left elbow descends during drive, before contact");
   const fragments=C.split(clip.target.radius,clip.target.height,plane);assert.ok(fragments.every(f=>f.cap.length>=3));
  }else{
-  S.sampleClip(r,clip,.25);const chamber=hilt(),local=r.bones.spine.worldToLocal(chamber.clone());
-  assert.ok(chamber.z<guardHilt.z-.12&&chamber.x>guardHilt.x+.09,"visible rearward and sideward hilt preparation");
-  assert.ok(local.z<guardLocal.z-.05&&local.x>guardLocal.x+.08,"chamber not solely caused by root movement");
-  S.sampleClip(r,clip,.49);assert.ok(hilt().z-chamber.z>.50,"clear chamber-to-extension hilt travel");
+  S.sampleClip(r,clip,.28);const chamber=hilt(),local=r.bones.spine.worldToLocal(chamber.clone());
+  assert.ok(chamber.z<guardHilt.z-(half?.10:.12)&&chamber.x>guardHilt.x+.10,"visible rearward and sideward hilt preparation");
+  assert.ok(local.z<guardLocal.z-(half?.025:.075)&&local.x>guardLocal.x+(half?.09:.125),"chamber not solely caused by root movement");
+  assert.ok(Math.abs(tip(.40).y-tip(.34).y)<.16,"blade is aligned before forward drive; no falling tip");
+  S.sampleClip(r,clip,.49);assert.ok(hilt().z-chamber.z>(half?.42:.50),"clear chamber-to-extension hilt travel");
   assert.ok(clip.contact[0]*clip.duration<.55,"thrust reaches straw before 550ms");
   assert.ok(clip.frames[Math.round(.53*n)][2]-clip.frames[0][2]>.25,"thrust commits body weight");
   assert.ok(stats.lead>.239&&stats.lift>.065&&stats.plantError<.001,"lead foot lifts, advances 24cm, plants and returns without drift");
@@ -155,14 +160,14 @@ for(const name of ["overhead","thrust"]){
  const hold=(clip.contact[0]*clip.duration*1000+25)/D.duration("cut");
  D.effects(fx,D.sample(r,hold,"cut"));
  assert.ok(fx.intact.visible);assert.equal(fx.soft.visible,true);
- if(name==="thrust"){assert.equal(fx.puncture.visible,true);D.effects(fx,D.sample(r,((clip.contact[0]+clip.contact[1])/2*clip.duration*1000+50)/D.duration("cut"),"cut"));assert.ok(fx.intact.visible&&fx.intact.position.z>0&&fx.intact.position.z<=.045);D.effects(fx,D.sample(r,0,"cut"));assert.equal(fx.puncture.visible,false);assert.equal(fx.intact.position.z,0);}
+ if(thrust){assert.equal(fx.puncture.visible,true);D.effects(fx,D.sample(r,((clip.contact[0]+clip.contact[1])/2*clip.duration*1000+50)/D.duration("cut"),"cut"));assert.ok(fx.intact.visible&&fx.intact.position.z>0&&fx.intact.position.z<=.045);D.effects(fx,D.sample(r,0,"cut"));assert.equal(fx.puncture.visible,false);assert.equal(fx.intact.position.z,0);}
  else {D.effects(fx,D.sample(r,.85,"cut"));assert.ok(!fx.intact.visible&&fx.halves.every(x=>x.visible));}
  D.effects(fx,D.sample(r,.5,"off"));assert.ok(!fx.dummy.visible&&!fx.soft.visible&&!fx.trail.visible);
  console.log(name.toUpperCase()+"_MOTION",stats,clip.contact,clip.blocked.stop);
  assert.ok(stats.rearRoll>(name==="overhead"?20:24)&&stats.rearRoll<29&&stats.rearHeel>.085&&stats.foot<.001&&stats.floor>-.002&&stats.plantError<.001,"ground contact and deliberate heel roll");
  assert.ok(stats.rearAnkle<47&&stats.leadAnkle<38,"shin-to-boot alignment measured on actual rig");
  if(name==="overhead")assert.ok(stats.elbowAboveL<.025&&stats.elbowAboveR<.135,"overhead elbow elevation below Build 38 at all samples");
- else assert.ok(stats.elbowAboveL<0&&stats.elbowAboveR<0,"thrust elbows stay below shoulders");
+ else assert.ok(stats.elbowAboveL<0&&stats.elbowAboveR<.03,"thrust left elbow below shoulder and right chamber elevation bounded");
  assert.ok(stats.grip<.0015&&stats.axis<.3&&stats.wrist<41&&stats.elbow>45&&stats.foot<.001&&stats.tip>.25&&stats.armJump<(name==="overhead"?4.3:4.0)&&stats.armAccel<(name==="overhead"?.85:.70)&&stats.jump<4.3&&stats.accel<.9,"bounded baked animation");
 }
 // Build 32 recorded right-arm/forearm finite-difference peaks .892803 / .432796 degrees.

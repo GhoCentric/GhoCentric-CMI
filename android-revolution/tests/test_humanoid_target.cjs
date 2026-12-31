@@ -3,15 +3,15 @@ const V=(...x)=>new T.Vector3(...x),B=target.rig.bones;
 const snapshot=()=>JSON.stringify([target.rig.root.position.toArray(),...S.names.map(n=>[B[n].position.toArray(),B[n].quaternion.toArray()]),target.marker.visible,target.wound.visible,target.stain.visible,target.rig.root.visible,target.model.mesh.geometry.index.count,[...target.parts.values()].filter(p=>p.mesh.visible).map(p=>[p.name,p.mesh.position.toArray(),p.mesh.quaternion.toArray()])]);
 const pose=(p,mode,u)=>{const f=H.sample(rig,p,u,mode);H.effects(target,p,f);return f};
 assert.equal(target.rig.root.visible,false);assert.equal(target.rig.sword.visible,false);
-for(const name of ["diagonal","twohand","overhead","thrust"]){
+for(const name of ["diagonal","twohand","overhead","thrust","halfthrust"]){
  const clip=require(root+name+"_clip.js"),plan=H.prepare(target,clip);
  assert.ok(plan.u>.26&&plan.u<.72&&plan.stop<plan.u&&plan.region);
- if(name==="thrust")assert.ok(plan.stop>.38&&plan.u<.49&&plan.region==="torso","lead foot plants before blocked/body contact");
+ if(clip.kind==="thrust")assert.ok(plan.stop>=.38&&plan.u<.49&&plan.region==="torso","lead foot plants before blocked/body contact");
  assert.equal(H.prepare(target,clip),plan,"cached contact plan");
  assert.equal(H.sweep(H.proxies(target,8),clip),null,"out of range cannot hit");
  assert.equal(H.hitAt(plan.shapes,clip,plan.stop),null,"clear stop");
  assert.equal(H.hitAt(plan.shapes,clip,plan.u).region,plan.region,"region from first contact");
- S.setHand(rig,name==="diagonal"?"L":"R");if(name!=="diagonal")S.extendGrip(rig,!!clip.compactGrip);
+ S.setHand(rig,name==="diagonal"?"L":"R");if(name!=="diagonal")S.extendGrip(rig,clip.compactGrip||false);
  const ends={},regions={};
  for(const [mode,outcome] of [["solid","Blocked"],["cut","Wounded"],["severe","Incapacitated"],["fatal","Fatal"]]){
   const duration=H.duration(plan,mode),contact=(mode==="solid"?plan.stop:plan.u)*clip.duration*1000,hold=(contact+24)/duration;
@@ -43,7 +43,9 @@ for(const name of ["diagonal","twohand","overhead","thrust"]){
    function floor(mesh){let y=Infinity;const attr=mesh.geometry.attributes.position;for(const i of new Set(mesh.geometry.index.array)){const v=V().fromBufferAttribute(attr,i);if(mesh.isSkinnedMesh)mesh.applyBoneTransform(i,v);y=Math.min(y,v.applyMatrix4(mesh.matrixWorld).y)}return y;}
    assert.ok(floor(target.model.mesh)>-.025&&floor(target.model.mesh)<.065,"fallen body is at ground level");
    const detached=[...target.parts.values()].filter(p=>p.mesh.visible);
-   assert.equal(detached.length,name==="thrust"?0:1);
+   const expectedPart=clip.kind!=="thrust"&&(plan.bone==="head"||/^(arm|elbow)[LR]$/.test(plan.bone));
+   assert.equal(detached.length,expectedPart?1:0);
+   if(name==="diagonal"||name==="twohand")assert.equal(detached.length,1,"accepted cut retains breakaway");
    if(detached.length){assert.equal(target.model.mesh.geometry.index.count+detached[0].mesh.geometry.index.count,target.model.original.index.count);assert.ok(detached[0].cap.visible);assert.ok(floor(detached[0].mesh)>-.005&&floor(detached[0].mesh)<.035,"detached mesh rests on ground");}
   }
   pose(plan,mode,hold);assert.equal(snapshot(),hit,"backward seek reconstructs the impact");

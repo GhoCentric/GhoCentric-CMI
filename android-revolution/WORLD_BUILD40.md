@@ -1,0 +1,8 @@
+# Build 40 — Animation Foundation V2: angled overhead and thrust variants
+
+- Animation Lab only. Preserve byte-identical accepted single-/two-hand diagonal and guard/walk tracks, infantry model, opponent reaction implementation, paired Combat Lab and campaign.
+- Block overhead as an oblique descending cut rather than forcing a vertical blade plane. Lead with the torso and guide the left elbow down during drive before contact; bake smoothed coupled sockets and measure actual joint changes and clearance.
+- Standard thrust: a distinct side chamber relative to the torso, blade alignment by the drive, forward whole-body motion and controlled withdrawal. Blade-assisted is a separate clip with its own ready pose and a second socket on the blade near the guard; no mid-clip grip transition.
+- Preserve articulated boot contact and lead-foot planting. A lateral elbow opening is allowed during the new chamber but bounded separately from the drive. These are project-specific animation tolerances, not universal anatomical limits.
+- Source duration 1.25 s overhead and 1.10 s for either thrust; impact hold/solid withdrawal can extend playback. Recompute contact from the baked blade and regenerate safe solid stops. Oblique overhead can now contact the torso rather than the head; reaction follows detected region, rather than forcing a breakaway.
+- Review front/side rendered infantry key poses offline and run deterministic bake, grip, motion, armor clearance, boot contact and lab regression checks. Key-pose review is not proof of smooth real-time playback: Android front/side motion, 1x/0.25x, contact, layout, FPS/p95 and heat remain device acceptance gates.

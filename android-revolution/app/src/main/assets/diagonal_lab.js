@@ -2,7 +2,7 @@
    Collision envelope and withdrawal are authored offline; campaign untouched. */
 (function(root,factory){
  if(typeof module==="object"&&module.exports)module.exports=factory;
- else {root.DiagonalLab=factory(root.THREE,root.SkeletalLab,root.DiagonalClip,root.CutTarget);root.TwoHandLab=factory(root.THREE,root.SkeletalLab,root.TwoHandClip,root.CutTarget);root.OverheadLab=factory(root.THREE,root.SkeletalLab,root.OverheadClip,root.CutTarget);root.ThrustLab=factory(root.THREE,root.SkeletalLab,root.ThrustClip,root.CutTarget);}
+ else {root.DiagonalLab=factory(root.THREE,root.SkeletalLab,root.DiagonalClip,root.CutTarget);root.TwoHandLab=factory(root.THREE,root.SkeletalLab,root.TwoHandClip,root.CutTarget);root.OverheadLab=factory(root.THREE,root.SkeletalLab,root.OverheadClip,root.CutTarget);root.ThrustLab=factory(root.THREE,root.SkeletalLab,root.ThrustClip,root.CutTarget);root.HalfThrustLab=factory(root.THREE,root.SkeletalLab,root.HalfThrustClip,root.CutTarget);}
 })(globalThis,function(T,S,clip,Cut){
 "use strict";
 Cut??=require("./cut_target.js")(T);

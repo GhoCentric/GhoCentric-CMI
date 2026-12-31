@@ -6,7 +6,7 @@ const dir=process.argv[2],timeline=process.argv.includes("--timeline");
 if(!dir)throw Error("Usage: node tools/preview_basic_attacks.cjs OUTPUT_DIR [--timeline]");
 fs.mkdirSync(dir,{recursive:true});
 const result=[];
-for(const name of ["overhead","thrust"]){
+for(const name of ["overhead","thrust","halfthrust"]){
  const clip=require(a+name+"_clip.js"),scene=new T.Scene(),r=S.create(scene),model=I.create(r,true);
  S.setHand(r,"R");I.setHand(model,"R");S.extendGrip(r,clip.compactGrip);
  const count=Math.round(48*clip.duration),phases=timeline?Array.from({length:count+1},(_,i)=>i/count):

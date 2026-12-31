@@ -68,7 +68,7 @@ try{
    check(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el,"lab control blocked "+id);
  }
  $("labLegacyModes").hidden=true;$("labSkeletalModes").hidden=false;$("labImpact").hidden=false;$("labTarget").hidden=false;
- for(const id of ["lab-idle","lab-step","lab-diagonal","lab-twohand","lab-skeletalOverhead","lab-skeletalThrust","labImpact","labTarget","labModel","labCompare","labSeek","labPrev","labNext","labPause","labClose","labHide"]){
+ for(const id of ["lab-idle","lab-step","lab-diagonal","lab-twohand","lab-skeletalOverhead","lab-skeletalThrust","lab-halfthrust","labImpact","labTarget","labModel","labCompare","labSeek","labPrev","labNext","labPause","labClose","labHide"]){
    const el=$(id),r=el.getBoundingClientRect();check(r.width>0&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight,"skeletal control clipped "+id);
    check(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el,"skeletal control blocked "+id);
  }

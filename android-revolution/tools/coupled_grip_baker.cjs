@@ -1,7 +1,7 @@
 // Shared offline two-socket solver. Runtime remains baked quaternion sampling.
 module.exports=function({T,S,r,data,sampleBody,weapon,options={}}){
 const B=r.bones,V=(...x)=>new T.Vector3(...x),Q=()=>new T.Quaternion(),clamp=T.MathUtils.clamp;
-const n=options.frames??210,duration=data.duration,spacing=data.gripSpacing;
+const n=options.frames??210,duration=data.duration,spacing=data.gripSpacing,leftOffset=data.secondarySocket??-spacing;
 const stats={reach:0,wrist:0,roll:0,elbow:180,grip:0};
 function armCandidate(side,h,blade,angle,palmRef,jointGuide){
  const origin=B["arm"+side].getWorldPosition(V()),chest=B.spine.getWorldQuaternion(Q());
@@ -20,7 +20,7 @@ function armCandidate(side,h,blade,angle,palmRef,jointGuide){
  const down=guide.clone().addScaledVector(axis,-guide.dot(axis));
  if(bend.length()<.005||down.length()<.005)return null;
  bend.normalize().addScaledVector(down.normalize(),.21).normalize();
- if(authored){
+ if(authored&&(!options.optimizeElbowPlane||(options.planeBlend??1)<.999)){
   const desired=B.spine.localToWorld(authored.clone()).sub(origin);desired.addScaledVector(axis,-desired.dot(axis));
   if(desired.lengthSq()<1e-8)return null;
   const weight=(side==="R"?options.rightElbowWeight:undefined)??options.elbowWeight??.85;
@@ -37,17 +37,45 @@ function armCandidate(side,h,blade,angle,palmRef,jointGuide){
    bend.applyAxisAngle(axis,proposed*(.35+.65*resistance));
   }else bend.lerp(desired,weight).normalize();
  }
- if(jointGuide&&authored&&options.smoothAuthoredElbow&&side==="L"){
+ if(jointGuide&&authored&&!options.optimizeElbowPlane&&options.smoothAuthoredElbow&&(side==="L"||options.smoothAuthoredRight)){
   const desired=B.spine.localToWorld(jointGuide.clone()).sub(origin);
   desired.addScaledVector(axis,-desired.dot(axis));
   if(desired.lengthSq()>1e-8){
    const turn=Math.atan2(axis.dot(bend.clone().cross(desired.normalize())),bend.dot(desired));
-   bend.applyAxisAngle(axis,turn*.82*options.elbowFilterWeight);
+   bend.applyAxisAngle(axis,turn*(side==="R"?(options.rightElbowFilterMix??.82):(options.leftElbowFilterMix??.82))*options.elbowFilterWeight);
   }
  }
  if(jointGuide&&!authored){
   const desired=jointGuide.clone().sub(origin);desired.addScaledVector(axis,-desired.dot(axis));
   if(desired.lengthSq()>1e-8)bend.lerp(desired.normalize(),.65).normalize();
+ }
+ if(options.optimizeElbowPlane){
+  // Offline solve the redundant elbow circle for each candidate wrist roll.
+  // Evaluate actual shoulder-local posture and forearm-to-palm angle together;
+  // this avoids selecting an inadmissible pole solely from a hand-roll heuristic.
+  const inverse=B.spine.matrixWorld.clone().invert(),desired=authored??V(side==="R"?.33:-.33,-.10,.20);
+  const sign=side==="R"?1:-1,center=origin.clone().addScaledVector(axis,a);
+  const radial=bend.clone(),tangent=axis.clone().cross(radial).normalize();
+  function planeCost(theta){
+   const radialPose=radial.clone().multiplyScalar(Math.cos(theta)).addScaledVector(tangent,Math.sin(theta));
+   const point=center.clone().addScaledVector(radialPose,height),local=point.clone().applyMatrix4(inverse);
+   const tilt=palm.angleTo(wrist.clone().sub(point)),high=Math.max(0,local.y-.135),out=Math.max(0,Math.abs(local.x)-.435);
+   const inside=Math.max(0,.16-sign*local.x)*Math.max(0,1-Math.abs(local.z)/.23);
+   return (options.wristCost??120)*tilt*tilt+160*local.distanceToSquared(desired)+6500*high*high+9500*out*out+10000*inside*inside+
+    (jointGuide?1600*local.distanceToSquared(jointGuide):0);
+  }
+  let best=0,bestCost=Infinity;
+  for(let k=-12;k<12;k++){const t=k*Math.PI/12,c=planeCost(t);if(c<bestCost){best=t;bestCost=c;}}
+  for(const step of [Math.PI/36,Math.PI/108,Math.PI/324,Math.PI/972,Math.PI/2916,Math.PI/8748]){const mid=best;for(let k=-2;k<=2;k++){const t=mid+k*step,c=planeCost(t);if(c<bestCost){best=t;bestCost=c;}}}
+  bend.copy(radial).applyAxisAngle(axis,best*(options.planeBlend??1));
+  if(jointGuide){
+   const desired=B.spine.localToWorld(jointGuide.clone()).sub(origin);
+   desired.addScaledVector(axis,-desired.dot(axis));
+   if(desired.lengthSq()>1e-8){
+    const turn=Math.atan2(axis.dot(bend.clone().cross(desired.normalize())),bend.dot(desired));
+    bend.applyAxisAngle(axis,turn*.88*(options.elbowFilterWeight??1));
+   }
+  }
  }
  const joint=origin.clone().addScaledVector(axis,a).addScaledVector(bend,height),u=joint.clone().sub(origin).normalize(),f=wrist.clone().sub(joint).normalize();
  const handQ=Q().setFromRotationMatrix(new T.Matrix4().makeBasis(blade.clone().cross(palm).normalize(),blade,palm));
@@ -64,8 +92,9 @@ function armCandidate(side,h,blade,angle,palmRef,jointGuide){
  const flat=V(0,0,1).applyAxisAngle(V(0,1,0),Math.PI*.23+65*Math.PI/180).applyQuaternion(handQ);
  const edgeCost=side==="R"&&options.edgeNormal?(options.edgeWeight??0)*(1-flat.dot(options.edgeNormal)**2):0;
  const posture=authored?localElbow.distanceToSquared(authored)*(options.postureCost??180):0;
- const highCost=options.limitElbowHeight?3500*Math.max(0,localElbow.y-.22)**2:0;
- const cost=highCost+posture+edgeCost+(options.wristCost??38)*tilt**2+1.8*(raw-roll)**2+(side==="R"?4:.8)*angle**2+250*intrusion**2+100*behind**2+60*high**2+120*wrong**2;
+ const highCost=options.limitElbowHeight?(options.elbowHeightCost??3500)*Math.max(0,localElbow.y-(options.elbowCeiling??.22))**2:0;
+ const outwardCost=options.elbowOutwardLimit?(options.elbowOutwardCost??2600)*Math.max(0,Math.abs(localElbow.x)-options.elbowOutwardLimit)**2:0;
+ const cost=outwardCost+highCost+posture+edgeCost+(options.wristCost??38)*tilt**2+1.8*(raw-roll)**2+(side==="R"?4:.8)*angle**2+250*intrusion**2+100*behind**2+60*high**2+120*wrong**2;
  return {angles:[angle],qs:[chest.clone().invert().multiply(upperQ),upperQ.clone().invert().multiply(lowerQ),lowerQ.clone().invert().multiply(handQ)],cost,tilt,roll,elbow:u.clone().negate().angleTo(f),d,h,wrist,joint,localElbow};
 }
 const capture=()=>[...B.pelvis.position.toArray(),...S.names.flatMap(name=>B[name].quaternion.toArray())].map(x=>Math.round(x*1e7)/1e7);
@@ -75,7 +104,7 @@ const sides=["R","L"],poses=Array.from({length:n+1},(_,i)=>weapon(i/n)),layers={
 for(let i=0;i<=n;i++){
  sampleBody(i/n);const h=poses[i].h,blade=poses[i].blade;
  for(const side of sides){
-  const center=h.clone().addScaledVector(blade,side==="L"?-spacing:0),opts=[];
+  const center=h.clone().addScaledVector(blade,side==="L"?leftOffset:0),opts=[];
   for(let k=options.fullRoll?-60:side==="R"?-30:0;k<(options.fullRoll?60:side==="R"?1:51);k++){const c=armCandidate(side,center,blade,k*Math.PI/60,poses[i].palm);if(c)opts.push(c);}
   if(options.guardRolls&&(i===0||i===n)){
    const c=armCandidate(side,center,blade,options.guardRolls[side],poses[i].palm);
@@ -117,16 +146,17 @@ const rightElbows=poses.map((pose,i)=>{
  sampleBody(i/n);
  const c=armCandidate("R",pose.h,pose.blade,tracks.R[i],pose.palm);
  if(!c)throw Error("Smoothed grip unreachable R "+i+" "+JSON.stringify({h:pose.h.toArray(),blade:pose.blade.toArray(),palm:pose.palm.toArray(),angle:tracks.R[i],shoulder:B.armR.getWorldPosition(V()).toArray()}));
- return c.joint;
+ return (options.smoothAuthoredRight||options.optimizeElbowPlane)?c.localElbow:c.joint;
 });
 const elbowGuides=rightElbows.map((p,i)=>{
  const v=V(0,0,0);let w=0;
- for(let j=-12;j<=12;j++){const weight=Math.exp(-.5*(j/4)**2);v.addScaledVector(rightElbows[(i+j+n)%n],weight);w+=weight;}
+ const radius=options.smoothAuthoredRight?22:12,sigma=options.smoothAuthoredRight?8:4;
+ for(let j=-radius;j<=radius;j++){const weight=Math.exp(-.5*(j/sigma)**2);v.addScaledVector(rightElbows[(i+j+n)%n],weight);w+=weight;}
  return v.divideScalar(w);
 });
-const leftElbowGuides=options.smoothAuthoredElbow?poses.map((pose,i)=>{
+const leftElbowGuides=(options.smoothAuthoredElbow||options.optimizeElbowPlane)?poses.map((pose,i)=>{
  sampleBody(i/n);
- const c=armCandidate("L",pose.h.clone().addScaledVector(pose.blade,-spacing),pose.blade,tracks.L[i],pose.palm);
+ const c=armCandidate("L",pose.h.clone().addScaledVector(pose.blade,leftOffset),pose.blade,tracks.L[i],pose.palm);
  if(!c)throw Error("Unreachable authored left elbow "+i);
  return c.localElbow;
 }):null;
@@ -139,7 +169,7 @@ let maxJump=0;
 for(let i=0;i<=n;i++){
  sampleBody(i/n);const h=poses[i].h,blade=poses[i].blade,err=[];
  for(const side of sides){
-  const center=h.clone().addScaledVector(blade,side==="L"?-spacing:0),c=armCandidate(side,center,blade,tracks[side][i],poses[i].palm,side==="R"?elbowGuides[i]:leftFiltered?.[i]);if(!c)throw Error("Smoothed grip unreachable "+side+" "+i);
+  const center=h.clone().addScaledVector(blade,side==="L"?leftOffset:0),c=armCandidate(side,center,blade,tracks[side][i],poses[i].palm,side==="R"?elbowGuides[i]:leftFiltered?.[i]);if(!c)throw Error("Smoothed grip unreachable "+side+" "+i);
   ["arm","elbow","hand"].forEach((prefix,k)=>B[prefix+side].quaternion.copy(c.qs[k]));r.root.updateMatrixWorld(true);
   const tilt=c.tilt*180/Math.PI;err.push([tilt,tracks[side][i]*180/Math.PI]);stats.wrist=Math.max(stats.wrist,tilt);stats.roll=Math.max(stats.roll,Math.abs(c.roll)*180/Math.PI);stats.elbow=Math.min(stats.elbow,c.elbow*180/Math.PI);stats.reach=Math.max(stats.reach,c.d);stats.grip=Math.max(stats.grip,B["hand"+side].localToWorld(V(0,0,.055)).distanceTo(center));
  }
@@ -149,7 +179,7 @@ for(let i=0;i<=n;i++){
 }
 console.log("POSE",stats,"MAX_JUMP",maxJump);
 data.frames[n]=data.frames[0].slice();
-S.extendGrip(r,!!options.compactGrip);S.setHand(r,"R");
+S.extendGrip(r,options.compactGrip||false);S.setHand(r,"R");
 const swordPoints=()=>[...r.sword.localToWorld(V(0,.085,0)).toArray(),...r.sword.localToWorld(V(0,.93,0)).toArray()].map(x=>Math.round(x*1e6)/1e6);
 data.blade=data.frames.map((row,i)=>{S.sampleClip(r,data,i/n);return swordPoints()});
 const segmentHits=(a,b,p,pad=0)=>{
@@ -163,7 +193,7 @@ console.log("CONTACT",hits.map(i=>i/n));
 if(!hits.length||hits[0]/n<(options.contactMin??.40)||hits.at(-1)/n>(options.contactMax??.59)||hits.some((i,j)=>j&&i!==hits[j-1]+1))throw Error("Unexpected pad intersection");
 data.contact=[hits[0]/n,hits.at(-1)/n];
 const parts=[{...data.target,radius:Math.max(.145,data.target.radius)},{y:(data.target.y+data.target.height/2+.11)/2,z:data.target.z,radius:Math.hypot(.055,.055),height:data.target.y+data.target.height/2-.11},{y:.055,z:data.target.z,radius:Math.hypot(.24,.245),height:.11}];
-const segments=[[[0,.085,0],[0,.93,0],.044],[[-.115,.068,0],[.115,.068,0],.029],[[0,options.compactGrip?-.190:-.255,0],[0,.068,0],.037],[[0,options.compactGrip?-.215:-.28,0],[0,options.compactGrip?-.215:-.28,0],.047]];
+const segments=[[[0,.085,0],[0,.93,0],.044],[[-.115,.068,0],[.115,.068,0],.029],[[0,options.compactGrip==="blade"?-.08:options.compactGrip?-.190:-.255,0],[0,.068,0],.037],[[0,options.compactGrip==="blade"?-.105:options.compactGrip?-.215:-.28,0],[0,options.compactGrip==="blade"?-.105:options.compactGrip?-.215:-.28,0],.047]];
 function solidHit(){return segments.some(([a,b,pad])=>{const A=r.sword.localToWorld(V(...a)),B=r.sword.localToWorld(V(...b));return parts.some(p=>segmentHits(A,B,p,pad))})}
 const scan=1920,at=u=>{S.sampleClip(r,data,u);return solidHit()};
 let first=-1;for(let i=0;i<=scan;i++)if(at(i/scan)){first=i;break}

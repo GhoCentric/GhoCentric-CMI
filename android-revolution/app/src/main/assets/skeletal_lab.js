@@ -62,7 +62,7 @@ function setHand(rig,side){
 function extendGrip(rig,compact=false){
  if(rig.longGrip&&rig.compactGrip===compact)return;
  const [handle,pommel]=rig.sword.children;
- handle.scale.y=compact?.235:.30;handle.position.y=compact?-.0725:-.105; pommel.position.y=compact?-.215:-.28;
+ handle.scale.y=compact==="blade"?.125:compact?.235:.30;handle.position.y=compact==="blade"?-.0175:compact?-.0725:-.105; pommel.position.y=compact==="blade"?-.105:compact?-.215:-.28;
  rig.compactGrip=compact;
  rig.longGrip=true;
 }
