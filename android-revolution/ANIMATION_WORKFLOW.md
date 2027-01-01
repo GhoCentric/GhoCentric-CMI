@@ -1,7 +1,7 @@
 # Ghost Revolution — Animation quality workflow
 
 Adopted in Build 42 for original game animations. The approved diagonal,
-two-handed diagonal, guard and walking are protected baselines. A new pose
+two-handed diagonal, overhead, standard thrust, guard and walking are protected baselines (Build 42 device acceptance). A new pose
 must not change those assets without explicit review.
 
 ## Reference and blocking — before baking
@@ -12,7 +12,7 @@ must not change those assets without explicit review.
    reference links, the decisions taken and deviations. Only use a licensed
    motion asset if its actual license permits this project.
 2. Block the key poses with the actual game skeleton, armor and weapon.
-   Inspect a front and side view; add a three-quarter view on device. Check
+   Inspect front, side and rear views; add a three-quarter view on device. Define direction from the character’s own view (+Z forward; rear-screen right is -X). Verify blade-first contact and hilt follow-through separately. Check
    the whole body and weapon silhouette, not just the position of the hands.
    A pose that reads poorly must be reworked even if numeric constraints pass.
 3. Inspect the joint/socket geometry, then interpolate. Solve both grip
@@ -62,3 +62,5 @@ to checking motion. Run the full CI gates and review motion on the phone.
 
 These are qualitative animation references. Rig-specific values are original
 authoring parameters, not measured biomechanics or universal angle limits.
+
+- For Honor, [2024 Warden follow-up showcase](https://www.reddit.com/r/forhonor/comments/1c78lq1/), and [Ubisoft release notes 2.51.0](https://www.ubisoft.com/fr-fr/game/for-honor/news-updates/1OPoKzj6XD6FuzNQAFPWOu/patch-notes-2510-for-honor): visual reference for whole-body commitment, distinct grips and readability only; no proprietary poses, tracks, meshes or timing are imported.

@@ -186,7 +186,8 @@ const leftElbowGuides=(options.smoothAuthoredElbow||options.optimizeElbowPlane)?
 }):null;
 const leftFiltered=leftElbowGuides?.map((p,i)=>{
  const v=V(0,0,0);let total=0;
- for(let j=-20;j<=20;j++){const weight=Math.exp(-.5*(j/7)**2);v.addScaledVector(leftElbowGuides[(i+j+n)%n],weight);total+=weight;}
+ const radius=options.leftElbowRadius??20,sigma=options.leftElbowSigma??7;
+ for(let j=-radius;j<=radius;j++){const weight=Math.exp(-.5*(j/sigma)**2);v.addScaledVector(leftElbowGuides[(i+j+n)%n],weight);total+=weight;}
  return v.divideScalar(total);
 });
 let maxJump=0,peak=null;
@@ -224,7 +225,7 @@ const scan=1920,at=u=>{S.sampleClip(r,data,u);return solidHit()};
 let first=-1;for(let i=0;i<=scan;i++)if(at(i/scan)){first=i;break}
 if(first<(options.contactMin??.38)*scan-.02*scan||first>(options.contactMax??.59)*scan)throw Error("Unexpected solid contact "+first);
 let safe=(first-1)/scan,hit=first/scan;for(let i=0;i<24;i++){const mid=(safe+hit)/2;if(at(mid))hit=mid;else safe=mid}
-const stop=safe-.0015/duration;
+const stop=safe-(options.solidStopLead??.0015)/duration;
 if(at(stop))throw Error("Unsafe solid stop");
 const smooth=x=>x*x*(3-2*x),withdrawal={duration:1.0,beats:[[0,"Absorb and withdraw"],[.36,"Return to guard"],[.98,"Guard"]],frames:[]};
 // Reverse the known clear approach using a smooth, time-scaled withdrawal.

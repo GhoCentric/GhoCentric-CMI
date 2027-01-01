@@ -72,7 +72,7 @@ for clip in clips:
         for obj, points in zip(objects, frame["points"]):
             obj.data.vertices.foreach_set("co", [x for v in points for x in cv(v)])
             obj.data.update()
-        for view, location in [("front", (0, -6, 1.65)), ("side", (-6, -.65, 1.65))]:
+        for view, location in [("front", (0, -6, 1.65)), ("side", (-6, -.65, 1.65)), ("rear", (0, 6, 1.65))]:
             cam.location = location
             cam.rotation_euler = (Vector((0, -.20, 1.03)) - cam.location).to_track_quat("-Z", "Y").to_euler()
             scene.render.filepath = str(root / f'{clip["name"]}_{view}_{i:03}.png')

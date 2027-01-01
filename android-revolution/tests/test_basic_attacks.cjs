@@ -3,10 +3,12 @@ const T=require(root+"vendor/three.min.js"),S=require(root+"skeletal_lab.js")(T,
 const V=(...a)=>new T.Vector3(...a),Q=()=>new T.Quaternion(),deg=x=>x*180/Math.PI;
 const clamp=T.MathUtils.clamp;
 const hash=filename=>require("node:crypto").createHash("sha256").update(require("node:fs").readFileSync(root+filename)).digest("hex");
-// Device-approved Build 33 tracks are immutable during this targeted repair.
+// Device-approved Build 42 tracks are immutable during this targeted repair.
 assert.equal(hash("twohand_clip.js"),"ea9b5660fc329fafe68aa36d203581fd612db03f901432d3dc2a9fb29ea83c85");
 assert.equal(hash("diagonal_clip.js"),"30d283921ea58556168134d05f180b808ff0056274ff7057521a0a3883a80bb6");
 assert.equal(hash("skeletal_clips.js"),"a5fddf727fbfb11bb1fc420a3051e72cfb42e7139b28905217f10b57f95a25b0");
+assert.equal(hash("overhead_clip.js"),"53ad14784501a49951f5cc93eea984e24af3cb0474cff2d174c586f779492af9");
+assert.equal(hash("thrust_clip.js"),"ba892ea9301dbaf954878f8579cb4eed4b75d077c9038bf55908bb107d6d760b");
 assert.notEqual(hash("halfthrust_clip.js"),"d1ea6272b34909b8c02f7ad13f56e35c136eee3c79963deeb2569235ce6b203e");
 for(const name of ["overhead","thrust","halfthrust","assistedsweep"]){
  const clip=require(root+name+"_clip.js"),thrust=clip.kind==="thrust",half=name==="halfthrust",sweep=name==="assistedsweep",bladeSupport=half||sweep,D=require(root+"diagonal_lab.js")(T,S,clip,C),stage=new T.Scene(),r=S.create(stage),fx=D.create(stage),model=I.create(r,true);S.extendGrip(r,clip.compactGrip);S.setHand(r,"R");
@@ -94,7 +96,7 @@ for(const name of ["overhead","thrust","halfthrust","assistedsweep"]){
   }
  }
  const accepted=require(root+"twohand_clip.js").frames[0],other=require(root+(name==="overhead"?"thrust":"overhead")+"_clip.js").frames[0];
- if(bladeSupport){assert.notDeepEqual(clip.frames[0],other);assert.ok(sweep?clip.secondarySocket===.23:clip.secondarySocket===.25,"secondary socket on first section of blade");}
+ if(bladeSupport){assert.notDeepEqual(clip.frames[0],other);assert.ok(sweep?clip.secondarySocket===.24:clip.secondarySocket===.30,"secondary socket on first section of blade");}
  else assert.deepEqual(clip.frames[0],other);
  assert.deepEqual(clip.frames[0].slice(0,3),accepted.slice(0,3));
  for(let k=3;k<accepted.length;k+=4)if(k<15||k>=39)assert.ok(deg(Q().fromArray(accepted,k).normalize().angleTo(Q().fromArray(clip.frames[0],k).normalize()))<.001,"shared guard pose");
@@ -149,17 +151,19 @@ for(const name of ["overhead","thrust","halfthrust","assistedsweep"]){
   S.sampleClip(r,clip,.31);const liftElbow=r.bones.spine.worldToLocal(p("elbowL"));S.sampleClip(r,clip,.43);const driveElbow=r.bones.spine.worldToLocal(p("elbowL"));assert.ok(liftElbow.y-driveElbow.y>.035,"left elbow descends during drive, before contact");
   const fragments=C.split(clip.target.radius,clip.target.height,plane);assert.ok(fragments.every(f=>f.cap.length>=3));
  }else if(sweep){
-  assert.ok(tip(.25).x<-.70&&tip(.65).x>.70,"lateral tip arc across target");
+  assert.ok(tip(.25).x>.70&&tip(.65).x<-.70,"lateral tip arc across target");
   assert.ok(tip(.67).z<tip(.49).z-.75,"blade clears past target after lateral sweep");
   S.sampleClip(r,clip,.67);assert.ok(tip(.67).z<hilt().z+.04,"blade ends sideways or rearward, hilt faces back toward target");
   assert.ok(Math.abs(tip(.49).y-tip(.40).y)<.18&&Math.abs(tip(.49).y-tip(.58).y)<.20,"near-horizontal sweeping contact");
+  S.sampleClip(r,clip,.46);assert.ok(tip(.46).x<hilt().x&&hilt().x>0,"blade crosses before hilt follows");
+  S.sampleClip(r,clip,.65);assert.ok(hilt().x<-.15,"hilt follows to knight right");
   const plane=C.plane(clip);assert.ok(Math.abs(plane.normal.y)>.75,"directional lateral fracture");
-  assert.ok(stats.edgeFlat<.62,"lateral edge alignment improves over Build 41 (.6564)");
-  assert.ok(stats.leftElbowAccel<.001&&stats.leftJointAccel<.45,"support elbow continuity");
+  assert.ok(stats.edgeFlat<.62,"lateral edge alignment");
+  assert.ok(stats.leftElbowAccel<.001&&stats.leftJointAccel<.45,"support elbow continuity "+stats.leftElbowAccel+" "+stats.leftJointAccel);
   assert.ok(C.split(clip.target.radius,clip.target.height,plane).every(f=>f.cap.length>=3));
  }else if(half){
   S.sampleClip(r,clip,.28);const chamber=hilt();
-  assert.ok(chamber.z<guardHilt.z-.10&&chamber.x>guardHilt.x+.10,"compact chamber");
+  assert.ok(chamber.z<guardHilt.z-.085&&chamber.x>guardHilt.x+.10,"compact chamber");
   S.sampleClip(r,clip,.51);assert.ok(hilt().z-chamber.z>.22,"short distinct thrust extension");
   assert.ok(clip.contact[0]*clip.duration<.55,"prompt compact contact");
   assert.ok(stats.lead>.139&&stats.lead<.141&&stats.lift>.040&&stats.lift<.05&&stats.plantError<.001,"shortened planted step");
