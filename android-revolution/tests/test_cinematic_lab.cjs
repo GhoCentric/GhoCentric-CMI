@@ -19,9 +19,14 @@ at("sweepFinish",.32);assert.ok(c.sword.position.x<-.15&&axis().x<-.7,"physical 
 const initialH=c.sword.position.x;at("sweepFinish",.53);assert.ok(c.sword.position.x>initialH&&axis().x<-.65,"hilt leads before blade swings across");
 let f=at("sweepFinish",.75);assert.equal(f.outcome,"Wounded");assert.ok(torsoHit(),"actual first contact intersects torso");
 at("sweepFinish",1.10);assert.ok(axis().x>.9&&c.sword.position.x>.1,"physical left finish before thrust");
-f=at("sweepFinish",1.46);assert.equal(f.outcome,"Fatal");assert.ok(torsoHit());assert.ok(tipLocal().z<-.16,"second contact passes the rear surface of the lab opponent");
+f=at("sweepFinish",1.46);assert.equal(f.outcome,"Wounded");assert.ok(torsoHit());assert.ok(tipLocal().z<-.16,"second contact passes the rear surface of the lab opponent");
 assert.ok(socket("L").distanceTo(c.sword.position)<.015);
 assert.ok(socket("R").distanceTo(c.sword.localToWorld(V(0,.18,0)))<.015);
+const heldSword=c.sword.position.clone(),heldTarget=c.target.rig.bones.spine.getWorldPosition(V());
+for(let t=1.47;t<1.66;t+=1/60){const held=at("sweepFinish",t);assert.ok(held.holding&&torsoHit());assert.ok(c.sword.position.distanceTo(heldSword)<1e-7);assert.ok(c.target.rig.bones.spine.getWorldPosition(V()).distanceTo(heldTarget)<1e-7);}
+f=at("sweepFinish",2.10);assert.equal(f.outcome,"Wounded");assert.ok(!torsoHit(),"clear before collapse");
+assert.ok(c.target.rig.bones.spine.getWorldPosition(V()).y>.70);
+f=at("sweepFinish",3.35);assert.equal(f.outcome,"Fatal");assert.ok(c.target.rig.bones.spine.getWorldPosition(V()).y<.32);
 at("swordThrow",.58);assert.ok(socket("R").distanceTo(c.sword.localToWorld(V(0,.423,0)))<.005,"original blade grip socket");
 assert.equal(at("swordThrow",.99).owner,"flight");
 assert.ok(torsoHit()===null);
@@ -35,16 +40,38 @@ const sole=c.rig.bones.footL.localToWorld(V(0,-.075,0)),chest=c.target.rig.bones
 assert.ok(sole.distanceTo(chest)<.09,"braced sole contacts target surface");
 assert.equal(at("swordThrow",4.70).owner,"hand");assert.equal(at("swordThrow",5.10).owner,"hand");assert.ok(tipLocal().z>.22,"blade withdrawn");
 at("swordThrow",6.50);assert.ok(axis().y<-.25&&axis().x>.80);assert.ok(!torsoHit(),"recovered sword clear");
+// Ground clearance is measured from actual skinned vertices rather than a
+// procedural IK residual for a captured pose.
+const capture=require(a+"captured_motion.js");
+assert.equal(require("node:crypto").createHash("sha256").update(JSON.stringify(capture.walk.frames)).digest("hex"),"88fd365ff3e46557e4cdece3b202e59a5c6d1deac015a56ec3e83fe28221f76b");
+const mesh=c.model.mesh,attr=mesh.geometry.attributes.position;
+function bottom(){
+ let y=Infinity;for(let i=0;i<attr.count;i++){const v=V().fromBufferAttribute(attr,i);mesh.applyBoneTransform(i,v);y=Math.min(y,v.applyMatrix4(mesh.matrixWorld).y)}return y;
+}
+let low=Infinity,high=-Infinity,approachFrames=0;
+for(let i=0;i<capture.walk.frames.length;i++){
+ const f=C.sample(c,"walkCapture",i/(capture.walk.frames.length-1));
+ assert.ok(f.captured&&!c.sword.visible&&!c.target.rig.root.visible);
+ const y=bottom();low=Math.min(low,y);high=Math.max(high,y);
+}
+assert.ok(low>-.025&&high<.025,"approved walk ground envelope "+low+" "+high);
+assert.ok(Math.abs(c.rig.bones.pelvis.position.z-2.939202)<.000001);
+for(let i=0;i<156;i++){
+ const f=at("swordThrow",i/24);
+ if(f.captured){approachFrames++;assert.ok(Math.abs(bottom())<.04,"captured approach foot-ground envelope");}
+}
+assert.ok(approachFrames>=30,"captured walk is actually used during approach");
+console.log("CAPTURED_WALK=PASS",capture.walk.frames.length,"frames, ground range",low,high,"approach samples",approachFrames);
 function witness(){
  const r=c.rig,other=c.target.rig;
  return [...c.sword.position.toArray(),...c.sword.quaternion.toArray(),...r.bones.pelvis.position.toArray(),...other.root.position.toArray(),...other.bones.pelvis.position.toArray(),
  ...S.names.flatMap(n=>[...r.bones[n].quaternion.toArray(),...other.bones[n].quaternion.toArray()])];
 }
-for(const mode of ["rest","sweepFinish","swordThrow"]){
+for(const mode of ["rest","walkCapture","sweepFinish","swordThrow"]){
  const frames=Math.ceil(C.duration(mode)*.06),snapshots=[];let prev=null,worst=0,reach=0,feet=0;
  for(let i=0;i<=frames;i++){
   const f=C.sample(c,mode,i/frames),ws=witness(),qs=S.names.map(n=>c.rig.bones[n].quaternion.clone());
-  assert.ok(ws.every(Number.isFinite));assert.ok(f.gripError<.026,mode+" reachable grip at "+i);assert.ok(f.footError<.002,mode+" planted foot at "+i);
+  assert.ok(ws.every(Number.isFinite));assert.ok(f.gripError<.026,mode+" reachable grip at "+i);if(!f.captured)assert.ok(f.footError<.002,mode+" authored foot at "+i);
   assert.ok(Math.abs(c.sword.localToWorld(V(0,.085,0)).distanceTo(c.sword.localToWorld(V(0,.93,0)))-.845)<1e-7);
   if(prev)qs.forEach((q,k)=>worst=Math.max(worst,q.angleTo(prev[k])*180/Math.PI));
   prev=qs;reach=Math.max(reach,f.gripError);feet=Math.max(feet,f.footError);snapshots.push(ws);
@@ -54,4 +81,4 @@ for(const mode of ["rest","sweepFinish","swordThrow"]){
  console.log("CINEMATIC_TIMELINE=PASS",mode,"60Hz samples",frames+1,"max joint step",worst.toFixed(2),"max socket residual",reach.toFixed(4),"sole residual",feet.toFixed(6));
 }
 C.hide(c);assert.equal(c.group.visible,false);assert.equal(c.rig.helper.visible,false);
-console.log("CINEMATIC_LAB=PASS right-side sweep, two contact events, embedded sword, brace/retrieve, resting loop and deterministic seek");
+console.log("CINEMATIC_LAB=PASS right-side sweep, two contact events, embedded sword, brace/retrieve, resting loop, captured walk and deterministic seek");

@@ -23,9 +23,9 @@ scene.view_settings.view_transform="Standard"
 camdata=bpy.data.cameras.new("Review")
 camdata.type="ORTHO"
 mode=data["mode"]
-camdata.ortho_scale=3.65 if mode=="rest" else 4.8 if mode=="sweepFinish" else 5.6
+camdata.ortho_scale=3.65 if mode=="rest" else 5.0 if mode=="walkCapture" else 4.8 if mode=="sweepFinish" else 5.6
 cam=bpy.data.objects.new("Review",camdata);scene.collection.objects.link(cam);scene.camera=cam
-z=.15 if mode=="rest" else .82 if mode=="sweepFinish" else 1.54
+z=.15 if mode=="rest" else 1.47 if mode=="walkCapture" else .82 if mode=="sweepFinish" else 1.54
 angle=(2.2,-4.5,2.0) if mode=="rest" else (-5,-1.45,2.2)
 cam.location=Vector((angle[0],angle[1]-z,angle[2]))
 cam.rotation_euler=(Vector((0,-z,.77))-cam.location).to_track_quat("-Z","Y").to_euler()

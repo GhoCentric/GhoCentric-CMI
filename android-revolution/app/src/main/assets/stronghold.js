@@ -901,8 +901,8 @@ function renderLab(t){
    lab.region=frame.region??null;lab.outcome=frame.outcome??null;lab.weaponOwner=frame.owner??null;
    lab.event=frame.holding?"impact hold":frame.contact?"target window":null;
    // Retain the full practice-target framing and the approved guard/step camera.
-   const cut=labMode==="slash",centerY=special?.77:labMode==="overhead"?1.25:diagonal?1.10:cut?.85:.35,centerZ=special?(labMode==="swordThrow"?1.54:labMode==="sweepFinish"?.82:.18):diagonal?(lab.plan?.z??.5)*.45:.46;
-   const aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight),cam=lab.cam,half=(special?(labMode==="swordThrow"?Math.max(1.42,2.25/aspect):labMode==="sweepFinish"?Math.max(1.33,1.90/aspect):1.13):diagonal?Math.max(lab.plan?1.80:labMode==="overhead"?1.57:1.43,1.50/aspect):cut?1.57:1.50)/labZoom;
+   const cut=labMode==="slash",centerY=special?.77:labMode==="overhead"?1.25:diagonal?1.10:cut?.85:.35,centerZ=special?(labMode==="walkCapture"?1.47:labMode==="swordThrow"?1.54:labMode==="sweepFinish"?.82:.18):diagonal?(lab.plan?.z??.5)*.45:.46;
+   const aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight),cam=lab.cam,half=(special?(labMode==="walkCapture"?Math.max(1.23,1.80/aspect):labMode==="swordThrow"?Math.max(1.42,2.25/aspect):labMode==="sweepFinish"?Math.max(1.33,1.90/aspect):1.13):diagonal?Math.max(lab.plan?1.80:labMode==="overhead"?1.57:1.43,1.50/aspect):cut?1.57:1.50)/labZoom;
    cam.left=-half*aspect;cam.right=-cam.left;cam.top=half;cam.bottom=-half;
    cam.position.set(5*Math.cos(labAngle)*Math.cos(labTilt),centerY+5*Math.sin(labTilt),centerZ+5*Math.sin(labAngle)*Math.cos(labTilt));cam.lookAt(0,centerY,centerZ);cam.updateProjectionMatrix();
    if(elapsed>0){lab.frameTimes.push(elapsed);if(lab.frameTimes.length>90)lab.frameTimes.shift()}
@@ -934,7 +934,7 @@ function openLab(skeletal=false){if(!dev||raidActive||busy||lab)return;clearSele
 closeLab=()=>{if(!lab)return false;if(lab.skeletal){$("worldHeader").hidden=lab.headerHidden;$("objective").hidden=lab.objectiveHidden;$("perfHud").hidden=lab.perfHidden;}lab=null;pointers.clear();$("dev").disabled=false;$("labPanel").hidden=true;$("labRestore").hidden=true;$("baseActions").hidden=false;frameGate.reset();return true;};
 $("openLab").onclick=()=>openLab(false);$("openSkeletal").onclick=()=>openLab(true);$("labClose").onclick=()=>closeLab();
 for(const mode of Motion.labModes)$("lab-"+mode).onclick=()=>{if(!lab||lab.skeletal)return;labMode=mode;labReset();labPaused=false;labPlayLabel();};
-for(const [id,mode] of [["lab-rest","rest"],["lab-sweepFinish","sweepFinish"],["lab-swordThrow","swordThrow"],["lab-idle","idle"],["lab-step","step"],["lab-skeletalSlash","slash"],["lab-diagonal","diagonal"],["lab-twohand","twohand"],["lab-skeletalOverhead","overhead"],["lab-skeletalThrust","thrust"],["lab-halfthrust","halfthrust"],["lab-assistedsweep","assistedsweep"]])$(id).onclick=()=>{if(!lab?.skeletal)return;
+for(const [id,mode] of [["lab-rest","rest"],["lab-walkCapture","walkCapture"],["lab-sweepFinish","sweepFinish"],["lab-swordThrow","swordThrow"],["lab-idle","idle"],["lab-step","step"],["lab-skeletalSlash","slash"],["lab-diagonal","diagonal"],["lab-twohand","twohand"],["lab-skeletalOverhead","overhead"],["lab-skeletalThrust","thrust"],["lab-halfthrust","halfthrust"],["lab-assistedsweep","assistedsweep"]])$(id).onclick=()=>{if(!lab?.skeletal)return;
  const special=CinematicLab.has(mode),diagonal=!!swingLab(mode),wasDiagonal=!!swingLab(labMode)||CinematicLab.has(labMode);labMode=mode;selectLabRig(diagonal&&mode!=="diagonal");
  if(special)activateCinematic();
  Skeletal.setHand(lab.soldier,mode==="diagonal"?"L":"R");Infantry.setHand(lab.infantry,mode==="diagonal"?"L":"R");

@@ -2,15 +2,50 @@
    the seek time; the weapon is one rigid mesh, independent of both actors.
    +Z forward, physical right = -X (the legacy rig calls that bone L). */
 (function(root,factory){
- if(typeof module==="object"&&module.exports)module.exports=factory;
- else root.CinematicLab=factory(root.THREE,root.Swordplay,root.SkeletalLab,root.InfantryModel,root.HumanoidTarget);
-})(globalThis,function(T,M,S,I,H){
+ if(typeof module==="object"&&module.exports)module.exports=(...args)=>factory(...args,require("./captured_motion.js"));
+ else root.CinematicLab=factory(root.THREE,root.Swordplay,root.SkeletalLab,root.InfantryModel,root.HumanoidTarget,root.CapturedMotion);
+})(globalThis,function(T,M,S,I,H,D){
 "use strict";
 const V=(...a)=>new T.Vector3(...a),Q=()=>new T.Quaternion(),clamp=T.MathUtils.clamp;
 const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
 const rot=(x=0,y=0,z=0)=>Q().setFromEuler(new T.Euler(x,y,z,"YXZ"));
 const lerp=(a,b,t)=>a+(b-a)*t;
-const modes={rest:2.8,sweepFinish:2.65,swordThrow:6.50};
+const HOLD=.20,HOLD_AT=1.46,COLLAPSE=2.15;
+const modes={rest:2.8,walkCapture:D.walk.duration,sweepFinish:2.65+HOLD+.50,swordThrow:6.50};
+const walkClip={...D.walk,beats:[[0,"Captured walk"]]};
+function captureAt(clip,u){
+ const x=clamp(u,0,1)*(clip.frames.length-1),i=Math.floor(x),j=Math.min(i+1,clip.frames.length-1),w=x-i;
+ const a=clip.frames[i],b=clip.frames[j];
+ return {p:V(...a.slice(0,3)).lerp(V(...b.slice(0,3)),w),q:S.names.map((_,k)=>Q().fromArray(a,3+k*4).normalize().slerp(Q().fromArray(b,3+k*4).normalize(),w))};
+}
+const liftNeutral=captureAt(D.lift,0);
+function liftedBody(r,layer){
+ if(!layer||!layer.weight)return;
+ const pose=captureAt(D.lift,layer.u);
+ for(let i=0;i<2;i++){
+  const b=r.bones[S.names[i]],delta=liftNeutral.q[i].clone().invert().multiply(pose.q[i]);
+  b.quaternion.multiply(Q().slerp(delta,layer.weight)).normalize();
+ }
+}
+function captureWalk(c,t){
+ const r=c.rig;r.root.position.set(0,0,0);r.root.quaternion.identity();
+ S.sampleClip(r,walkClip,t/modes.walkCapture);finish(r);H.hide(c.target);c.sword.visible=false;c.sword.position.set(0,0,0);c.sword.quaternion.identity();
+ return {phase:"Captured walk",owner:null,gripError:0,footError:0,captured:true};
+}
+function approachCapture(r,t){
+ const start=1.38,end=3.15;
+ if(t<=start||t>=end)return 0;
+ const w=ease((t-start)/.30)*(1-ease((t-(end-.35))/.35));
+ const u=(t-start)/(end-start),span=42/(D.walk.frames.length-1),pose=captureAt(D.walk,u*span);
+ const final=captureAt(D.walk,span).p,base=captureAt(D.walk,0).p;
+ const path=V(.54-.02,0,1.96-.20),yaw=Math.atan2(path.x,path.z)-Math.atan2(final.x-base.x,final.z-base.z);
+ const turn=rot(0,yaw,0),scale=path.length()/Math.hypot(final.x-base.x,final.z-base.z);
+ const p=pose.p.clone().sub(base);p.x*=scale;p.z*=scale;p.applyQuaternion(turn).add(V(.02,base.y,.20));
+ r.bones.pelvis.position.lerp(p,w);
+ pose.q[0].premultiply(turn);
+ S.names.forEach((n,i)=>r.bones[n].quaternion.slerp(pose.q[i],w));
+ return w;
+}
 function has(mode){return Object.hasOwn(modes,mode)}
 function duration(mode){return modes[mode]*1000}
 function between(keys,t){
@@ -64,9 +99,9 @@ function free(r,side,relative){
  const goal=r.bones.pelvis.position.clone().add(V(...relative));
  return arm(r,side,goal,V(0,1,0),V(side==="L"?-.9:.9,-.35,-.2),false);
 }
-function actor(r,pos,hip,chest,feet,yaws=[0,0],rolls=[0,0]){
+function actor(r,pos,hip,chest,feet,yaws=[0,0],rolls=[0,0],layer=null){
  const B=r.bones;r.root.position.set(0,0,0);r.root.quaternion.identity();
- B.pelvis.position.copy(pos);B.pelvis.quaternion.copy(rot(...hip));B.spine.quaternion.copy(rot(...chest));B.head.quaternion.copy(rot(-chest[0]*.45,-chest[1]*.55,0));
+ B.pelvis.position.copy(pos);B.pelvis.quaternion.copy(rot(...hip));B.spine.quaternion.copy(rot(...chest));B.head.quaternion.copy(rot(-chest[0]*.45,-chest[1]*.55,0));liftedBody(r,layer);
  r.root.updateMatrixWorld(true);
  // Let the pelvis settle a few millimeters when a planted foot would
  // otherwise demand an overextended knee. The authored sole goals remain fixed.
@@ -108,9 +143,9 @@ const sweep={
  body:[[0,0,.700,0],[.32,-.045,.685,-.06],[.58,-.025,.675,.10],[.84,.06,.661,.17],[1.08,.07,.660,.10],[1.22,.035,.665,.13],[1.46,.035,.615,.31],[1.65,.04,.62,.30],[1.98,.04,.682,.10],[2.65,0,.70,0]],
  hip:[[0,0,-.16,0],[.32,-.025,-.65,-.04],[.58,.06,-.18,.025],[.85,.11,.55,.065],[1.08,.06,.64,.035],[1.23,.04,.36,.02],[1.46,.14,.14,.01],[1.65,.12,.13,0],[1.98,.03,0,0],[2.65,0,-.16,0]],
  chest:[[0,.04,.02,0],[.32,-.04,-.37,.025],[.57,.02,-.18,.04],[.83,.06,.48,.045],[1.08,.025,.32,0],[1.23,-.02,-.10,0],[1.46,.26,-.08,0],[1.65,.19,-.08,0],[1.98,.04,.0,0],[2.65,.04,.02,0]],
- h:[[0,-.10,.91,.30],[.32,-.20,.88,.20],[.53,-.15,.88,.31],[.66,-.045,.88,.40],[.80,.07,.88,.40],[.91,.15,.875,.35],[1.10,.19,.87,.31],[1.23,.17,.89,.23],[1.46,.02,.90,.67],[1.59,.02,.90,.67],[1.89,.10,.85,.32],[2.19,-.04,.87,.30],[2.65,-.10,.91,.30]],
+ h:[[0,-.10,.91,.30],[.32,-.20,.88,.20],[.53,-.15,.88,.31],[.66,-.045,.88,.40],[.80,.07,.88,.40],[.91,.15,.875,.35],[1.10,.19,.87,.31],[1.23,.17,.89,.23],[1.46,.02,.90,.67],[1.59,.02,.90,.67],[1.89,.08,.86,.10],[2.02,.06,.86,.11],[2.19,-.04,.87,.30],[2.65,-.10,.91,.30]],
  // yaw, pitch, sword roll. Hilt advances before the trailing blade changes direction.
- dir:[[0,-.26,.44,.35],[.32,-.95,.025,-.10],[.53,-.90,.025,-.03],[.66,-.50,.02,0],[.80,.22,.02,0],[.91,1.05,.02,.06],[1.10,1.48,.04,.16],[1.23,.32,.02,.18],[1.46,0,0,.20],[1.59,0,0,.20],[1.89,.19,.15,.30],[2.19,-.10,.33,.35],[2.65,-.26,.44,.35]],
+ dir:[[0,-.26,.44,.35],[.32,-.95,.025,-.10],[.53,-.90,.025,-.03],[.66,-.50,.02,0],[.80,.22,.02,0],[.91,1.05,.02,.06],[1.10,1.48,.04,.16],[1.23,.32,.02,.18],[1.46,0,0,.20],[1.59,0,0,.20],[1.89,.04,.05,.20],[2.02,.10,.30,.27],[2.19,-.10,.65,.35],[2.65,-.26,.44,.35]],
  feetL:[[0,-.155,.075,.12],[.44,-.155,.075,.12],[.59,-.18,.13,.21],[.76,-.19,.075,.32],[1.16,-.19,.075,.32],[1.34,-.18,.12,.41],[1.45,-.17,.075,.52],[1.83,-.17,.075,.52],[2.12,-.16,.125,.24],[2.35,-.155,.075,.12],[2.65,-.155,.075,.12]],
  feetR:[[0,.155,.075,-.12],[.85,.155,.075,-.12],[1.12,.155,.075,-.12],[1.37,.155,.075,-.12],[1.72,.155,.075,-.12],[2.65,.155,.075,-.12]]
 };
@@ -121,26 +156,28 @@ function plan(c,key,z){
  return c.plans[key]={z,clip:{kind:"thrust"},bone:"spine",region:"torso",local:local.toArray(),point:point.toArray(),normal:[0,0,1],direction:[0,0,1]};
 }
 function targetAt(c,p,age,mode){H.effects(c.target,p,{age:Math.max(0,age),mode,outcome:age<0?null:mode==="fatal"?"Fatal":"Wounded"});}
-function sweepFinish(c,t){
- const r=c.rig,feet=actor(r,vec(sweep.body,t),between(sweep.hip,t),between(sweep.chest,t),[vec(sweep.feetL,t),vec(sweep.feetR,t)],[-.12,.25]);
+function sweepFinish(c,t,clock){
+ const layer={u:lerp(.14,.35,ease((t-.3)/1.16)),weight:.20*ease((t-.28)/.25)*(1-ease((t-1.60)/.55))};
+ const r=c.rig,feet=actor(r,vec(sweep.body,t),between(sweep.hip,t),between(sweep.chest,t),[vec(sweep.feetL,t),vec(sweep.feetR,t)],[-.12,.25],[0,0],layer);
  const h=vec(sweep.h,t),q=weaponQ(...between(sweep.dir,t)),axis=V(0,1,0).applyQuaternion(q);
  setSword(c,h,q);
  const errL=arm(r,"L",h,axis,V(-.85,-.65,-.22),true,q);
  const errR=arm(r,"R",h.clone().addScaledVector(axis,.18),axis,V(.85,-.70,-.10),true,q);
  const p=plan(c,"sweep",1.19),first=.72,second=1.35;
- if(t<second)targetAt(c,p,t-first,"cut");
+ if(t<COLLAPSE)targetAt(c,p,Math.min(t,second)-first,"cut");
  else{
   const defeat=plan(c,"sweepFatal",p.z+.19);
   targetAt(c,p,second-first,"cut");
   const B=c.target.rig.bones,root=c.target.rig.root,oldPos=root.position.clone(),oldPelvis=B.pelvis.position.clone(),oldRot=S.names.map(n=>B[n].quaternion.clone());
-  targetAt(c,defeat,t-second,"fatal");
-  const blend=ease((t-second-.09)/.16);
+  targetAt(c,defeat,clock-COLLAPSE-HOLD,"fatal");
+  const blend=ease((clock-COLLAPSE-HOLD)/.16);
   root.position.lerp(oldPos,1-blend);B.pelvis.position.lerp(oldPelvis,1-blend);
   S.names.forEach((n,i)=>B[n].quaternion.slerp(oldRot[i],1-blend));
   root.updateMatrixWorld(true);c.target.rig.skeleton.update();
  }
  finish(r);
- return {phase:t<.32?"Right-side load":t<.66?"Hilt-led travel":t<.91?"Sweeping contact":t<1.23?"Left-side transition":t<second?"Finisher drive":t<1.65?"Finisher contact":t<1.98?"Withdraw":"Return to guard",owner:"hand",gripError:Math.max(errL,errR),footError:feet,region:t>=first?"torso":null,outcome:t>=second?"Fatal":t>=first?"Wounded":null,contact:t>=first&&t<first+.065||t>=second&&t<second+.065};
+ const holding=clock>=HOLD_AT&&clock<HOLD_AT+HOLD;
+ return {phase:t<.32?"Right-side load":t<.66?"Hilt-led travel":t<.91?"Sweeping contact":t<1.23?"Left-side transition":t<second?"Finisher drive":holding?"Held contact":t<1.60?"Finisher contact":t<COLLAPSE?"Withdraw":"Collapse / return",owner:"hand",gripError:Math.max(errL,errR),footError:feet,region:t>=first?"torso":null,outcome:t>=COLLAPSE?"Fatal":t>=first?"Wounded":null,holding,contact:t>=first&&t<first+.065||t>=second&&t<second+.065||holding};
 }
 // A staged, fictional throw; the three attachment states are derived from
 // time rather than accumulated physics, so reverse seeking cannot strand it.
@@ -173,7 +210,8 @@ function swordThrow(c,t,clock){
  const chest=bone.localToWorld(V(0,.055,.155));
  const bracing=ease((t-3.15)/.47)*(1-ease((t-4.50)/.56));
  const brace=V(chest.x+.045,chest.y+.075,chest.z-.04);feetL.lerp(brace,bracing);
- const feet=actor(r,body,between(throwPose.hip,t),between(throwPose.chest,t),[feetL,feetR],[-.22,.17]);
+ const lift={u:t<1.38?lerp(.36,.12,ease(t/1.1)):lerp(.36,.63,ease((t-3.79)/.85)),weight:t<1.38?.12*ease(t/.30)*(1-ease((t-.9)/.48)):.29*ease((t-3.15)/.55)*(1-ease((t-4.52)/.55))};
+ const feet=actor(r,body,between(throwPose.hip,t),between(throwPose.chest,t),[feetL,feetR],[-.22,.17],[0,0],lift);
  let h,q,owner,errR=0,errL=0;
  if(t<=RELEASE){
   h=vec(throwPose.h,t);q=weaponQ(...between(throwPose.dir,t));owner="hand";
@@ -209,16 +247,16 @@ function swordThrow(c,t,clock){
  const effort=.55*ease((t-3.46)/.33)*(1-ease((t-4.52)/.40));
  if(effort>0)off.lerp(h.clone().addScaledVector(V(0,1,0).applyQuaternion(q),.08),effort);
  errL=arm(r,"L",off,V(0,1,0).applyQuaternion(q),V(-.85,-.6,-.05),effort,q);
- setSword(c,h,q);finish(r);
- return {phase:t<.35?"Change grip":t<.65?"Wind-up":t<RELEASE?"Release drive":clock<TOUCH?"Sword airborne":clock<LAND?"Impact and collapse":t<3.15?"Approach":t<GRAB?"Brace and reach":t<EXTRACT?"Effort / extract":"Recover to rest",owner,gripError:Math.max(errL,errR),footError:feet,region:clock>=TOUCH?"torso":null,outcome:clock>=TOUCH?"Fatal":null,contact:clock>=TOUCH&&clock<TOUCH+.07};
+ setSword(c,h,q);const captured=approachCapture(r,t);finish(r);
+ return {captured,phase:t<.35?"Change grip":t<.65?"Wind-up":t<RELEASE?"Release drive":clock<TOUCH?"Sword airborne":clock<LAND?"Impact and collapse":t<3.15?"Approach":t<GRAB?"Brace and reach":t<EXTRACT?"Effort / extract":"Recover to rest",owner,gripError:Math.max(errL,errR),footError:feet,region:clock>=TOUCH?"torso":null,outcome:clock>=TOUCH?"Fatal":null,contact:clock>=TOUCH&&clock<TOUCH+.07};
 }
 function sample(c,mode,u,debug=false){
  if(!has(mode))throw Error("Unknown cinematic mode");
  c.group.visible=true;c.sword.visible=true;c.rig.root.visible=true;c.rig.shadow.visible=true;
  const clock=clamp(u,0,1)*modes[mode];
- const t=mode==="swordThrow"?clock<=1.38?clock:clock<2.03?1.38:clock-.65:clock;
- const f=mode==="rest"?rest(c,t):mode==="sweepFinish"?sweepFinish(c,t):swordThrow(c,t,clock);
- S.debug(c.rig,debug);S.debug(c.target.rig,debug&&mode!=="rest");
+ const t=mode==="swordThrow"?clock<=1.38?clock:clock<2.03?1.38:clock-.65:mode==="sweepFinish"?Math.min(2.65,clock<=HOLD_AT?clock:Math.max(HOLD_AT,clock-HOLD)):clock;
+ const f=mode==="rest"?rest(c,t):mode==="walkCapture"?captureWalk(c,t):mode==="sweepFinish"?sweepFinish(c,t,clock):swordThrow(c,t,clock);
+ S.debug(c.rig,debug);S.debug(c.target.rig,debug&&mode!=="rest"&&mode!=="walkCapture");
  c.marker.visible=debug&&!!f.contact;if(c.marker.visible)c.marker.position.copy(c.target.rig.bones.spine.localToWorld(V(0,-.045,.145)));
  return f;
 }

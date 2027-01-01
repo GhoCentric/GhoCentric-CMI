@@ -119,3 +119,6 @@ Research: Animation Mentor's [stepped/spline blocking](https://www.animationment
 and [Unreal animation event markers](https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-notifies-in-unreal-engine).
 These inform the original staging and attachment-state design, not copied assets,
 motion capture, historical sword-throwing technique, or measured biomechanics.
+
+## Build 46: capture-assisted authoring
+Use retargeted human motion as a performance source, not as permission to ignore authored weapon/target constraints. Keep original legal source and hashes in tools/mocap/NOTICE.md; regenerate tracks with bake_mocap.cjs. Preserve the source root displacement, use local quaternion interpolation, and blend into/out of shot-specific poses. The accepted walk is frozen independently of the authored sequences; validate capture ground clearance using skinned vertices rather than treating a procedural solver residual as proof of captured foot contact. Keep device acceptance separate from offline continuity and framing checks.

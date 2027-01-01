@@ -56,3 +56,5 @@ Read this before modifying Android Revolution. The objective is a genuinely enjo
 Build 44: preserve the four accepted attacks. Rebuild only assisted performances with body-led asymmetry and contrasting timing; exact contact constraints and offline preview are necessary, not artistic acceptance.
 
 - Build 45: replace active assisted moves with an original right-side hilt-led sweep followed by a separately timed thrust, and a cinematic sword throw, embedded fall, approach, braced extraction and recovery. Add a separate relaxed resting stance; existing guard, walking, four accepted attacks and infantry mesh remain intact. Fixed scripted outcomes in Animation Lab only, archived assisted moves under Compare. Device acceptance precedes promotion to battle.
+
+Build 46 evaluates motion-capture-assisted human locomotion and body performance in the Animation Lab, preserving the four approved attacks and keeping campaign/paired combat untouched until visual acceptance. New work remains original authored cinematic staging with capture-derived body motion, not copied game animations.

@@ -309,14 +309,14 @@ for(const [label,outcome] of [["body hit","Wounded"],["severe","Incapacitated"],
 skeletal.get("labImpact").onclick();skeletal.sampleAt(skeletal.time()+34);assert.equal(skeletal.lastRender().scene.getObjectByName("Armored practice opponent").visible,false);
 skeletal.get("labImpact").onclick();skeletal.get("labTarget").onclick();assert.equal(skeletal.w().lab.target,"straw");
 // New cinematic fixtures: fixed outcome with a separate visible sword, all normal modes isolated.
-for(const [id,mode] of [["lab-rest","rest"],["lab-sweepFinish","sweepFinish"],["lab-swordThrow","swordThrow"]]){
+for(const [id,mode] of [["lab-rest","rest"],["lab-walkCapture","walkCapture"],["lab-sweepFinish","sweepFinish"],["lab-swordThrow","swordThrow"]]){
  skeletal.get(id).onclick();assert.equal(skeletal.w().lab.mode,mode);assert.equal(skeletal.get("labImpact").hidden,true);assert.equal(skeletal.get("labTarget").hidden,true);
  let owners=new Set();
  for(let i=0;i<=80;i++){
   skeletal.get("labSeek").value=String(Math.round(i*1000/80));skeletal.get("labSeek").oninput();skeletal.sampleAt(skeletal.time()+34);
   const {scene,camera}=skeletal.lastRender(),group=scene.getObjectByName("Cinematic animation lab"),sword=scene.getObjectByName("Cinematic sword");
-  assert.ok(group.visible&&sword.visible);assert.equal(skeletal.w().lab.target,null);
-  const tip=sword.localToWorld(new THREE.Vector3(0,.93,0)).project(camera);assert.ok(Math.abs(tip.x)<1&&Math.abs(tip.y)<1,"cinematic tip framed");
+  assert.ok(group.visible);assert.equal(sword.visible,mode!=="walkCapture");assert.equal(skeletal.w().lab.target,null);
+  const point=mode==="walkCapture"?scene.getObjectByName("Cinematic knight").getWorldPosition(new THREE.Vector3()):sword.localToWorld(new THREE.Vector3(0,.93,0));const tip=point.project(camera);assert.ok(Math.abs(tip.x)<1&&Math.abs(tip.y)<1,"cinematic framed");
   owners.add(skeletal.w().lab.weaponOwner);
  }
  if(mode==="swordThrow"){assert.deepEqual([...owners],["hand","flight","opponent"]);assert.equal(skeletal.w().lab.outcome,"Fatal");}

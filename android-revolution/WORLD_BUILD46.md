@@ -1,0 +1,8 @@
+# Build 46 — captured locomotion and cinematic cleanup
+
+- Add Captured walk to DEV > Animation Lab. It is the accepted 35_01 preview retargeted to the current infantry skin: 72 samples at 24 Hz, 2.958 s, 2.939 rig units of root travel. The previous Forward step remains available unchanged.
+- Reuse the same captured walk and actual root travel in the Sword throw & retrieve approach, transitioning from the authored release/settle to the reach/brace. Apply retargeted bend/lift motion as a bounded additive pelvis/spine layer to the sweep, throw and extraction. Weapon sockets and scripted contact still use the existing deterministic solver. Neither complete attack is claimed to be motion-captured.
+- Sweep & thrust holds the standing target and blade pose for 0.20 seconds, withdraws before the collapse, and leaves enough time for the target to reach the ground. The prior early collapse is removed.
+- No runtime capture service, network permission, new engine or renderer. Only the baked data are shipped in the APK; authoring inputs and source attribution are under tools/mocap. Rebuild with node tools/bake_mocap.cjs; CI verifies the baked bytes.
+- The four approved attack clips, infantry skin, Guard, Forward step, archives, paired Combat Lab, campaign simulation and signing identity remain unchanged. These sequences are still DEV lab-only, not integrated into battlefield AI.
+- The offline checks cover sampled grip reach, actual blade/target intersection, hold and clear-before-collapse order, captured walk ground tolerance, continuity, reverse seek and scene isolation. Actual Android presentation, performance and thermal quality require device review.
