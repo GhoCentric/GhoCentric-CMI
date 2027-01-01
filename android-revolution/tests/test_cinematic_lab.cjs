@@ -15,19 +15,47 @@ assert.equal(C.has("halfthrust"),false);assert.equal(C.has("idle"),false);assert
 at("rest",0);assert.ok(axis().y<-.25);assert.ok(axis().x>.80);assert.ok(socket("R").distanceTo(c.sword.position)<1e-6);
 assert.equal(c.target.rig.root.visible,false);
 const start=c.sword.position.clone();at("rest",2.8);assert.ok(c.sword.position.distanceTo(start)<1e-8);
-at("sweepFinish",.32);assert.ok(c.sword.position.x<-.15&&axis().x<-.7,"physical right load, blade trailing");
-const initialH=c.sword.position.x;at("sweepFinish",.53);assert.ok(c.sword.position.x>initialH&&axis().x<-.65,"hilt leads before blade swings across");
+// The hilt and both real grip sockets travel across the body, not merely
+// the sword tip. The follow-through faces the pommel toward the opponent.
+at("sweepFinish",0);
+const initial=c.sword.position.clone();
+at("sweepFinish",.32);
+const load=c.sword.position.clone(),loadL=socket("L"),loadR=socket("R");
+const loadBody=c.rig.bones.spine.getWorldQuaternion(new T.Quaternion());
+assert.ok(load.x<-.30&&axis().x<-.9);
+at("sweepFinish",.50);assert.ok(c.sword.position.y-initial.y>.13&&c.sword.position.x>load.x);
 let f=at("sweepFinish",.75);assert.equal(f.outcome,"Wounded");assert.ok(torsoHit(),"actual first contact intersects torso");
-at("sweepFinish",1.10);assert.ok(axis().x>.9&&c.sword.position.x>.1,"physical left finish before thrust");
-f=at("sweepFinish",1.46);assert.equal(f.outcome,"Wounded");assert.ok(torsoHit());assert.ok(tipLocal().z<-.16,"second contact passes the rear surface of the lab opponent");
+at("sweepFinish",1.12);
+assert.ok(c.sword.position.x-load.x>.60,"entire sword/hilt crosses the body");
+assert.ok(socket("L").x-loadL.x>.60&&socket("R").x-loadR.x>.60,"both arms carry the weapon");
+assert.ok(loadBody.angleTo(c.rig.bones.spine.getWorldQuaternion(new T.Quaternion()))>2,"torso drives the sweep");
+assert.ok(axis().z<-.85&&c.sword.position.x>.30,"pommel faces forward at follow-through before thrust");
+at("sweepFinish",1.52);assert.ok(axis().z>.90&&c.sword.position.z<.25,"separate rechamber");
+f=at("sweepFinish",1.68);assert.equal(f.outcome,"Wounded");assert.ok(torsoHit());assert.ok(tipLocal().z<-.16);
 assert.ok(socket("L").distanceTo(c.sword.position)<.015);
 assert.ok(socket("R").distanceTo(c.sword.localToWorld(V(0,.18,0)))<.015);
 const heldSword=c.sword.position.clone(),heldTarget=c.target.rig.bones.spine.getWorldPosition(V());
-for(let t=1.47;t<1.66;t+=1/60){const held=at("sweepFinish",t);assert.ok(held.holding&&torsoHit());assert.ok(c.sword.position.distanceTo(heldSword)<1e-7);assert.ok(c.target.rig.bones.spine.getWorldPosition(V()).distanceTo(heldTarget)<1e-7);}
-f=at("sweepFinish",2.10);assert.equal(f.outcome,"Wounded");assert.ok(!torsoHit(),"clear before collapse");
-assert.ok(c.target.rig.bones.spine.getWorldPosition(V()).y>.70);
-f=at("sweepFinish",3.35);assert.equal(f.outcome,"Fatal");assert.ok(c.target.rig.bones.spine.getWorldPosition(V()).y<.32);
+for(let t=1.69;t<1.88;t+=1/60){const held=at("sweepFinish",t);assert.ok(held.holding&&torsoHit());assert.ok(c.sword.position.distanceTo(heldSword)<1e-7);assert.ok(c.target.rig.bones.spine.getWorldPosition(V()).distanceTo(heldTarget)<1e-7);}
+const exit=f.exitClock;
+assert.ok(exit>2.01&&exit<2.28);
+f=at("sweepFinish",exit-.0001);
+assert.equal(f.outcome,"Wounded");assert.ok(torsoHit(),"blade still inside before exact exit");
+const before=c.target.rig.bones.spine.getWorldPosition(V());
+f=at("sweepFinish",exit+.0001);
+assert.equal(f.outcome,"Fatal");assert.ok(!torsoHit(),"blade clears at the collapse event");
+const after=c.target.rig.bones.spine.getWorldPosition(V());
+assert.ok(before.distanceTo(after)>0&&before.distanceTo(after)<.002,"immediate but continuous reaction");
+at("sweepFinish",exit+1/60);const firstFall=c.target.rig.bones.spine.getWorldPosition(V());
+assert.ok(firstFall.y<before.y&&firstFall.y>.70,"fall starts on next 60 Hz sample, not a teleport");
+at("sweepFinish",exit+.40);assert.ok(c.target.rig.bones.spine.getWorldPosition(V()).y<before.y-.10);
+f=at("sweepFinish",3.60);assert.equal(f.outcome,"Fatal");assert.ok(c.target.rig.bones.spine.getWorldPosition(V()).y<.32);
 at("swordThrow",.58);assert.ok(socket("R").distanceTo(c.sword.localToWorld(V(0,.423,0)))<.005,"original blade grip socket");
+for(let t=.25;t<=.86;t+=.01){
+ at("swordThrow",t);
+ const b=c.rig.bones,forearm=b.handR.getWorldPosition(V()).sub(b.elbowR.getWorldPosition(V())).normalize();
+ const palm=V(0,0,1).applyQuaternion(b.handR.getWorldQuaternion(new T.Quaternion()));
+ assert.ok(forearm.dot(palm)>.42,"throw wrist extends toward grip, not folded backwards at "+t);
+}
 assert.equal(at("swordThrow",.99).owner,"flight");
 assert.ok(torsoHit()===null);
 f=at("swordThrow",1.09);assert.equal(f.outcome,"Fatal");assert.ok(torsoHit(),"reaction aligns with entering blade");
@@ -81,4 +109,4 @@ for(const mode of ["rest","walkCapture","sweepFinish","swordThrow"]){
  console.log("CINEMATIC_TIMELINE=PASS",mode,"60Hz samples",frames+1,"max joint step",worst.toFixed(2),"max socket residual",reach.toFixed(4),"sole residual",feet.toFixed(6));
 }
 C.hide(c);assert.equal(c.group.visible,false);assert.equal(c.rig.helper.visible,false);
-console.log("CINEMATIC_LAB=PASS right-side sweep, two contact events, embedded sword, brace/retrieve, resting loop, captured walk and deterministic seek");
+console.log("CINEMATIC_LAB=PASS full-body hilt travel, pommel-first follow-through, actual blade-exit collapse, throw wrist alignment, embedded sword, brace/retrieve, resting loop, captured walk and deterministic seek");

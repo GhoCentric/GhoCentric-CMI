@@ -10,8 +10,8 @@ const V=(...a)=>new T.Vector3(...a),Q=()=>new T.Quaternion(),clamp=T.MathUtils.c
 const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
 const rot=(x=0,y=0,z=0)=>Q().setFromEuler(new T.Euler(x,y,z,"YXZ"));
 const lerp=(a,b,t)=>a+(b-a)*t;
-const HOLD=.20,HOLD_AT=1.46,COLLAPSE=2.15;
-const modes={rest:2.8,walkCapture:D.walk.duration,sweepFinish:2.65+HOLD+.50,swordThrow:6.50};
+const HOLD=.20,HOLD_AT=1.68,SWEEP_END=2.90,FINISH_DRIVE=1.55,SWEEP_CONTACT=.72;
+const modes={rest:2.8,walkCapture:D.walk.duration,sweepFinish:SWEEP_END+HOLD+.50,swordThrow:6.50};
 const walkClip={...D.walk,beats:[[0,"Captured walk"]]};
 function captureAt(clip,u){
  const x=clamp(u,0,1)*(clip.frames.length-1),i=Math.floor(x),j=Math.min(i+1,clip.frames.length-1),w=x-i;
@@ -95,6 +95,15 @@ function arm(r,side,center,axis,pole,grip=true,weaponOrientation=null){
  const q=relaxed.slerp(held,weight),wrist=center.clone().sub(V(0,0,.055).applyQuaternion(q).multiplyScalar(weight));
  return limb(r,"arm"+side,"elbow"+side,"hand"+side,wrist,pole,q,S.lengths.upperArm,S.lengths.forearm);
 }
+// Independently authored palm roll: the captured wrist stays on the blade
+// socket through the wind-up, without a shoulder-projection singularity.
+const throwRoll=[[0,0],[.24,-1.15],[.38,-1.32],[.60,-2.75],[.72,-2.75],[.86,-1.97]];
+function throwingGrip(r,center,axis,orientation,t,weight=1){
+ const palm=V(0,0,-1).applyQuaternion(orientation).applyAxisAngle(axis,between(throwRoll,t)[0]);
+ const held=basis(axis,palm),q=rot(.18,.14,.10).slerp(held,weight);
+ const wrist=center.clone().sub(V(0,0,.055).applyQuaternion(q).multiplyScalar(weight));
+ return limb(r,"armR","elbowR","handR",wrist,V(.9,-.3,-.25),q,S.lengths.upperArm,S.lengths.forearm);
+}
 function free(r,side,relative){
  const goal=r.bones.pelvis.position.clone().add(V(...relative));
  return arm(r,side,goal,V(0,1,0),V(side==="L"?-.9:.9,-.35,-.2),false);
@@ -140,14 +149,15 @@ function rest(c,t){
 // Authored stage poses, seconds, independent hips/chest and hilt path.
 // The combination attack is an authored two-contact cinematic, not a damage resolver.
 const sweep={
- body:[[0,0,.700,0],[.32,-.045,.685,-.06],[.58,-.025,.675,.10],[.84,.06,.661,.17],[1.08,.07,.660,.10],[1.22,.035,.665,.13],[1.46,.035,.615,.31],[1.65,.04,.62,.30],[1.98,.04,.682,.10],[2.65,0,.70,0]],
- hip:[[0,0,-.16,0],[.32,-.025,-.65,-.04],[.58,.06,-.18,.025],[.85,.11,.55,.065],[1.08,.06,.64,.035],[1.23,.04,.36,.02],[1.46,.14,.14,.01],[1.65,.12,.13,0],[1.98,.03,0,0],[2.65,0,-.16,0]],
- chest:[[0,.04,.02,0],[.32,-.04,-.37,.025],[.57,.02,-.18,.04],[.83,.06,.48,.045],[1.08,.025,.32,0],[1.23,-.02,-.10,0],[1.46,.26,-.08,0],[1.65,.19,-.08,0],[1.98,.04,.0,0],[2.65,.04,.02,0]],
- h:[[0,-.10,.91,.30],[.32,-.20,.88,.20],[.53,-.15,.88,.31],[.66,-.045,.88,.40],[.80,.07,.88,.40],[.91,.15,.875,.35],[1.10,.19,.87,.31],[1.23,.17,.89,.23],[1.46,.02,.90,.67],[1.59,.02,.90,.67],[1.89,.08,.86,.10],[2.02,.06,.86,.11],[2.19,-.04,.87,.30],[2.65,-.10,.91,.30]],
- // yaw, pitch, sword roll. Hilt advances before the trailing blade changes direction.
- dir:[[0,-.26,.44,.35],[.32,-.95,.025,-.10],[.53,-.90,.025,-.03],[.66,-.50,.02,0],[.80,.22,.02,0],[.91,1.05,.02,.06],[1.10,1.48,.04,.16],[1.23,.32,.02,.18],[1.46,0,0,.20],[1.59,0,0,.20],[1.89,.04,.05,.20],[2.02,.10,.30,.27],[2.19,-.10,.65,.35],[2.65,-.26,.44,.35]],
- feetL:[[0,-.155,.075,.12],[.44,-.155,.075,.12],[.59,-.18,.13,.21],[.76,-.19,.075,.32],[1.16,-.19,.075,.32],[1.34,-.18,.12,.41],[1.45,-.17,.075,.52],[1.83,-.17,.075,.52],[2.12,-.16,.125,.24],[2.35,-.155,.075,.12],[2.65,-.155,.075,.12]],
- feetR:[[0,.155,.075,-.12],[.85,.155,.075,-.12],[1.12,.155,.075,-.12],[1.37,.155,.075,-.12],[1.72,.155,.075,-.12],[2.65,.155,.075,-.12]]
+ body:[[0,0,.700,0],[.32,-.075,.685,-.07],[.58,-.06,.674,.06],[.82,.06,.663,.15],[1.12,.105,.670,.09],[1.36,.065,.68,.04],[1.52,.035,.67,.13],[1.68,.035,.615,.31],[1.81,.04,.62,.30],[2.10,.04,.682,.10],[2.90,0,.70,0]],
+ hip:[[0,0,-.08,0],[.32,-.025,-.74,-.04],[.58,.06,-.42,.025],[.82,.11,.42,.065],[1.12,.06,.88,.035],[1.36,.03,.52,.02],[1.52,.04,.16,.02],[1.68,.14,.14,.01],[1.81,.12,.13,0],[2.10,.03,0,0],[2.90,0,-.08,0]],
+ chest:[[0,.04,.02,0],[.32,-.04,-.42,.025],[.58,.02,-.26,.04],[.82,.06,.42,.045],[1.12,.025,.40,0],[1.36,.02,.19,0],[1.52,-.02,-.10,0],[1.68,.26,-.08,0],[1.81,.19,-.08,0],[2.10,.04,0,0],[2.90,.04,.02,0]],
+ h:[[0,-.04,.82,.24],[.32,-.32,.88,.12],[.50,-.29,.98,.23],[.66,-.14,.99,.39],[.78,.05,.92,.405],[.94,.24,.94,.36],[1.12,.31,.94,.22],[1.36,.27,.94,.23],[1.52,.17,.89,.23],[1.68,.02,.90,.67],[1.81,.02,.90,.67],[2.08,.08,.86,.10],[2.22,.06,.86,.11],[2.42,-.04,.87,.30],[2.90,-.04,.82,.24]],
+ // Carry the rigid sword across with both arm sockets. At the end of the
+ // sweep the blade trails behind the hilt; only then does it turn into the drive.
+ dir:[[0,-.36,.15,.35],[.32,-1.75,.10,-.10],[.50,-1.38,.04,-.03],[.66,-.55,.02,0],[.78,.13,.02,0],[.94,1.15,.03,.06],[1.12,2.66,.04,.16],[1.36,1.62,.04,.18],[1.52,.32,.02,.18],[1.68,0,0,.20],[1.81,0,0,.20],[2.08,.04,.05,.20],[2.22,.10,.30,.27],[2.42,-.10,.65,.35],[2.90,-.36,.15,.35]],
+ feetL:[[0,-.155,.075,.12],[.44,-.155,.075,.12],[.59,-.18,.13,.21],[.76,-.19,.075,.32],[1.42,-.19,.075,.32],[1.56,-.18,.12,.41],[1.67,-.17,.075,.52],[2.02,-.17,.075,.52],[2.35,-.16,.125,.24],[2.58,-.155,.075,.12],[2.90,-.155,.075,.12]],
+ feetR:[[0,.155,.075,-.12],[.85,.155,.075,-.12],[1.12,.155,.075,-.12],[1.52,.155,.075,-.12],[1.95,.155,.075,-.12],[2.90,.155,.075,-.12]]
 };
 function plan(c,key,z){
  if(c.plans[key])return c.plans[key];
@@ -156,28 +166,48 @@ function plan(c,key,z){
  return c.plans[key]={z,clip:{kind:"thrust"},bone:"spine",region:"torso",local:local.toArray(),point:point.toArray(),normal:[0,0,1],direction:[0,0,1]};
 }
 function targetAt(c,p,age,mode){H.effects(c.target,p,{age:Math.max(0,age),mode,outcome:age<0?null:mode==="fatal"?"Fatal":"Wounded"});}
+// Match the exact torso proxy in HumanoidTarget.proxies to the frozen cut pose.
+// The blade segment is the same rigid geometry sampled by the contact tests.
+function sweepTorsoHit(c,t){
+ const h=vec(sweep.h,t),q=weaponQ(...between(sweep.dir,t)),axis=V(0,1,0).applyQuaternion(q);
+ const shape={bone:"spine",region:"torso",center:V(0,.012,0),size:V(.232,.222,.177),inv:c.target.rig.bones.spine.matrixWorld.clone().invert()};
+ const blade=[...h.clone().addScaledVector(axis,.085).toArray(),...h.clone().addScaledVector(axis,.93).toArray()];
+ return !!H.hitAt([shape],{blade:[blade,blade]},0);
+}
+function exitTime(c,p){
+ if(p.exitTime!==undefined)return p.exitTime;
+ targetAt(c,p,FINISH_DRIVE-SWEEP_CONTACT,"cut");
+ let lo=1.81,hi=2.08;
+ if(!sweepTorsoHit(c,lo)||sweepTorsoHit(c,hi))throw Error("Invalid sweep withdrawal interval");
+ for(let i=0;i<32;i++){const mid=(lo+hi)/2;if(sweepTorsoHit(c,mid))lo=mid;else hi=mid;}
+ return p.exitTime=hi;
+}
 function sweepFinish(c,t,clock){
- const layer={u:lerp(.14,.35,ease((t-.3)/1.16)),weight:.20*ease((t-.28)/.25)*(1-ease((t-1.60)/.55))};
+ const layer={u:lerp(.14,.35,ease((t-.3)/1.38)),weight:.20*ease((t-.28)/.25)*(1-ease((t-1.78)/.55))};
  const r=c.rig,feet=actor(r,vec(sweep.body,t),between(sweep.hip,t),between(sweep.chest,t),[vec(sweep.feetL,t),vec(sweep.feetR,t)],[-.12,.25],[0,0],layer);
  const h=vec(sweep.h,t),q=weaponQ(...between(sweep.dir,t)),axis=V(0,1,0).applyQuaternion(q);
  setSword(c,h,q);
  const errL=arm(r,"L",h,axis,V(-.85,-.65,-.22),true,q);
  const errR=arm(r,"R",h.clone().addScaledVector(axis,.18),axis,V(.85,-.70,-.10),true,q);
- const p=plan(c,"sweep",1.19),first=.72,second=1.35;
- if(t<COLLAPSE)targetAt(c,p,Math.min(t,second)-first,"cut");
+ const p=plan(c,"sweep",1.19),exit=exitTime(c,p);
+ const elapsed=t-exit;
+ if(elapsed<=0)targetAt(c,p,Math.min(t,FINISH_DRIVE)-SWEEP_CONTACT,"cut");
  else{
   const defeat=plan(c,"sweepFatal",p.z+.19);
-  targetAt(c,p,second-first,"cut");
+  targetAt(c,p,FINISH_DRIVE-SWEEP_CONTACT,"cut");
   const B=c.target.rig.bones,root=c.target.rig.root,oldPos=root.position.clone(),oldPelvis=B.pelvis.position.clone(),oldRot=S.names.map(n=>B[n].quaternion.clone());
-  targetAt(c,defeat,clock-COLLAPSE-HOLD,"fatal");
-  const blend=ease((clock-COLLAPSE-HOLD)/.16);
+  // Enter the target fall after its pre-fall stagger. Blend
+  // from the held pose as soon as the actual blade segment clears.
+  targetAt(c,defeat,.24+elapsed,"fatal");
+  const blend=clamp(elapsed/.15,0,1);
   root.position.lerp(oldPos,1-blend);B.pelvis.position.lerp(oldPelvis,1-blend);
   S.names.forEach((n,i)=>B[n].quaternion.slerp(oldRot[i],1-blend));
   root.updateMatrixWorld(true);c.target.rig.skeleton.update();
+  c.target.rig.shadow.position.z=B.pelvis.getWorldPosition(V()).z;
  }
  finish(r);
  const holding=clock>=HOLD_AT&&clock<HOLD_AT+HOLD;
- return {phase:t<.32?"Right-side load":t<.66?"Hilt-led travel":t<.91?"Sweeping contact":t<1.23?"Left-side transition":t<second?"Finisher drive":holding?"Held contact":t<1.60?"Finisher contact":t<COLLAPSE?"Withdraw":"Collapse / return",owner:"hand",gripError:Math.max(errL,errR),footError:feet,region:t>=first?"torso":null,outcome:t>=COLLAPSE?"Fatal":t>=first?"Wounded":null,holding,contact:t>=first&&t<first+.065||t>=second&&t<second+.065||holding};
+ return {phase:t<.32?"Full-body load":t<.66?"Arms / hilt sweep":t<.94?"Sweeping contact":t<1.12?"Hilt-forward follow-through":t<1.52?"Rechamber":t<FINISH_DRIVE?"Finisher drive":holding?"Held contact":t<1.81?"Finisher contact":elapsed<=0?"Withdraw":"Collapse / return",owner:"hand",gripError:Math.max(errL,errR),footError:feet,region:t>=SWEEP_CONTACT?"torso":null,outcome:elapsed>0?"Fatal":t>=SWEEP_CONTACT?"Wounded":null,holding,contact:t>=SWEEP_CONTACT&&t<SWEEP_CONTACT+.065||t>=FINISH_DRIVE&&t<FINISH_DRIVE+.065||holding,exitClock:exit+HOLD};
 }
 // A staged, fictional throw; the three attachment states are derived from
 // time rather than accumulated physics, so reverse seeking cannot strand it.
@@ -216,7 +246,7 @@ function swordThrow(c,t,clock){
  if(t<=RELEASE){
   h=vec(throwPose.h,t);q=weaponQ(...between(throwPose.dir,t));owner="hand";
   const axis=V(0,1,0).applyQuaternion(q),offset=between(throwPose.offset,t)[0];
-  errR=arm(r,"R",h.clone().addScaledVector(axis,offset),axis,V(.9,-.3,-.25),true,q);
+  errR=throwingGrip(r,h.clone().addScaledVector(axis,offset),axis,q,t);
  }else if(t<IMPACT){
   const u=(t-RELEASE)/(IMPACT-RELEASE),start=vec(throwPose.h,RELEASE),startQ=weaponQ(...between(throwPose.dir,RELEASE));
   h=start.lerp(anchor,u).add(V(0,.045*4*u*(1-u),0));q=startQ.slerp(anchorQ,u);owner="flight";
@@ -234,7 +264,7 @@ function swordThrow(c,t,clock){
   const releaseQ=weaponQ(...between(throwPose.dir,RELEASE)),releaseGrip=vec(throwPose.h,RELEASE).addScaledVector(V(0,1,0).applyQuaternion(releaseQ),.423);
   if(t<1.45){
    const g=releaseGrip.lerp(body.clone().add(V(.30,-.10,.20)),ease((t-RELEASE)/.59));
-   errR=arm(r,"R",g,V(0,1,0).applyQuaternion(releaseQ),V(.85,-.55,-.15),1-ease((t-RELEASE)/.32),releaseQ);
+   errR=throwingGrip(r,g,V(0,1,0).applyQuaternion(releaseQ),releaseQ,RELEASE,1-ease((t-RELEASE)/.32));
   }else{
    const walk=Math.sin(t*8.9)*.10*ease((t-1.45)/.25)*(1-ease((t-3.07)/.43)),g=body.clone().add(V(.30,-.10,.20*(1-ease((t-1.45)/.25))+.07*ease((t-1.45)/.25)+walk));
    const reach=ease((t-3.15)/(GRAB-3.15));g.lerp(anchor,reach);
@@ -254,7 +284,7 @@ function sample(c,mode,u,debug=false){
  if(!has(mode))throw Error("Unknown cinematic mode");
  c.group.visible=true;c.sword.visible=true;c.rig.root.visible=true;c.rig.shadow.visible=true;
  const clock=clamp(u,0,1)*modes[mode];
- const t=mode==="swordThrow"?clock<=1.38?clock:clock<2.03?1.38:clock-.65:mode==="sweepFinish"?Math.min(2.65,clock<=HOLD_AT?clock:Math.max(HOLD_AT,clock-HOLD)):clock;
+ const t=mode==="swordThrow"?clock<=1.38?clock:clock<2.03?1.38:clock-.65:mode==="sweepFinish"?Math.min(SWEEP_END,clock<=HOLD_AT?clock:Math.max(HOLD_AT,clock-HOLD)):clock;
  const f=mode==="rest"?rest(c,t):mode==="walkCapture"?captureWalk(c,t):mode==="sweepFinish"?sweepFinish(c,t,clock):swordThrow(c,t,clock);
  S.debug(c.rig,debug);S.debug(c.target.rig,debug&&mode!=="rest"&&mode!=="walkCapture");
  c.marker.visible=debug&&!!f.contact;if(c.marker.visible)c.marker.position.copy(c.target.rig.bones.spine.localToWorld(V(0,-.045,.145)));
