@@ -1,0 +1,57 @@
+// Deterministic visual fixture checks, not a claim of device acceptance.
+const assert=require("node:assert/strict"),path=require("node:path"),a=path.join(__dirname,"../app/src/main/assets/");
+const T=require(a+"vendor/three.min.js"),M=require(a+"swordplay.js")(T),S=require(a+"skeletal_lab.js")(T,M,require(a+"skeletal_clips.js")),I=require(a+"infantry_model.js")(T),H=require(a+"humanoid_target.js")(T,S,I),C=require(a+"cinematic_lab.js")(T,M,S,I,H);
+const V=(...a)=>new T.Vector3(...a),scene=new T.Scene(),c=C.create(scene);
+const at=(mode,t)=>C.sample(c,mode,t*1000/C.duration(mode));
+const axis=()=>c.sword.localToWorld(V(0,.93,0)).sub(c.sword.position).normalize();
+const tipLocal=()=>c.target.rig.bones.spine.worldToLocal(c.sword.localToWorld(V(0,.93,0)));
+const socket=side=>c.rig.bones["hand"+side].localToWorld(V(0,0,.055));
+const torsoHit=()=>{
+ const b=c.target.rig.bones.spine,shape={bone:"spine",region:"torso",center:V(0,.012,0),size:V(.232,.222,.177),inv:b.matrixWorld.clone().invert()};
+ const blade=[...c.sword.localToWorld(V(0,.085,0)).toArray(),...c.sword.localToWorld(V(0,.93,0)).toArray()];
+ return H.hitAt([shape],{blade:[blade,blade]},0);
+};
+assert.equal(C.has("halfthrust"),false);assert.equal(C.has("idle"),false);assert.equal(c.group.visible,false);
+at("rest",0);assert.ok(axis().y<-.25);assert.ok(axis().x>.80);assert.ok(socket("R").distanceTo(c.sword.position)<1e-6);
+assert.equal(c.target.rig.root.visible,false);
+const start=c.sword.position.clone();at("rest",2.8);assert.ok(c.sword.position.distanceTo(start)<1e-8);
+at("sweepFinish",.32);assert.ok(c.sword.position.x<-.15&&axis().x<-.7,"physical right load, blade trailing");
+const initialH=c.sword.position.x;at("sweepFinish",.53);assert.ok(c.sword.position.x>initialH&&axis().x<-.65,"hilt leads before blade swings across");
+let f=at("sweepFinish",.75);assert.equal(f.outcome,"Wounded");assert.ok(torsoHit(),"actual first contact intersects torso");
+at("sweepFinish",1.10);assert.ok(axis().x>.9&&c.sword.position.x>.1,"physical left finish before thrust");
+f=at("sweepFinish",1.46);assert.equal(f.outcome,"Fatal");assert.ok(torsoHit());assert.ok(tipLocal().z<-.16,"second contact passes the rear surface of the lab opponent");
+assert.ok(socket("L").distanceTo(c.sword.position)<.015);
+assert.ok(socket("R").distanceTo(c.sword.localToWorld(V(0,.18,0)))<.015);
+at("swordThrow",.58);assert.ok(socket("R").distanceTo(c.sword.localToWorld(V(0,.423,0)))<.005,"original blade grip socket");
+assert.equal(at("swordThrow",.99).owner,"flight");
+assert.ok(torsoHit()===null);
+f=at("swordThrow",1.09);assert.equal(f.outcome,"Fatal");assert.ok(torsoHit(),"reaction aligns with entering blade");
+assert.equal(at("swordThrow",1.13).owner,"opponent");
+const embedded=tipLocal();assert.ok(embedded.z>-.12&&embedded.z<.10,"tip embedded, not protruding at back");
+at("swordThrow",2.40);assert.ok(tipLocal().distanceTo(embedded)<1e-7,"same local tip during collapse");
+assert.ok(c.target.rig.bones.spine.getWorldPosition(V()).y<.32,"target grounded before retrieval");
+at("swordThrow",4.50);
+const sole=c.rig.bones.footL.localToWorld(V(0,-.075,0)),chest=c.target.rig.bones.spine.localToWorld(V(0,.055,.155));
+assert.ok(sole.distanceTo(chest)<.09,"braced sole contacts target surface");
+assert.equal(at("swordThrow",4.70).owner,"hand");assert.equal(at("swordThrow",5.10).owner,"hand");assert.ok(tipLocal().z>.22,"blade withdrawn");
+at("swordThrow",6.50);assert.ok(axis().y<-.25&&axis().x>.80);assert.ok(!torsoHit(),"recovered sword clear");
+function witness(){
+ const r=c.rig,other=c.target.rig;
+ return [...c.sword.position.toArray(),...c.sword.quaternion.toArray(),...r.bones.pelvis.position.toArray(),...other.root.position.toArray(),...other.bones.pelvis.position.toArray(),
+ ...S.names.flatMap(n=>[...r.bones[n].quaternion.toArray(),...other.bones[n].quaternion.toArray()])];
+}
+for(const mode of ["rest","sweepFinish","swordThrow"]){
+ const frames=Math.ceil(C.duration(mode)*.06),snapshots=[];let prev=null,worst=0,reach=0,feet=0;
+ for(let i=0;i<=frames;i++){
+  const f=C.sample(c,mode,i/frames),ws=witness(),qs=S.names.map(n=>c.rig.bones[n].quaternion.clone());
+  assert.ok(ws.every(Number.isFinite));assert.ok(f.gripError<.026,mode+" reachable grip at "+i);assert.ok(f.footError<.002,mode+" planted foot at "+i);
+  assert.ok(Math.abs(c.sword.localToWorld(V(0,.085,0)).distanceTo(c.sword.localToWorld(V(0,.93,0)))-.845)<1e-7);
+  if(prev)qs.forEach((q,k)=>worst=Math.max(worst,q.angleTo(prev[k])*180/Math.PI));
+  prev=qs;reach=Math.max(reach,f.gripError);feet=Math.max(feet,f.footError);snapshots.push(ws);
+ }
+ assert.ok(worst<21,mode+" no single-frame joint flip: "+worst);
+ for(let i=frames;i>=0;i-=7){C.sample(c,mode,i/frames);assert.ok(witness().every((x,k)=>Math.abs(x-snapshots[i][k])<1e-7),mode+" reverse seek at "+i);}
+ console.log("CINEMATIC_TIMELINE=PASS",mode,"60Hz samples",frames+1,"max joint step",worst.toFixed(2),"max socket residual",reach.toFixed(4),"sole residual",feet.toFixed(6));
+}
+C.hide(c);assert.equal(c.group.visible,false);assert.equal(c.rig.helper.visible,false);
+console.log("CINEMATIC_LAB=PASS right-side sweep, two contact events, embedded sword, brace/retrieve, resting loop and deterministic seek");

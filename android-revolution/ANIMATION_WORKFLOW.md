@@ -76,3 +76,46 @@ support. Compare normal-speed skinned motion against device-accepted attacks
 before promotion. References: [Animation Mentor body mechanics](https://www.animationmentor.com/blog/animation-tips-tricks-what-makes-or-breaks-a-good-body-mechanics-shot/),
 [shot workflow](https://www.animationmentor.com/blog/whats-the-best-workflow-for-animating-a-shot-/),
 and [animation principles](https://www.animationmentor.com/blog/tutorial-12-principles-of-animation/).
+
+## Build 45 — paired cinematic blocking and attachment states
+
+- Separate the approved combat guard from a calm non-combat resting stance.
+  Rest is the Animation Lab default. The model and existing four accepted
+  combat clips, guard and walk are not modified.
+- For the new sweep-and-thrust, define side from the knight's own perspective:
+  +Z forward, physical right is -X. The original Build 44 opposite-side,
+  blade-first sweep is archived. Block right-side load, hilt-led travel,
+  sweeping contact, opposite-side transition, second contact, and recovery
+  as an original two-act cinematic sequence. Do not mirror by camera.
+- New sword throw and retrieval is a stylized, fixed-opponent cinematic
+  fixture, not a physical ballistics or combat outcome simulation. Define
+  held, flight, embedded and reclaimed states by seek time. Maintain one
+  rigid sword mesh, with continuous transform at each state boundary.
+  Attach the embedded transform to the target's torso coordinate system.
+  Stage the collapse, approach, brace, resistance, release and recovery.
+- The hosted runtime uses named pose blocks with bounded easing, fixed-length
+  limb constraints and explicit sole support. The actual skinned geometry
+  can be exported for animated playblast; review the whole interaction, not
+  only the initial contact. At minimum inspect the front/side/rear poses,
+  60 Hz joint continuity, both contact windows, embedded local tip and
+  withdrawal, continuous seek and clean mode transitions. Rework pose blocks
+  if the silhouettes fail; numeric tolerances cannot establish artistic quality.
+- The fixture is isolated from campaign and Paired Combat Lab. No army
+  promotion until on-device visual acceptance. Target/outcome selectors
+  remain for normal attacks; special cinematics intentionally use a fixed
+  scripted infantry opponent and outcome for inspection.
+
+Original game-mesh playblast (development machine):
+```sh
+node tools/preview_cinematic_lab.cjs /tmp/ghost-throw swordThrow 18
+blender -b -P tools/render_cinematic_preview.py -- /tmp/ghost-throw
+ffmpeg -framerate 18 -i /tmp/ghost-throw/frame_%04d.png -c:v libx264 -pix_fmt yuv420p /tmp/ghost-throw.mp4
+node tests/test_cinematic_lab.cjs
+```
+
+Research: Animation Mentor's [stepped/spline blocking](https://www.animationmentor.com/blog/stepped-vs-spline-blocking-in-animation/),
+[Natasha Krinsky combat animation](https://www.animationmentor.com/blog/tutorial-animate-sword-fights-battle-sequences/),
+[Blender animated Child Of attachment](https://docs.blender.org/manual/en/latest/animation/constraints/relationship/child_of.html),
+and [Unreal animation event markers](https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-notifies-in-unreal-engine).
+These inform the original staging and attachment-state design, not copied assets,
+motion capture, historical sword-throwing technique, or measured biomechanics.

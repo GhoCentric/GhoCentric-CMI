@@ -1,0 +1,7 @@
+# Build 45 — resting stance and linked cinematic attacks
+
+- New lab default Resting stance (sword carried diagonally downward at waist), separate Combat guard. Preserve the four device-approved attack assets, guard, walk and mesh byte-for-byte.
+- Sweep & thrust: physical RIGHT (-X), hilt-led travel, crossing contact, opposite-side transition, second actual torso contact and deeper extension, withdrawal and collapse. Both gloves solve against one rigid sword. Old assisted sweep is archived.
+- Sword throw & retrieve: original stylized sequence with blade grip 0.423 rig units (40% of blade length from blade base), independent travel, embedded torso-local transform through the fall, approach after collapse, chest-braced extraction and return to rest. Old assisted thrust is archived. The weapon never changes mesh; ownership is derived from normalized time.
+- Cinematic fixtures have fixed scripted infantry outcomes and no damage-resolution authority. Their target and impact toggles are hidden; normal attack toggles and comparison remain unchanged. All work is lab-only; campaign save format, simulation, army and paired combat remain untouched.
+- New scene tests cover grip/sole reach residuals, 60 Hz continuity, sword rigidity, actual two contact windows, embedded tip and brace, camera framing, reverse seek, retirement of old buttons to Compare, and campaign preservation. Playblast exporter uses actual game skin vertices, not a proxy skeleton. Android motion, layout and thermal acceptance is still pending.
