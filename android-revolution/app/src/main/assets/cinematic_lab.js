@@ -10,8 +10,8 @@ const V=(...a)=>new T.Vector3(...a),Q=()=>new T.Quaternion(),clamp=T.MathUtils.c
 const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
 const rot=(x=0,y=0,z=0)=>Q().setFromEuler(new T.Euler(x,y,z,"YXZ"));
 const lerp=(a,b,t)=>a+(b-a)*t;
-const HOLD=.20,HOLD_AT=1.68,SWEEP_END=2.90,FINISH_DRIVE=1.55,SWEEP_CONTACT=.72;
-const modes={rest:2.8,walkCapture:D.walk.duration,sweepFinish:SWEEP_END+HOLD+.50,swordThrow:6.50};
+const SWEEP_END=3.75,DRIVE=1.30,HELD=1.60,WITHDRAW=2.16,RELEASED=2.46;
+const modes={rest:2.8,walkCapture:D.walk.duration,sweepFinish:SWEEP_END,swordThrow:6.50};
 const walkClip={...D.walk,beats:[[0,"Captured walk"]]};
 function captureAt(clip,u){
  const x=clamp(u,0,1)*(clip.frames.length-1),i=Math.floor(x),j=Math.min(i+1,clip.frames.length-1),w=x-i;
@@ -80,7 +80,7 @@ function leg(r,side,foot,yaw=0,roll=0){
 }
 // Each grip socket is solved against the same weapon transform.  A hand's
 // palm direction can roll around the blade independently from the blade edge.
-function arm(r,side,center,axis,pole,grip=true,weaponOrientation=null){
+function arm(r,side,center,axis,pole,grip=true,weaponOrientation=null,freeAligned=false){
  const shoulder=r.bones["arm"+side].getWorldPosition(V());
  let palm=center.clone().sub(shoulder);palm.addScaledVector(axis,-palm.dot(axis));
  const hint=V(side==="L"?-.20:.20,-.65,.65);
@@ -92,7 +92,16 @@ function arm(r,side,center,axis,pole,grip=true,weaponOrientation=null){
   palm.copy(ref);
  }else palm.normalize();
  const weight=Number(grip),held=basis(axis,palm),relaxed=rot(.18,side==="R"?.14:-.14,side==="R"?.10:-.10);
- const q=relaxed.slerp(held,weight),wrist=center.clone().sub(V(0,0,.055).applyQuaternion(q).multiplyScalar(weight));
+ // Grip gloves extend along local +Z, not local -Y. When empty,
+ // orient that extension along the solved forearm, with palm inward.
+ let restQ=relaxed;
+ if(freeAligned&&weight<1){
+  const solved=M.solve(shoulder,center,pole,S.lengths.upperArm,S.lengths.forearm);
+  const forward=solved.end.clone().sub(solved.joint).normalize();
+  const inward=V(side==="L"?1:-1,0,0).applyQuaternion(r.bones.spine.getWorldQuaternion(Q()));
+  restQ.slerp(basis(inward.clone().cross(forward),forward),freeAligned);
+ }
+ const q=restQ.slerp(held,weight),wrist=center.clone().sub(V(0,0,.055).applyQuaternion(q).multiplyScalar(weight));
  return limb(r,"arm"+side,"elbow"+side,"hand"+side,wrist,pole,q,S.lengths.upperArm,S.lengths.forearm);
 }
 // Independently authored palm roll: the captured wrist stays on the blade
@@ -130,10 +139,17 @@ function create(stage){
  const rig=S.create(group),model=I.create(rig,true);rig.root.name="Cinematic knight";rig.sword.visible=false;
  const sword=M.makeSword(group);sword.name="Cinematic sword";const target=H.create(group);target.rig.root.name="Cinematic opponent";
  const marker=new T.Mesh(new T.SphereGeometry(.027,8,8),new T.MeshBasicMaterial({color:0xffda80,depthTest:false}));marker.visible=false;group.add(marker);
- const c={group,rig,model,sword,target,marker,plans:{}};
+ const c={group,rig,model,sword,target,marker,plans:{}};rigidSupport(target);
  hide(c);return c;
 }
 function hide(c){c.group.visible=false;S.debug(c.rig,false);S.debug(c.target.rig,false)}
+function sweepHandle(c,on){
+ if(c.longHandle===on)return;
+ c.longHandle=on;
+ const [handle,pommel]=c.sword.children;
+ handle.scale.y=on?.31:.17;handle.position.y=on?-.115:-.045;
+ pommel.position.y=on?-.285:-.15;
+}
 function setSword(c,h,q){c.sword.position.copy(h);c.sword.quaternion.copy(q);c.sword.updateMatrixWorld(true)}
 const restingH=V(.23,.82,.23),restingQ=weaponQ(1.37,-.31,.57);
 const idleFeet=[V(-.145,.075,.11),V(.145,.075,-.09)];
@@ -146,19 +162,37 @@ function rest(c,t){
  free(r,"L",[-.315,-.105,.065]);finish(r);H.hide(c.target);
  return {phase:"Resting stance",owner:"hand",gripError:hand,footError:feet};
 }
-// Authored stage poses, seconds, independent hips/chest and hilt path.
-// The combination attack is an authored two-contact cinematic, not a damage resolver.
+// Monotone cubic Hermite interpolation: preserve continuous motion through
+// intermediate authored keys, without the stop at every smoothstep key.
+function arc(keys,t){
+ let n=1;while(n<keys.length-1&&t>keys[n][0])n++;
+ const a=keys[n-1],b=keys[n],dt=b[0]-a[0],u=clamp((t-a[0])/dt,0,1);
+ const tangent=(i,k)=>{
+  if(i===0||i===keys.length-1)return 0;
+  const l=keys[i-1],m=keys[i],r=keys[i+1],x=(m[k]-l[k])/(m[0]-l[0]),y=(r[k]-m[k])/(r[0]-m[0]);
+  return x*y<=0?0:2*x*y/(x+y);
+ };
+ return a.slice(1).map((x,j)=>{
+  const y=b[j+1],m=tangent(n-1,j+1)*dt,k=tangent(n,j+1)*dt;
+  return (2*u*u*u-3*u*u+1)*x+(u*u*u-2*u*u+u)*m+(-2*u*u*u+3*u*u)*y+(u*u*u-u*u)*k;
+ });
+}
+const curveV=(keys,t)=>V(...arc(keys,t));
+// Whole weapon path in scene coordinates: the grip travels out and across,
+// with a broad continuous arc, a trailing blade, a fast reset, and a second drive.
 const sweep={
- body:[[0,0,.700,0],[.32,-.075,.685,-.07],[.58,-.06,.674,.06],[.82,.06,.663,.15],[1.12,.105,.670,.09],[1.36,.065,.68,.04],[1.52,.035,.67,.13],[1.68,.035,.615,.31],[1.81,.04,.62,.30],[2.10,.04,.682,.10],[2.90,0,.70,0]],
- hip:[[0,0,-.08,0],[.32,-.025,-.74,-.04],[.58,.06,-.42,.025],[.82,.11,.42,.065],[1.12,.06,.88,.035],[1.36,.03,.52,.02],[1.52,.04,.16,.02],[1.68,.14,.14,.01],[1.81,.12,.13,0],[2.10,.03,0,0],[2.90,0,-.08,0]],
- chest:[[0,.04,.02,0],[.32,-.04,-.42,.025],[.58,.02,-.26,.04],[.82,.06,.42,.045],[1.12,.025,.40,0],[1.36,.02,.19,0],[1.52,-.02,-.10,0],[1.68,.26,-.08,0],[1.81,.19,-.08,0],[2.10,.04,0,0],[2.90,.04,.02,0]],
- h:[[0,-.04,.82,.24],[.32,-.32,.88,.12],[.50,-.29,.98,.23],[.66,-.14,.99,.39],[.78,.05,.92,.405],[.94,.24,.94,.36],[1.12,.31,.94,.22],[1.36,.27,.94,.23],[1.52,.17,.89,.23],[1.68,.02,.90,.67],[1.81,.02,.90,.67],[2.08,.08,.86,.10],[2.22,.06,.86,.11],[2.42,-.04,.87,.30],[2.90,-.04,.82,.24]],
- // Carry the rigid sword across with both arm sockets. At the end of the
- // sweep the blade trails behind the hilt; only then does it turn into the drive.
- dir:[[0,-.36,.15,.35],[.32,-1.75,.10,-.10],[.50,-1.38,.04,-.03],[.66,-.55,.02,0],[.78,.13,.02,0],[.94,1.15,.03,.06],[1.12,2.66,.04,.16],[1.36,1.62,.04,.18],[1.52,.32,.02,.18],[1.68,0,0,.20],[1.81,0,0,.20],[2.08,.04,.05,.20],[2.22,.10,.30,.27],[2.42,-.10,.65,.35],[2.90,-.36,.15,.35]],
- feetL:[[0,-.155,.075,.12],[.44,-.155,.075,.12],[.59,-.18,.13,.21],[.76,-.19,.075,.32],[1.42,-.19,.075,.32],[1.56,-.18,.12,.41],[1.67,-.17,.075,.52],[2.02,-.17,.075,.52],[2.35,-.16,.125,.24],[2.58,-.155,.075,.12],[2.90,-.155,.075,.12]],
- feetR:[[0,.155,.075,-.12],[.85,.155,.075,-.12],[1.12,.155,.075,-.12],[1.52,.155,.075,-.12],[1.95,.155,.075,-.12],[2.90,.155,.075,-.12]]
+ body:[[0,0,.70,0],[.32,-.08,.69,-.04],[.51,-.06,.68,.03],[.72,-.015,.67,.09],[.86,.085,.67,.18],[.96,.12,.67,.19],[1.08,.13,.68,.17],[1.30,.035,.67,.13],[1.60,.02,.61,.37],[2.16,.02,.61,.37],[2.46,.04,.67,.20],[3.15,0,.70,0]],
+ hip:[[0,0,-.08,0],[.32,-.035,-.64,-.055],[.51,.045,-.40,.045],[.72,.06,.24,.045],[.96,.03,.76,.035],[1.08,.025,.70,.01],[1.30,.0,.13,.01],[1.60,.15,.09,0],[2.16,.12,.09,0],[2.46,.045,.03,0],[3.15,0,-.08,0]],
+ chest:[[0,.04,.02,0],[.32,-.08,-.35,.035],[.51,-.04,-.25,.025],[.72,.06,.28,.025],[.96,.04,.38,.01],[1.08,.03,.35,.01],[1.30,-.035,-.12,0],[1.60,.25,-.08,0],[2.16,.20,-.08,0],[2.46,.04,.0,0],[3.15,.04,.02,0]],
+ h:[[0,-.08,.79,.24],[.32,-.36,.88,.19],[.48,-.32,.98,.38],[.62,-.17,1.015,.60],[.76,.09,1.015,.64],[.91,.35,1.00,.48],[1.04,.43,.96,.32],[1.12,.37,.93,.33],[1.30,.13,.90,.24],[1.60,.015,.91,.82],[1.77,.018,.90,.84],[2.16,.025,.89,.82],[2.46,.09,.86,.20],[2.66,.07,.86,.17],[3.15,-.08,.79,.24]],
+ dir:[[0,-.38,.16,.35],[.32,-1.80,.16,.22],[.48,-1.46,.10,.18],[.62,-.55,.01,.17],[.76,.57,.015,.14],[.91,1.9,.02,.12],[1.04,2.85,.04,.12],[1.12,2.72,.10,.16],[1.30,.08,.06,.24],[1.60,0,0,.23],[2.16,0,.025,.23],[2.46,.08,.10,.25],[2.66,.1,.30,.32],[3.15,-.38,.16,.35]],
+ feetL:[[0,-.155,.075,.12],[.38,-.155,.075,.12],[.54,-.20,.13,.25],[.72,-.21,.075,.36],[1.27,-.21,.075,.36],[1.43,-.20,.135,.50],[1.58,-.20,.075,.63],[2.40,-.20,.075,.63],[2.65,-.17,.13,.35],[2.88,-.155,.075,.12],[3.15,-.155,.075,.12]],
+ feetR:[[0,.155,.075,-.12],[.50,.155,.075,-.12],[.70,.19,.115,.01],[.85,.21,.075,.04],[2.46,.21,.075,.04],[2.80,.155,.13,-.12],[3.15,.155,.075,-.12]]
 };
+function swordAt(t){
+ const h=curveV(sweep.h,t),q=weaponQ(...arc(sweep.dir,t)),axis=V(0,1,0).applyQuaternion(q);
+ return {h,q,axis};
+}
 function plan(c,key,z){
  if(c.plans[key])return c.plans[key];
  H.proxies(c.target,z);const bone=c.target.rig.bones.spine,local=V(0,-.045,.145);
@@ -166,48 +200,150 @@ function plan(c,key,z){
  return c.plans[key]={z,clip:{kind:"thrust"},bone:"spine",region:"torso",local:local.toArray(),point:point.toArray(),normal:[0,0,1],direction:[0,0,1]};
 }
 function targetAt(c,p,age,mode){H.effects(c.target,p,{age:Math.max(0,age),mode,outcome:age<0?null:mode==="fatal"?"Fatal":"Wounded"});}
-// Match the exact torso proxy in HumanoidTarget.proxies to the frozen cut pose.
-// The blade segment is the same rigid geometry sampled by the contact tests.
+
 function sweepTorsoHit(c,t){
- const h=vec(sweep.h,t),q=weaponQ(...between(sweep.dir,t)),axis=V(0,1,0).applyQuaternion(q);
- const shape={bone:"spine",region:"torso",center:V(0,.012,0),size:V(.232,.222,.177),inv:c.target.rig.bones.spine.matrixWorld.clone().invert()};
+ const {h,axis}=swordAt(t),shape={bone:"spine",region:"torso",center:V(0,.012,0),size:V(.232,.222,.177),inv:c.target.rig.bones.spine.matrixWorld.clone().invert()};
  const blade=[...h.clone().addScaledVector(axis,.085).toArray(),...h.clone().addScaledVector(axis,.93).toArray()];
- return !!H.hitAt([shape],{blade:[blade,blade]},0);
+ return H.hitAt([shape],{blade:[blade,blade]},0);
 }
-function exitTime(c,p){
- if(p.exitTime!==undefined)return p.exitTime;
- targetAt(c,p,FINISH_DRIVE-SWEEP_CONTACT,"cut");
- let lo=1.81,hi=2.08;
- if(!sweepTorsoHit(c,lo)||sweepTorsoHit(c,hi))throw Error("Invalid sweep withdrawal interval");
- for(let i=0;i<32;i++){const mid=(lo+hi)/2;if(sweepTorsoHit(c,mid))lo=mid;else hi=mid;}
- return p.exitTime=hi;
+// Find actual transitions using the moving target pose, with pure seek evaluation.
+function transition(lo,hi,fn,want){
+ let a=lo;
+ for(let i=1;i<=100;i++){
+  const b=lerp(lo,hi,i/100);
+  if(!!fn(b)===want){let x=a,y=b;for(let j=0;j<28;j++){const m=(x+y)/2;if(!!fn(m)===want)y=m;else x=m;}return y;}
+  a=b;
+ }
+ throw Error("Missing cinematic contact transition "+lo+" "+hi);
+}
+// Use the target's resting leg roll as the continuous IK reference,
+// matching the original target gait convention instead of the attacker rig.
+function targetLeg(target,side,goal,reference=null){
+ const B=target.rig.bones,upper=B["thigh"+side],lower=B["knee"+side],foot=B["foot"+side],ref=reference??target.feet[side];
+ const p=M.solve(upper.getWorldPosition(V()),goal,ref.pole,S.lengths.thigh,S.lengths.shin);
+ const orient=(v,q)=>Q().setFromUnitVectors(V(0,-1,0).applyQuaternion(q),v.normalize()).multiply(q);
+ worldQ(upper,orient(p.joint.clone().sub(p.origin),ref.upper));
+ worldQ(lower,orient(p.end.clone().sub(p.joint),ref.lower));worldQ(foot,ref.q);
+}
+function targetFinish(c,p,t,first,entry){
+ const target=c.target,B=target.rig.bones;
+ targetAt(c,p,Math.min(t,entry)-first,"cut");
+ if(t<=entry)return;
+ const a=t-entry,flinch=ease(a/.09)*(1-ease((a-.12)/.30)),hurt=ease(a/.20),strain=hurt*(.7+.3*Math.sin(a*13));
+ const feet=["L","R"].map(side=>B["foot"+side].getWorldPosition(V()));
+ B.pelvis.position.y-=.065*hurt+.025*flinch;
+ B.pelvis.position.z-=.025*flinch+.035*hurt;
+ B.pelvis.quaternion.multiply(rot(-.12*flinch+.07*hurt,0,.09*strain));
+ B.spine.quaternion.multiply(rot(-.32*flinch+.32*strain,.07*strain,-.12*strain));
+ B.head.quaternion.multiply(rot(-.30*flinch+.18*strain,0,.13*strain));
+ for(const side of ["L","R"]){
+  const sign=side==="L"?-1:1;
+  B["arm"+side].quaternion.multiply(rot(-.40*flinch-.35*strain,0,sign*(.34*flinch+.13*strain)));
+  B["elbow"+side].quaternion.multiply(rot(-.46*hurt-.28*flinch,0,0));
+ }
+ target.rig.root.updateMatrixWorld(true);
+ // Feet stay underneath the stagger rather than translating the mannequin.
+ for(let i=0;i<2;i++){
+  const side=["L","R"][i],names=["thigh"+side,"knee"+side,"foot"+side],before=names.map(n=>B[n].quaternion.clone());
+  targetLeg(target,side,feet[i]);
+  names.forEach((n,j)=>B[n].quaternion.slerp(before[j],1-ease(a/.10)));
+ }
+ target.rig.root.updateMatrixWorld(true);target.rig.skeleton.update();
+}
+function sweepEvents(c,p){
+ if(p.events)return p.events;
+ const first=transition(.30,.83,t=>{targetAt(c,p,-1,"cut");return sweepTorsoHit(c,t)},true);
+ const entry=transition(DRIVE,HELD,t=>{targetAt(c,p,t-first,"cut");return sweepTorsoHit(c,t)},true);
+ const exit=transition(WITHDRAW,RELEASED,t=>{targetFinish(c,p,t,first,entry);return sweepTorsoHit(c,t)},false);
+ return p.events={first,entry,exit};
+}
+function syncWound(target,p){
+ const B=target.rig.bones,b=B[p.bone],n=V(...p.normal).applyQuaternion(b.getWorldQuaternion(Q()));
+ if(target.wound.visible){target.wound.position.copy(b.localToWorld(V(...p.local))).addScaledVector(n,.003);target.wound.quaternion.setFromUnitVectors(V(0,0,1),n);}
+ target.rig.shadow.position.z=B.pelvis.getWorldPosition(V()).z;
+}
+// Rigid armor/boot extrema, selected once in bind space. Runtime checks
+// only the small support set against the floor, never skins the full mesh.
+function rigidSupport(target){
+ if(target.support)return target.support;
+ const {position:p,skinIndex:si,skinWeight:sw}=target.model.original.attributes,dirs=[];
+ for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)for(let z=-1;z<=1;z++)if(x||y||z)dirs.push(V(x,y,z));
+ const best=S.names.map(()=>dirs.map(()=>({score:Infinity,point:null}))),point=V();
+ for(let i=0;i<p.count;i++){
+  if(sw.getX(i)<.999999)continue;
+  const k=si.getX(i);
+  point.fromBufferAttribute(p,i).applyMatrix4(target.rig.skeleton.boneInverses[k]);
+  dirs.forEach((d,j)=>{const score=d.dot(point);if(score<best[k][j].score)best[k][j]={score,point:point.clone()};});
+ }
+ return target.support=best.map(entries=>[...new Set(entries.filter(e=>e.point).map(e=>e.point))]);
+}
+function groundTarget(target,weight){
+ const r=target.rig;
+ let low=Infinity;
+ rigidSupport(target).forEach((points,i)=>{
+  const m=r.ordered[i].matrixWorld.elements;
+  for(const p of points)low=Math.min(low,m[1]*p.x+m[5]*p.y+m[9]*p.z+m[13]);
+ });
+ r.root.position.y+=(.005-low)*weight;r.root.updateMatrixWorld(true);r.skeleton.update();
+}
+// Original articulated descent: collapse starts on clearance, weight lowers
+// onto planted feet, then hips and upper body rotate with distinct timing.
+function sweepFall(c,p,t,e){
+ const target=c.target,r=target.rig,B=r.bones,a=t-e.exit;
+ targetFinish(c,p,e.exit,e.first,e.entry);
+ const start=B.pelvis.position.clone(),startQ=B.pelvis.quaternion.clone();
+ const feet=["L","R"].map(side=>B["foot"+side].getWorldPosition(V()));
+ const q0=S.names.map(n=>B[n].quaternion.clone());
+ const sink=ease(a/.30),tip=ease((a-.25)/.65),settle=ease((a-.52)/.48);
+ // First buckle over the planted soles. For the later fall retain this
+ // exact knee-bent pose as the starting point, rather than re-solving
+ // a leg whose IK pole would cross the singularity under a tilted hip.
+ const refs=["L","R"].map(side=>({
+  upper:B["thigh"+side].getWorldQuaternion(Q()),lower:B["knee"+side].getWorldQuaternion(Q()),q:B["foot"+side].getWorldQuaternion(Q()),
+  pole:B["knee"+side].getWorldPosition(V()).sub(B["thigh"+side].getWorldPosition(V()))
+ }));
+ // Solve only the crouch endpoint and interpolate from the held pose.
+ B.pelvis.position.copy(start).add(V(.035,-.24,-.045));
+ B.pelvis.quaternion.copy(startQ).multiply(rot(.10,0,.04));
+ r.root.updateMatrixWorld(true);
+ for(let i=0;i<2;i++){
+  const side=["L","R"][i],names=["thigh"+side,"knee"+side,"foot"+side],before=names.map(n=>B[n].quaternion.clone());
+  targetLeg(target,side,feet[i],refs[i]);
+  names.forEach((n,j)=>B[n].quaternion.slerp(before[j],1-sink));
+ }
+ const folded=start.clone().add(V(.035*sink,-.24*sink,-.045*sink));
+ B.pelvis.position.set(folded.x+.025*tip,lerp(folded.y,.16,tip),folded.z-.21*tip);
+ B.pelvis.quaternion.copy(startQ).multiply(rot(.10*sink,0,.04*sink));
+ B.pelvis.quaternion.slerp(rot(-Math.PI/2,0,.06),tip);
+ B.spine.quaternion.copy(q0[1]).multiply(rot(.24*sink,0,.18*sink)).slerp(rot(.06,0,.04),settle);
+ B.head.quaternion.copy(q0[2]).multiply(rot(.23*sink,0,-.12*sink)).slerp(rot(.08,.15,0),settle);
+ for(const side of ["L","R"]){
+  const sign=side==="L"?-1:1;
+  B["arm"+side].quaternion.multiply(rot(-.24*sink,0,sign*.32*sink)).slerp(rot(.045,0,sign*.65),settle);
+  B["elbow"+side].quaternion.multiply(rot(-.32*sink,0,0)).slerp(rot(-.12,0,0),settle);
+  B["hand"+side].quaternion.slerp(Q(),settle);
+  const unfold=ease((a-.50)/.48);
+  B["thigh"+side].quaternion.slerp(rot(.03,0,sign*.13),unfold);
+  B["knee"+side].quaternion.slerp(rot(-.12,0,0),unfold);
+  B["foot"+side].quaternion.slerp(rot(.12,0,0),unfold);
+ }
+ r.root.updateMatrixWorld(true);
+ // Maintain ground support through the descent, with a gentle entry.
+ groundTarget(target,ease(a/.09));
+ target.stain.visible=a>.38;target.stain.scale.setScalar(.15+.85*ease((a-.38)/.65));target.stain.position.set(B.pelvis.getWorldPosition(V()).x,.013,B.pelvis.getWorldPosition(V()).z);
+ syncWound(target,p);
 }
 function sweepFinish(c,t,clock){
- const layer={u:lerp(.14,.35,ease((t-.3)/1.38)),weight:.20*ease((t-.28)/.25)*(1-ease((t-1.78)/.55))};
- const r=c.rig,feet=actor(r,vec(sweep.body,t),between(sweep.hip,t),between(sweep.chest,t),[vec(sweep.feetL,t),vec(sweep.feetR,t)],[-.12,.25],[0,0],layer);
- const h=vec(sweep.h,t),q=weaponQ(...between(sweep.dir,t)),axis=V(0,1,0).applyQuaternion(q);
- setSword(c,h,q);
+ const r=c.rig,feet=actor(r,curveV(sweep.body,t),arc(sweep.hip,t),arc(sweep.chest,t),[vec(sweep.feetL,t),vec(sweep.feetR,t)],[-.12,.25]);
+ const {h,q,axis}=swordAt(t);setSword(c,h,q);
  const errL=arm(r,"L",h,axis,V(-.85,-.65,-.22),true,q);
- const errR=arm(r,"R",h.clone().addScaledVector(axis,.18),axis,V(.85,-.70,-.10),true,q);
- const p=plan(c,"sweep",1.19),exit=exitTime(c,p);
- const elapsed=t-exit;
- if(elapsed<=0)targetAt(c,p,Math.min(t,FINISH_DRIVE)-SWEEP_CONTACT,"cut");
- else{
-  const defeat=plan(c,"sweepFatal",p.z+.19);
-  targetAt(c,p,FINISH_DRIVE-SWEEP_CONTACT,"cut");
-  const B=c.target.rig.bones,root=c.target.rig.root,oldPos=root.position.clone(),oldPelvis=B.pelvis.position.clone(),oldRot=S.names.map(n=>B[n].quaternion.clone());
-  // Enter the target fall after its pre-fall stagger. Blend
-  // from the held pose as soon as the actual blade segment clears.
-  targetAt(c,defeat,.24+elapsed,"fatal");
-  const blend=clamp(elapsed/.15,0,1);
-  root.position.lerp(oldPos,1-blend);B.pelvis.position.lerp(oldPelvis,1-blend);
-  S.names.forEach((n,i)=>B[n].quaternion.slerp(oldRot[i],1-blend));
-  root.updateMatrixWorld(true);c.target.rig.skeleton.update();
-  c.target.rig.shadow.position.z=B.pelvis.getWorldPosition(V()).z;
- }
+ const errR=arm(r,"R",h.clone().addScaledVector(axis,-.17),axis,V(.85,-.70,-.10),true,q);
+ const p=plan(c,"sweep",1.24),e=sweepEvents(c,p);
+ if(t<=e.exit){targetFinish(c,p,t,e.first,e.entry);syncWound(c.target,p);}
+ else sweepFall(c,p,t,e);
  finish(r);
- const holding=clock>=HOLD_AT&&clock<HOLD_AT+HOLD;
- return {phase:t<.32?"Full-body load":t<.66?"Arms / hilt sweep":t<.94?"Sweeping contact":t<1.12?"Hilt-forward follow-through":t<1.52?"Rechamber":t<FINISH_DRIVE?"Finisher drive":holding?"Held contact":t<1.81?"Finisher contact":elapsed<=0?"Withdraw":"Collapse / return",owner:"hand",gripError:Math.max(errL,errR),footError:feet,region:t>=SWEEP_CONTACT?"torso":null,outcome:elapsed>0?"Fatal":t>=SWEEP_CONTACT?"Wounded":null,holding,contact:t>=SWEEP_CONTACT&&t<SWEEP_CONTACT+.065||t>=FINISH_DRIVE&&t<FINISH_DRIVE+.065||holding,exitClock:exit+HOLD};
+ const holding=t>=HELD&&t<WITHDRAW;
+ return {phase:t<.32?"Full-body load":t<e.first?"Outward sword arc":t<.94?"Sweeping contact":t<1.12?"Pommel-forward follow-through":t<DRIVE?"Snap back":t<e.entry?"Finisher drive":t<HELD?"Impact recoil":holding?"Held contact":t<e.exit?"Withdraw":"Collapse / return",owner:"hand",gripError:Math.max(errL,errR),footError:feet,region:t>=e.first?"torso":null,outcome:t>e.exit?"Fatal":t>=e.first?"Wounded":null,holding,contact:t>=e.first&&t<e.first+.065||t>=e.entry&&t<e.entry+.065||holding,entryClock:e.entry,firstClock:e.first,exitClock:e.exit};
 }
 // A staged, fictional throw; the three attachment states are derived from
 // time rather than accumulated physics, so reverse seeking cannot strand it.
@@ -233,6 +369,7 @@ function throwAttachment(c,p){
 function swordThrow(c,t,clock){
  const r=c.rig,p=plan(c,"throw",2.12),embed=throwAttachment(c,p);
  targetAt(c,p,clock-TOUCH,"fatal");
+ if(clock>TOUCH+.20){groundTarget(c.target,ease((clock-TOUCH-.20)/.18));syncWound(c.target,p);}
  const bone=c.target.rig.bones.spine,anchor=bone.localToWorld(embed.local.clone()),anchorQ=bone.getWorldQuaternion(Q()).multiply(embed.localQ);
  const anchorAxis=V(0,1,0).applyQuaternion(anchorQ);
  const body=vec(throwPose.body,t),feetL=vec(throwPose.feetL,t),feetR=vec(throwPose.feetR,t);
@@ -276,15 +413,15 @@ function swordThrow(c,t,clock){
  if(t>.18&&t<1.20)off.add(V(-.06,.19,.12).multiplyScalar(Math.sin(Math.PI*clamp((t-.18)/1.02,0,1))));
  const effort=.55*ease((t-3.46)/.33)*(1-ease((t-4.52)/.40));
  if(effort>0)off.lerp(h.clone().addScaledVector(V(0,1,0).applyQuaternion(q),.08),effort);
- errL=arm(r,"L",off,V(0,1,0).applyQuaternion(q),V(-.85,-.6,-.05),effort,q);
+ errL=arm(r,"L",off,V(0,1,0).applyQuaternion(q),V(-.85,-.6,-.05),effort,q,ease((t-4.95)/.52));
  setSword(c,h,q);const captured=approachCapture(r,t);finish(r);
  return {captured,phase:t<.35?"Change grip":t<.65?"Wind-up":t<RELEASE?"Release drive":clock<TOUCH?"Sword airborne":clock<LAND?"Impact and collapse":t<3.15?"Approach":t<GRAB?"Brace and reach":t<EXTRACT?"Effort / extract":"Recover to rest",owner,gripError:Math.max(errL,errR),footError:feet,region:clock>=TOUCH?"torso":null,outcome:clock>=TOUCH?"Fatal":null,contact:clock>=TOUCH&&clock<TOUCH+.07};
 }
 function sample(c,mode,u,debug=false){
  if(!has(mode))throw Error("Unknown cinematic mode");
- c.group.visible=true;c.sword.visible=true;c.rig.root.visible=true;c.rig.shadow.visible=true;
+ c.group.visible=true;c.sword.visible=true;sweepHandle(c,mode==="sweepFinish");c.rig.root.visible=true;c.rig.shadow.visible=true;
  const clock=clamp(u,0,1)*modes[mode];
- const t=mode==="swordThrow"?clock<=1.38?clock:clock<2.03?1.38:clock-.65:mode==="sweepFinish"?Math.min(SWEEP_END,clock<=HOLD_AT?clock:Math.max(HOLD_AT,clock-HOLD)):clock;
+ const t=mode==="swordThrow"?clock<=1.38?clock:clock<2.03?1.38:clock-.65:clock;
  const f=mode==="rest"?rest(c,t):mode==="walkCapture"?captureWalk(c,t):mode==="sweepFinish"?sweepFinish(c,t,clock):swordThrow(c,t,clock);
  S.debug(c.rig,debug);S.debug(c.target.rig,debug&&mode!=="rest"&&mode!=="walkCapture");
  c.marker.visible=debug&&!!f.contact;if(c.marker.visible)c.marker.position.copy(c.target.rig.bones.spine.localToWorld(V(0,-.045,.145)));
