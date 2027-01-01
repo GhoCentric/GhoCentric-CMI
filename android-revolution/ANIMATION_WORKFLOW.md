@@ -1,0 +1,64 @@
+# Ghost Revolution — Animation quality workflow
+
+Adopted in Build 42 for original game animations. The approved diagonal,
+two-handed diagonal, guard and walking are protected baselines. A new pose
+must not change those assets without explicit review.
+
+## Reference and blocking — before baking
+
+1. Set a specific visual intention: readable start, anticipation, action,
+   contact, follow-through and recovery. Use reference for timing, silhouette,
+   balance and weight, not to copy a proprietary game animation. Record
+   reference links, the decisions taken and deviations. Only use a licensed
+   motion asset if its actual license permits this project.
+2. Block the key poses with the actual game skeleton, armor and weapon.
+   Inspect a front and side view; add a three-quarter view on device. Check
+   the whole body and weapon silhouette, not just the position of the hands.
+   A pose that reads poorly must be reworked even if numeric constraints pass.
+3. Inspect the joint/socket geometry, then interpolate. Solve both grip
+   sockets against one rigid weapon. Preserve foot support while the weight
+   shifts; allow the heel to lift rather than twisting about a fixed ankle.
+   Use independent body and weapon curves; avoid repeating the same pose
+   with only different wrist positions.
+4. Polish the full sequence. Review at normal speed, quarter speed and
+   frame-by-frame, including the loop boundary and solid-target withdrawal.
+   Check that anticipation, acceleration, contact, recoil, recovery, and
+   target response feel related. Rework from the relevant blocked poses if
+   this fails rather than endlessly tuning a single elbow coefficient.
+5. Verify the bake, render actual mesh poses, run the regression suite
+   and compare the accepted clip hashes. Validate target contact from the
+   actual trajectory, not from a selected damage label.
+6. Device acceptance: record motion from front/side/three-quarter at 1x and
+   0.25x, test solid/yield/cut and infantry outcomes, inspect FPS/p95 and
+   heat. Offline math cannot certify visual quality or Android performance.
+   Do not integrate unapproved clips into campaign or cinematic combat.
+
+## Repeatable authoring commands (development computer with Node/Blender)
+
+From android-revolution:
+```sh
+node tools/bake_basic_attacks.cjs --blocks=/tmp/ghost-blocks
+node tools/preview_basic_attacks.cjs /tmp/ghost-block-review --blocks=/tmp/ghost-blocks
+blender -b -P tools/render_attack_preview.py -- /tmp/ghost-block-review
+# Review the sparse silhouettes before baking:
+node tools/bake_basic_attacks.cjs
+node tools/preview_basic_attacks.cjs /tmp/ghost-motion-review --timeline
+blender -b -P tools/render_attack_preview.py -- /tmp/ghost-motion-review
+node tools/bake_basic_attacks.cjs --check
+node tests/test_basic_attacks.cjs
+node tests/test_humanoid_target.cjs
+```
+
+Block mode is a development-only stepped review, never shipped as a playable
+animation. The full timeline uses original baked quaternion tracks, with the
+existing lightweight Android sampling. Rendered stills are not equivalent
+to checking motion. Run the full CI gates and review motion on the phone.
+
+## Research references
+
+- Animation Mentor, Natasha Krinsky, [How to Animate Sword Fights and Battle Sequences](https://www.animationmentor.com/blog/tutorial-animate-sword-fights-battle-sequences/): use reference and strong key poses, make action legible and give strikes weight through preparation and follow-through.
+- Animation Mentor, [5 Key Steps for Effective Blocking](https://www.animationmentor.com/blog/5-key-steps-for-effective-blocking/): establish key poses and timing before interpolation and polish.
+- [V Rising's Animation Layering in Unity](https://80.lv/articles/v-rising-s-animation-layering-in-unity): useful example of separating animation layers; not a requirement to change engines or copy their assets.
+
+These are qualitative animation references. Rig-specific values are original
+authoring parameters, not measured biomechanics or universal angle limits.

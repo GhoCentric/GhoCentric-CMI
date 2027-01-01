@@ -18,19 +18,21 @@ module.exports=function(T,S,r){
  // on the flat bottom ring; applying the roll about the contact point
  // keeps that point on the ground rather than turning about a fixed ankle.
  const toe=V(0,-.075,.184),heel=V(0,-.075,-.080);
- function footGoal(guard,travel,lift,roll,swing=false){
+ function footGoal(guard,travel,lift,roll,swing=false,yaw=0){
   // Airborne feet rotate around the ankle; planted feet rotate around the
   // actual contact. The lift envelope prevents premature floor contact.
   const pivot=swing?V(0,0,0):roll>=0?toe:heel,orientation=guard.q.clone().multiply(Q().setFromAxisAngle(V(1,0,0),roll));
+  if(yaw)orientation.premultiply(Q().setFromAxisAngle(V(0,1,0),yaw));
   const ankle=guard.p.clone().add(V(0,lift,travel)).add(pivot.clone().applyQuaternion(guard.q)).sub(pivot.clone().applyQuaternion(orientation));
-  return {ankle,orientation};
+  return {ankle,orientation,yaw};
  }
  function poseLeg(side,guard,goal){
   const upper=B["thigh"+side],lower=B["knee"+side],foot=B["foot"+side],origin=upper.getWorldPosition(V()),axis=goal.ankle.clone().sub(origin),d=axis.length();
   const a=S.lengths.thigh,b=S.lengths.shin;
   if(d>=a+b-.001||d<Math.abs(a-b)+.001)throw Error("Leg outside reach "+side+" "+d);
   axis.normalize();
-  const guide=guard.kneePole.clone(),bend=guide.addScaledVector(axis,-guide.dot(axis)).normalize();
+  const guide=guard.kneePole.clone();if(goal.yaw)guide.applyAxisAngle(V(0,1,0),goal.yaw);
+  const bend=guide.addScaledVector(axis,-guide.dot(axis)).normalize();
   const along=(a*a-b*b+d*d)/(2*d),knee=origin.clone().addScaledVector(axis,along).addScaledVector(bend,Math.sqrt(a*a-along*along));
   const normal=axis.clone().cross(bend).normalize(),ori=delta=>{const y=delta.normalize().negate();return Q().setFromRotationMatrix(new T.Matrix4().makeBasis(normal,y,normal.clone().cross(y).normalize()))};
   const u=ori(knee.clone().sub(origin)),f=ori(goal.ankle.clone().sub(knee));

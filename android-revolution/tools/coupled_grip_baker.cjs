@@ -74,7 +74,7 @@ function armCandidate(side,h,blade,angle,palmRef,jointGuide){
    desired.addScaledVector(axis,-desired.dot(axis));
    if(desired.lengthSq()>1e-8){
     const turn=Math.atan2(axis.dot(bend.clone().cross(desired.normalize())),bend.dot(desired));
-    if(options.stableElbowFilter)bend.copy(desired);
+    if(options.stableElbowFilter){const mix=options.stableElbowMix??1;if(mix===1)bend.copy(desired);else bend.lerp(desired,mix).normalize();}
     else bend.applyAxisAngle(axis,turn*.88*(options.elbowFilterWeight??1));
    }
   }
@@ -100,6 +100,28 @@ function armCandidate(side,h,blade,angle,palmRef,jointGuide){
  return {angles:[angle],qs:[chest.clone().invert().multiply(upperQ),upperQ.clone().invert().multiply(lowerQ),lowerQ.clone().invert().multiply(handQ)],cost,tilt,roll,elbow:u.clone().negate().angleTo(f),d,h,wrist,joint,localElbow};
 }
 const capture=()=>[...B.pelvis.position.toArray(),...S.names.flatMap(name=>B[name].quaternion.toArray())].map(x=>Math.round(x*1e7)/1e7);
+// Blocking mode: solve only the named authored silhouettes, without interpolation,
+// smoothing, contact or timing polish. This stream is never shipped as a playable clip.
+if(options.blockPhases){
+ let previous={};
+ for(const phase of options.blockPhases){
+  const {h,blade,palm}=weapon(phase);
+  for(const side of ["R","L"]){
+   const center=h.clone().addScaledVector(blade,side==="L"?leftOffset:0),choices=[];
+   if(options.guardRolls&&(phase===0||phase===1)){const c=armCandidate(side,center,blade,options.guardRolls[side],palm);if(c)choices.push(c);}
+   else for(let k=-60;k<60;k++){const c=armCandidate(side,center,blade,k*Math.PI/60,palm);if(c)choices.push(c);}
+   if(!choices.length)throw Error("Unreachable blocked pose "+side+" at "+phase);
+   const score=c=>c.cost+(previous[side]?40*previous[side].qs.reduce((sum,q,i)=>sum+q.angleTo(c.qs[i])**2,0):0);
+   const c=choices.reduce((a,b)=>score(a)<score(b)?a:b);
+   ["arm","elbow","hand"].forEach((prefix,k)=>B[prefix+side].quaternion.copy(c.qs[k]));
+   r.root.updateMatrixWorld(true);previous[side]=c;
+  }
+  data.frames.push(capture());
+ }
+ data.blockPhases=options.blockPhases.slice();
+ console.log("BLOCKED_POSES",data.blockPhases);
+ return data;
+}
 const sides=["R","L"],poses=Array.from({length:n+1},(_,i)=>weapon(i/n)),layers={R:[],L:[]};
 // Offline full-timeline selection. Sample bounded hand roll about the shared
 // hilt; elbow circle solution follows the chosen socket. Continuity costs cover all arm joints.
@@ -152,7 +174,7 @@ const rightElbows=poses.map((pose,i)=>{
 });
 const elbowGuides=rightElbows.map((p,i)=>{
  const v=V(0,0,0);let w=0;
- const radius=options.stableElbowFilter?42:options.smoothAuthoredRight?22:12,sigma=options.stableElbowFilter?14:options.smoothAuthoredRight?8:4;
+ const radius=options.stableElbowFilter?(options.stableRadius??42):options.smoothAuthoredRight?22:12,sigma=options.stableElbowFilter?(options.stableSigma??14):options.smoothAuthoredRight?8:4;
  for(let j=-radius;j<=radius;j++){const weight=Math.exp(-.5*(j/sigma)**2);v.addScaledVector(rightElbows[(i+j+n)%n],weight);w+=weight;}
  return v.divideScalar(w);
 });
@@ -167,7 +189,7 @@ const leftFiltered=leftElbowGuides?.map((p,i)=>{
  for(let j=-20;j<=20;j++){const weight=Math.exp(-.5*(j/7)**2);v.addScaledVector(leftElbowGuides[(i+j+n)%n],weight);total+=weight;}
  return v.divideScalar(total);
 });
-let maxJump=0;
+let maxJump=0,peak=null;
 for(let i=0;i<=n;i++){
  sampleBody(i/n);const h=poses[i].h,blade=poses[i].blade,err=[];
  for(const side of sides){
@@ -176,10 +198,10 @@ for(let i=0;i<=n;i++){
   const tilt=c.tilt*180/Math.PI;err.push([tilt,tracks[side][i]*180/Math.PI]);stats.wrist=Math.max(stats.wrist,tilt);stats.roll=Math.max(stats.roll,Math.abs(c.roll)*180/Math.PI);stats.elbow=Math.min(stats.elbow,c.elbow*180/Math.PI);stats.reach=Math.max(stats.reach,c.d);stats.grip=Math.max(stats.grip,B["hand"+side].localToWorld(V(0,0,.055)).distanceTo(center));
  }
  if(process.env.DIAG&&i%12===0)console.log(i/n,err.map(a=>a.map(x=>x.toFixed(1))));
- const row=capture();if(i)for(let k=3;k<row.length;k+=4){const prev=data.frames[i-1];if(row.slice(k,k+4).reduce((s,v,j)=>s+v*prev[k+j],0)<0)for(let j=0;j<4;j++)row[k+j]*=-1;maxJump=Math.max(maxJump,Q().fromArray(row,k).normalize().angleTo(Q().fromArray(prev,k).normalize())*180/Math.PI)}
+ const row=capture();if(i)for(let k=3;k<row.length;k+=4){const prev=data.frames[i-1];if(row.slice(k,k+4).reduce((s,v,j)=>s+v*prev[k+j],0)<0)for(let j=0;j<4;j++)row[k+j]*=-1;const jump=Q().fromArray(row,k).normalize().angleTo(Q().fromArray(prev,k).normalize())*180/Math.PI;if(jump>maxJump){maxJump=jump;peak=[i/n,S.names[(k-3)/4]];}}
  data.frames.push(row);
 }
-console.log("POSE",stats,"MAX_JUMP",maxJump);
+console.log("POSE",stats,"MAX_JUMP",maxJump,peak);
 data.frames[n]=data.frames[0].slice();
 S.extendGrip(r,options.compactGrip||false);S.setHand(r,"R");
 const swordPoints=()=>[...r.sword.localToWorld(V(0,.085,0)).toArray(),...r.sword.localToWorld(V(0,.93,0)).toArray()].map(x=>Math.round(x*1e6)/1e6);
@@ -191,6 +213,7 @@ const segmentHits=(a,b,p,pad=0)=>{
  return Math.hypot(a.x+u*d.x,a.z+u*d.z-p.z)<=p.radius+pad;
 };
 const hits=data.blade.map((row,i)=>segmentHits(V(...row.slice(0,3)),V(...row.slice(3)),data.target)?i:-1).filter(i=>i>=0);
+if(process.env.DIAG)for(const u of [.29,.38,.40,.45,.49,.53,.56,.60,.68])console.log("BLADE",u,data.blade[Math.round(u*n)]);
 console.log("CONTACT",hits.map(i=>i/n));
 if(!hits.length||hits[0]/n<(options.contactMin??.40)||hits.at(-1)/n>(options.contactMax??.59)||hits.some((i,j)=>j&&i!==hits[j-1]+1))throw Error("Unexpected pad intersection");
 data.contact=[hits[0]/n,hits.at(-1)/n];
