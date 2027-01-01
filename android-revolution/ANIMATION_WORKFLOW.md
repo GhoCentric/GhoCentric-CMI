@@ -64,3 +64,15 @@ These are qualitative animation references. Rig-specific values are original
 authoring parameters, not measured biomechanics or universal angle limits.
 
 - For Honor, [2024 Warden follow-up showcase](https://www.reddit.com/r/forhonor/comments/1c78lq1/), and [Ubisoft release notes 2.51.0](https://www.ubisoft.com/fr-fr/game/for-honor/news-updates/1OPoKzj6XD6FuzNQAFPWOu/patch-notes-2510-for-honor): visual reference for whole-body commitment, distinct grips and readability only; no proprietary poses, tracks, meshes or timing are imported.
+
+## Performance over exact visual symmetry (Build 44)
+
+Mathematical tests establish feasibility and protect approved animations; they
+do not score artistic quality. Use distinct load, weight transfer, contact and
+settle poses, unequal phase spacing, asymmetric hip/chest timing, and variation
+in the arc. Do not randomize socket positions or force textbook angles; reserve
+hard constraints for contact, joint continuity, armor clearances and ground
+support. Compare normal-speed skinned motion against device-accepted attacks
+before promotion. References: [Animation Mentor body mechanics](https://www.animationmentor.com/blog/animation-tips-tricks-what-makes-or-breaks-a-good-body-mechanics-shot/),
+[shot workflow](https://www.animationmentor.com/blog/whats-the-best-workflow-for-animating-a-shot-/),
+and [animation principles](https://www.animationmentor.com/blog/tutorial-12-principles-of-animation/).

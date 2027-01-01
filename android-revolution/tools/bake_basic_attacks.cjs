@@ -20,9 +20,9 @@ const cfg={
  h:[[0,guardH],[.08,[.115,.035,.37]],[.16,[.165,.035,.335]],[.22,[.195,.03,.32]],[.30,[.215,.035,.265]],[.34,[.22,.045,.335]],[.38,[.145,.065,.395]],[.40,[.10,.07,.425]],[.49,[.035,.095,.465]],[.535,[.035,.09,.465]],[.61,[.08,.055,.39]],[.73,[.10,.015,.38]],[1,guardH]],
  d:[[0,guardD],[.15,[.025,.68,.73]],[.23,[.03,.44,.90]],[.30,[.035,.25,.97]],[.34,[.02,.095,1]],[.40,[0,.085,1]],[.535,[0,.085,1]],[.61,[.07,.30,.95]],[.73,[.10,.49,.87]],[1,guardD]],
  p:[[0,guardP],[.15,[-.68,.70,.03]],[.30,[-.58,.80,.04]],[.46,[-.33,.94,0]],[.61,[-.33,.94,0]],[.75,[-.55,.84,.05]],[1,guardP]],contactMin:.32,contactMax:.83},
- halfthrust:{kind:"thrust",duration:1.10,target:{y:.89,z:1.43,radius:.14,height:.36},secondarySocket:.30,contactMin:.34,contactMax:.72,
+ halfthrust:{kind:"thrust",duration:1.10,target:{y:.89,z:1.43,radius:.14,height:.36},secondarySocket:.28,contactMin:.30,contactMax:.72,
  p:[[0,[-.50,.68,-.05]],[.15,[-.68,.70,.03]],[.30,[-.58,.80,.04]],[.46,[-.33,.94,0]],[.61,[-.33,.94,0]],[.75,[-.55,.84,.05]],[1,[-.50,.68,-.05]]]},
- assistedsweep:{kind:"sweep",duration:1.30,target:{y:.82,z:1.19,radius:.14,height:.38},secondarySocket:.24,
+ assistedsweep:{kind:"sweep",duration:1.30,target:{y:.82,z:1.19,radius:.14,height:.38},secondarySocket:.23,
  p:[[0,[-.50,.68,-.05]],[.15,[-.30,.94,-.10]],[.28,[-.25,.97,.04]],[.38,[-.25,.97,.04]],[.50,[-.25,.97,.02]],[.61,[-.25,.97,.06]],[.70,[-.25,.97,.02]],[.84,[-.40,.85,-.18]],[1,[-.50,.68,-.05]]],contactMin:.34,contactMax:.70}
 };
 // Pose-first authoring: the same named blocks drive the stepped preview and full bake.
@@ -49,14 +49,14 @@ for(const name of ["overhead","thrust","halfthrust","assistedsweep"]){
   const g=guardFeet[side],deg=Math.PI/180;
   let travel=0,lift=0,roll=0;
   if(side==="R"){
-   roll=scalar(name==="overhead"||sweep?[[0,0],[.26,0],[.42,15],[.56,name==="overhead"?25:23],[.68,18],[.88,0],[1,0]]:
+   roll=scalar(name==="overhead"||sweep?[[0,0],[.26,0],[.42,15],[.56,name==="overhead"?25:19],[.68,18],[.88,0],[1,0]]:
     [[0,0],[.27,0],[.39,22],[.49,27],[.60,23],[.73,10],[.90,0],[1,0]],phase)*deg;
   }else if(sweep){
    roll=scalar([[0,0],[.28,0],[.46,12],[.58,20],[.68,18],[.85,0],[1,0]],phase)*deg;
   }else if(thrust){
-   const u=phase<.65?clamp((phase-.205)/.175,0,1):clamp((phase-.65)/.25,0,1);
+   const u=phase<.65?clamp((phase-(half?.16:.205))/(half?.20:.175),0,1):clamp((phase-.65)/.25,0,1);
    const progress=u**3*(10-15*u+6*u*u);
-   lift=(half?.045:.075)*64*(u*(1-u))**3; travel=(half?.14:.24)*(phase<.65?progress:1-progress);
+   lift=(half?.052:.075)*64*(u*(1-u))**3; travel=(half?.18:.24)*(phase<.65?progress:1-progress);
    roll=6*deg*Math.sin(2*Math.PI*u)*Math.sin(Math.PI*u)**2;
   }
   const yaw=sweep?scalar([[0,0],[.26,.10],[.39,-.08],[.55,side==="R"?-.25:-.35],[.66,side==="R"?-.40:-.50],[.82,-.15],[1,0]],phase):0;
@@ -83,10 +83,13 @@ for(const name of ["overhead","thrust","halfthrust","assistedsweep"]){
   if(options.edgeNormal)options.edgeWeight=(sweep?310:450)*smooth(clamp((t-.35)/.10,0,1))*smooth(clamp((.60-t)/.05,0,1));
   const motion=curve(c.body??[[0,[0,0,0]],[.27,[0,-.024,-.08]],[.34,[0,-.036,.055]],[.42,[0,-.058,.205]],[.49,[0,-.065,.275]],[.535,[0,-.065,.265]],[.65,[0,-.046,.145]],[.77,[0,-.024,.05]],[1,[0,0,0]]],t);
   B.pelvis.position.copy(guardRoot).add(motion);
-  B.pelvis.quaternion.copy(guardHip).slerp(rot(.05,sweep?scalar([[0,0],[.26,.54],[.38,.22],[.55,-.62],[.67,-.82],[.86,-.20],[1,0]],t):0,0),(sweep?.75:.60)*w);
+  if(bladeSupport){
+   const hip=curve(sweep?[[0,[0,0,0]],[.24,[-.04,.62,-.04]],[.35,[.10,.16,.02]],[.46,[.14,-.40,.085]],[.56,[.17,-.73,.09]],[.65,[.12,-.76,.07]],[.83,[.04,-.20,0]],[1,[0,0,0]]]:[[0,[0,0,0]],[.29,[-.04,.14,-.035]],[.36,[.08,.21,.02]],[.45,[.12,.12,.04]],[.52,[.11,.10,.03]],[.72,[.04,.03,0]],[1,[0,0,0]]],t);
+   B.pelvis.quaternion.copy(guardHip).slerp(rot(hip.x,hip.y,hip.z),w*.87);
+  }else B.pelvis.quaternion.copy(guardHip).slerp(rot(.05,0,0),.60*w);
   const pitch=c.chest?(sweep?weaponCurve(c.chest,t):curve(c.chest,t)).x:curve([[0,[0,0,0]],[.27,[-.12,0,0]],[.38,[.24,0,0]],[.49,[.42,0,0]],[.535,[.38,0,0]],[.65,[.09,0,0]],[.77,[.03,0,0]],[1,[0,0,0]]],t).x;
   const yaw=c.chest?(sweep?weaponCurve(c.chest,t):curve(c.chest,t)).y:scalar([[0,0],[.15,.09],[.29,.23],[.40,.05],[.49,0],[.65,0],[1,0]],t);
-  const chest=guardChest.clone().slerp(rot(pitch,yaw,0),w*(sweep?.98:.85));
+  const chest=guardChest.clone().slerp(rot(pitch,yaw,bladeSupport?curve(c.chest,t).z:0),w*(sweep?.98:.85));
   r.root.updateMatrixWorld(true);
   B.spine.quaternion.copy(B.pelvis.getWorldQuaternion(Q()).invert().multiply(chest));
   B.head.quaternion.copy(chest.clone().invert().multiply(guardHead.clone().slerp(rot(0,0,0),w*.8)));
@@ -97,7 +100,7 @@ for(const name of ["overhead","thrust","halfthrust","assistedsweep"]){
   if(blockDir||t===0||t===1)return curve(keys,t);
   const out=V(0,0,0);let weight=0;
   const fade=clamp(Math.min(t,1-t)/.16,0,1),envelope=fade**3*(10-15*fade+6*fade*fade);
-  const span=(sweep?.115:half?.075:thrust?.035:.035)*(sweep?envelope:Math.min(1,t/.06,(1-t)/.06));
+  const span=(sweep?.09:half?.06:thrust?.035:.035)*(sweep?envelope:Math.min(1,t/.06,(1-t)/.06));
   for(let i=-4;i<=4;i++){const w=Math.exp(-.5*(i/2)**2);out.addScaledVector(curve(keys,t+i*span/4),w);weight+=w;}
   return out.divideScalar(weight);
  }

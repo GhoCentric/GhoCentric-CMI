@@ -52,3 +52,5 @@ Read this before modifying Android Revolution. The objective is a genuinely enjo
 
 - Build 42: adopt the repeatable pose-first quality workflow in [ANIMATION_WORKFLOW.md](ANIMATION_WORKFLOW.md). Establish and inspect actual skinned silhouettes, then bake and verify motion/contacts; retain Android visual acceptance as the promotion gate. Target revisions to the unapproved overhead, standard thrust and blade-assisted variants only. Preserve the device-approved diagonals, walk/guard, infantry model, paired Combat Lab and campaign.
 - Build 43: the device-approved one- and two-handed diagonal, overhead, standard thrust, walking and guard are locked. Only blade-assisted attacks remain experimental. Define lateral direction from behind the character, not a front-facing camera; evaluate blade/hilt order on actual trajectories and keep contact/foot/armor-clearance gates. Review front, side and rear of the original skinned motion before device acceptance.
+
+Build 44: preserve the four accepted attacks. Rebuild only assisted performances with body-led asymmetry and contrasting timing; exact contact constraints and offline preview are necessary, not artistic acceptance.

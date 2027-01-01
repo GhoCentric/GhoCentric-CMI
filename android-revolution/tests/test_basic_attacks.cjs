@@ -84,8 +84,9 @@ for(const name of ["overhead","thrust","halfthrust","assistedsweep"]){
    const [x,y,z]=current;
    assert.ok(Math.abs(x)<.03&&y>=-.003&&y<.12&&z>=-.02&&z<.28,"bounded lead-foot swing with pitch");
    stats.lead=Math.max(stats.lead,z);stats.lift=Math.max(stats.lift,y);
-   if(u<=.21||u>=.90||u>=.38&&u<=.65){
-    const goal=u>=.38&&u<=.65?(half?.14:.24):0;
+   const plantAt=half?.36:.38,start=half?.16:.21;
+   if(u<=start||u>=.90||u>=plantAt&&u<=.65){
+    const goal=u>=plantAt&&u<=.65?(half?.18:.24):0;
     stats.plantError=Math.max(stats.plantError,Math.abs(z-goal),Math.abs(y),Math.abs(x),L.getWorldQuaternion(Q()).angleTo(qL));
    }
   }else if(sweep)stats.plantError=Math.max(stats.plantError,L.localToWorld(toe.clone()).distanceTo(toeL));
@@ -95,8 +96,15 @@ for(const name of ["overhead","thrust","halfthrust","assistedsweep"]){
    const v=p(joint),dist=v.distanceTo(a.clone().addScaledVector(d,clamp(v.clone().sub(a).dot(d)/d.lengthSq(),0,1)));stats.clearance=Math.min(stats.clearance,dist);assert.ok(dist>min,joint+" blade clearance");
   }
  }
+ if(bladeSupport){
+  const xs=clip.frames.map(f=>f[0]),zs=clip.frames.map(f=>f[2]);
+  assert.ok(Math.max(...xs)-Math.min(...xs)>(sweep?.12:.035),"visible asymmetric weight shift");
+  const travel=(a,b)=>V(...clip.blade[Math.round(a*n)].slice(3)).distanceTo(V(...clip.blade[Math.round(b*n)].slice(3)))/(b-a);
+  assert.ok(travel(.36,.47)>travel(.12,.23)*1.15,"driven stroke faster than preparation");
+  assert.ok(Math.max(...zs)-Math.min(...zs)>(sweep?.19:.23),"whole-body spatial contrast");
+ }
  const accepted=require(root+"twohand_clip.js").frames[0],other=require(root+(name==="overhead"?"thrust":"overhead")+"_clip.js").frames[0];
- if(bladeSupport){assert.notDeepEqual(clip.frames[0],other);assert.ok(sweep?clip.secondarySocket===.24:clip.secondarySocket===.30,"secondary socket on first section of blade");}
+ if(bladeSupport){assert.notDeepEqual(clip.frames[0],other);assert.ok(sweep?clip.secondarySocket===.23:clip.secondarySocket===.28,"secondary socket on first section of blade");}
  else assert.deepEqual(clip.frames[0],other);
  assert.deepEqual(clip.frames[0].slice(0,3),accepted.slice(0,3));
  for(let k=3;k<accepted.length;k+=4)if(k<15||k>=39)assert.ok(deg(Q().fromArray(accepted,k).normalize().angleTo(Q().fromArray(clip.frames[0],k).normalize()))<.001,"shared guard pose");
@@ -109,7 +117,7 @@ for(const name of ["overhead","thrust","halfthrust","assistedsweep"]){
   const R=local("R"),L=local("L");
   if(previousElbow){const velocity=L.clone().sub(previousElbow);if(previousVelocity)stats.leftElbowAccel=Math.max(stats.leftElbowAccel,velocity.distanceTo(previousVelocity));previousVelocity=velocity;}
   previousElbow=L.clone();
-  assert.ok(Math.abs(r.bones.pelvis.position.x)<(sweep?.051:.001),"centerline weight transfer");
+  assert.ok(Math.abs(r.bones.pelvis.position.x)<(sweep?.080:half?.035:.001),"centerline weight transfer");
   if(thrust&&!half&&t>=.15&&t<=.80){
    // Side chamber may briefly open the upper arm; require tuck again during drive and recovery.
    const chamber=t<.40;
@@ -155,10 +163,15 @@ for(const name of ["overhead","thrust","halfthrust","assistedsweep"]){
   assert.ok(tip(.67).z<tip(.49).z-.75,"blade clears past target after lateral sweep");
   S.sampleClip(r,clip,.67);assert.ok(tip(.67).z<hilt().z+.04,"blade ends sideways or rearward, hilt faces back toward target");
   assert.ok(Math.abs(tip(.49).y-tip(.40).y)<.18&&Math.abs(tip(.49).y-tip(.58).y)<.20,"near-horizontal sweeping contact");
-  S.sampleClip(r,clip,.46);assert.ok(tip(.46).x<hilt().x&&hilt().x>0,"blade crosses before hilt follows");
+  // Direction is a performance characteristic, not a rigid timestamp.
+  const firstCross=clip.blade.findIndex((row,i)=>i>n*.30&&i<n*.60&&row[3]<=0);
+  assert.ok(firstCross>0,"blade crosses opponent center");
+  S.sampleClip(r,clip,firstCross/n);
+  assert.ok(hilt().x>.015,"blade crosses before hilt follows");
   S.sampleClip(r,clip,.65);assert.ok(hilt().x<-.15,"hilt follows to knight right");
   const plane=C.plane(clip);assert.ok(Math.abs(plane.normal.y)>.75,"directional lateral fracture");
-  assert.ok(stats.edgeFlat<.62,"lateral edge alignment");
+  assert.ok(stats.edgeFlat<.62,"predominantly edge-led lateral cut; allow oblique contact");
+  assert.ok(clip.frames[Math.round(.55*n)][2]-clip.frames[0][2]>.15,"committed sweep weight transfer");
   assert.ok(stats.leftElbowAccel<.001&&stats.leftJointAccel<.45,"support elbow continuity "+stats.leftElbowAccel+" "+stats.leftJointAccel);
   assert.ok(C.split(clip.target.radius,clip.target.height,plane).every(f=>f.cap.length>=3));
  }else if(half){
@@ -166,8 +179,8 @@ for(const name of ["overhead","thrust","halfthrust","assistedsweep"]){
   assert.ok(chamber.z<guardHilt.z-.085&&chamber.x>guardHilt.x+.10,"compact chamber");
   S.sampleClip(r,clip,.51);assert.ok(hilt().z-chamber.z>.22,"short distinct thrust extension");
   assert.ok(clip.contact[0]*clip.duration<.55,"prompt compact contact");
-  assert.ok(stats.lead>.139&&stats.lead<.141&&stats.lift>.040&&stats.lift<.05&&stats.plantError<.001,"shortened planted step");
-  assert.ok(clip.frames[Math.round(.53*n)][2]-clip.frames[0][2]>.17,"compact body transfer");
+  assert.ok(stats.lead>.179&&stats.lead<.181&&stats.lift>.051&&stats.lift<.053&&stats.plantError<.001,"earlier deliberate planted step");
+  assert.ok(clip.frames[Math.round(.53*n)][2]-clip.frames[0][2]>.225,"more committed assisted body transfer");
   const hit=tip(.51);assert.ok(hit.z>clip.target.z-clip.target.radius&&hit.z<clip.target.z+clip.target.radius&&tip(.75).z<hit.z-.10,"compact reach and withdrawal");
   assert.equal(fx.halves.length,0);
  }else{
