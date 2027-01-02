@@ -10,8 +10,9 @@ const V=(...a)=>new T.Vector3(...a),Q=()=>new T.Quaternion(),clamp=T.MathUtils.c
 const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
 const rot=(x=0,y=0,z=0)=>Q().setFromEuler(new T.Euler(x,y,z,"YXZ"));
 const lerp=(a,b,t)=>a+(b-a)*t;
-const SWEEP_END=3.75,HELD=1.60,WITHDRAW=2.16,RELEASED=2.64;
-const modes={rest:2.8,walkCapture:D.walk.duration,sweepFinish:SWEEP_END,swordThrow:6.50};
+const HELD=1.60,WITHDRAW=2.16;
+const polishDuration=2.65;
+const modes={rest:2.8,walkCapture:D.walk.duration,sweepFinish:polishDuration,swordThrow:6.50};
 const walkClip={...D.walk,beats:[[0,"Captured walk"]]};
 function captureAt(clip,u){
  const x=clamp(u,0,1)*(clip.frames.length-1),i=Math.floor(x),j=Math.min(i+1,clip.frames.length-1),w=x-i;
@@ -202,21 +203,22 @@ const sweepRecovery={
  feetR:[[2.16,.18,.075,.055],[2.70,.18,.075,.055],[2.86,.16,.12,-.03],[3.09,.15,.075,-.08],[3.75,.15,.075,-.08]],
  yaws:[[2.16,-.10,.12],[2.48,-.10,.12],[2.81,-.04,.32],[3.36,-.04,.42],[3.75,-.04,.42]]
 };
-const recoveryRolls={"L":[[2.16,7.330382858376184],[2.2333333333333334,7.330382858376184],[2.2416666666666667,7.4176493209759],[2.308333333333333,7.4176493209759],[2.316666666666667,7.504915783575616],[2.375,7.504915783575616],[2.3833333333333333,7.592182246175334],[2.466666666666667,7.592182246175334],[2.475,7.67944870877505],[2.4833333333333334,7.766715171374766],[2.5166666666666666,7.766715171374766],[2.525,7.853981633974483],[2.533333333333333,7.941248096574199],[2.5416666666666665,8.028514559173916],[2.55,8.115781021773632],[2.558333333333333,8.203047484373348],[2.566666666666667,8.290313946973065],[2.575,8.377580409572781],[2.5833333333333335,8.464846872172497],[2.591666666666667,8.552113334772214],[2.6,8.63937979737193],[2.6083333333333334,8.726646259971647],[2.6166666666666667,8.813912722571365],[2.625,8.901179185171081],[2.6333333333333333,8.988445647770797],[2.6416666666666666,9.075712110370514],[2.65,9.16297857297023],[2.658333333333333,9.250245035569947],[2.6666666666666665,9.337511498169663],[2.675,9.42477796076938],[2.683333333333333,9.512044423369096],[2.691666666666667,9.599310885968812],[2.7,9.686577348568528],[2.7083333333333335,9.773843811168245],[2.716666666666667,9.861110273767961],[2.7416666666666667,9.861110273767961],[2.75,9.948376736367678],[2.775,9.948376736367678],[2.783333333333333,10.035643198967394],[2.825,10.035643198967394],[2.8333333333333335,10.12290966156711],[2.8833333333333333,10.12290966156711],[2.8916666666666666,10.210176124166827],[2.941666666666667,10.210176124166827],[2.95,10.297442586766543],[3.0083333333333333,10.297442586766543],[3.0166666666666666,10.384709049366261],[3.125,10.384709049366261],[3.1333333333333333,10.471975511965978],[3.75,10.471975511965978]],"R":[[2.16,3.665191429188092],[2.5416666666666665,3.665191429188092],[2.55,3.752457891787808],[2.6333333333333333,3.752457891787808],[2.6416666666666666,3.839724354387525],[2.675,3.839724354387525],[2.683333333333333,3.9269908169872414],[2.7416666666666667,3.9269908169872414],[2.75,4.014257279586958],[2.7666666666666666,4.014257279586958],[2.775,4.101523742186674],[2.783333333333333,4.101523742186674],[2.7916666666666665,4.1887902047863905],[2.8,4.1887902047863905],[2.808333333333333,4.276056667386107],[2.816666666666667,4.276056667386107],[2.825,4.363323129985823],[2.8333333333333335,4.4505895925855405],[2.841666666666667,4.4505895925855405],[2.85,4.537856055185257],[2.8583333333333334,4.625122517784973],[2.8666666666666667,4.71238898038469],[2.875,4.71238898038469],[2.8833333333333333,4.799655442984406],[2.8916666666666666,4.886921905584122],[2.9,4.974188368183839],[2.908333333333333,4.974188368183839],[2.9166666666666665,5.061454830783555],[2.925,5.148721293383272],[2.933333333333333,5.148721293383272],[2.941666666666667,5.235987755982989],[2.95,5.235987755982989],[2.9583333333333335,5.323254218582705],[2.966666666666667,5.323254218582705],[2.975,5.410520681182422],[2.9833333333333334,5.410520681182422],[2.9916666666666667,5.497787143782138],[3.0083333333333333,5.497787143782138],[3.0166666666666666,5.585053606381854],[3.058333333333333,5.585053606381854],[3.066666666666667,5.672320068981571],[3.091666666666667,5.672320068981571],[3.1,5.759586531581287],[3.1333333333333333,5.759586531581287],[3.1416666666666666,5.8468529941810035],[3.183333333333333,5.8468529941810035],[3.191666666666667,5.93411945678072],[3.75,5.93411945678072]]};
 
 // The weapon is attached to the chest-space choreography, not to either
 // hand. The two independent IK hands constrain to the same rigid transform.
-function sweepRig(c,t,solve=true){
- const r=c.rig,spine=r.bones.spine,keys=t<=WITHDRAW?drivePreview:sweepRecovery,rolls=t<=WITHDRAW?driveRolls:recoveryRolls;
+const polishRolls={"L":[[1.0770755170755173,4.4505895925855405],[1.0906071176658563,4.363323129985823],[1.1043824543940286,4.276056667386107],[1.1185101777752462,4.1887902047863905],[1.1328065411416812,4.101523742186674],[1.1472197190852003,4.014257279586958],[1.1617219009144224,3.9269908169872414],[1.1908820334644525,3.9269908169872414],[1.2054843628024983,3.839724354387525],[1.2200644532607228,3.752457891787808],[1.2345944941477462,3.665191429188092],[1.2490466747721862,3.5779249665883754],[1.2633931844426625,3.490658503988659],[1.277606212467794,3.490658503988659],[1.2916579481561994,3.316125578789226],[1.3055634093047312,3.2288591161895095],[1.3196787337507654,3.141592653589793],[1.334037325651996,3.0543261909900767],[1.3485739814984776,2.96705972839036],[1.363223497780267,2.792526803190927],[1.3779206709874188,2.705260340591211],[1.392600297609989,2.6179938779914944],[1.4071971741380327,2.5307274153917776],[1.421646097061606,2.356194490192345],[1.435881862870764,2.356194490192345],[1.4498392680555623,2.5307274153917776],[1.4634531091060559,2.705260340591211],[1.4766581825123015,2.8797932657906435],[1.4893892847643537,2.96705972839036],[1.5015812123522685,3.0543261909900767],[1.5131687617661012,3.141592653589793],[1.524086729495907,3.2288591161895095],[1.534269912031742,3.316125578789226],[1.5435868285290617,3.4033920413889427],[1.5515228686834768,3.490658503988659],[1.55833464081148,3.5779249665883754],[1.5644579369661997,3.665191429188092],[1.570328549200763,3.752457891787808],[1.6,3.752457891787808],[1.6106789681289353,3.839724354387525],[1.6224547826695133,3.9269908169872414],[1.6352607185996861,4.014257279586958],[1.905591309310582,4.014257279586958],[1.9258045844756606,4.101523742186674],[1.965851797828076,4.101523742186674],[1.9855522859713155,4.1887902047863905],[2.1916941972206194,4.1887902047863905],[2.203129095912463,4.276056667386107],[2.214193505178537,4.363323129985823],[2.406945629066601,4.363323129985823],[2.4176197680882368,4.4505895925855405],[2.428627227940933,4.537856055185257],[2.44,4.625122517784973],[2.4517129471620853,4.71238898038469],[2.6409578142320176,4.71238898038469],[2.6558550109833616,4.625122517784973],[2.6708795236213456,4.537856055185257],[2.6860207312185524,4.4505895925855405],[2.7012680128475712,4.363323129985823],[2.7166107475809866,4.276056667386107],[2.732038314491384,4.1887902047863905],[2.7475400926513496,4.101523742186674],[3.1142317320846797,4.101523742186674],[3.1281369900743075,4.1887902047863905],[3.75,4.1887902047863905]],"R":[[1.0770755170755173,4.363323129985823],[1.1185101777752462,4.363323129985823],[1.1328065411416812,4.276056667386107],[1.1472197190852003,4.1887902047863905],[1.1617219009144224,4.101523742186674],[1.1762852759379667,4.014257279586958],[1.1908820334644525,3.9269908169872414],[1.2054843628024983,3.839724354387525],[1.2916579481561994,3.839724354387525],[1.3055634093047312,3.752457891787808],[1.3196787337507654,3.665191429188092],[1.334037325651996,3.5779249665883754],[1.392600297609989,3.5779249665883754],[1.4071971741380327,3.665191429188092],[1.421646097061606,3.752457891787808],[1.435881862870764,3.839724354387525],[1.4498392680555623,3.9269908169872414],[1.4634531091060559,4.014257279586958],[2.293210125016699,4.014257279586958],[2.3023797413398217,4.101523742186674],[2.31149878199028,4.1887902047863905],[2.406945629066601,4.1887902047863905],[2.4176197680882368,4.276056667386107],[2.428627227940933,4.363323129985823],[2.44,4.4505895925855405],[2.4517129471620853,4.537856055185257],[2.8257904197352177,4.537856055185257],[2.841514425916901,4.625122517784973],[2.8572382968562544,4.71238898038469],[2.8729514116258645,4.799655442984406],[2.8886431492983173,4.886921905584122],[2.9043028889461984,4.974188368183839],[2.9199200096420945,5.061454830783555],[2.9354838904585905,5.148721293383272],[2.950983910468272,5.235987755982989],[2.966409448743727,5.323254218582705],[2.9817498843575407,5.410520681182422],[2.996994596382298,5.497787143782138],[3.012132963890587,5.585053606381854],[3.0271543659549915,5.672320068981571],[3.0714105702107637,5.672320068981571],[3.085857901225494,5.759586531581287],[3.1142317320846797,5.759586531581287],[3.1281369900743075,5.8468529941810035],[3.1553310865365614,5.8468529941810035],[3.1685986831543604,5.93411945678072],[3.75,5.93411945678072]]};
+function sweepRig(c,t,solve=true,weapon=null){
+ const r=c.rig,spine=r.bones.spine,keys=t<=WITHDRAW?drivePreview:sweepRecovery,rolls=t>=polishRolls.L[0][0]?polishRolls:driveRolls;
  const hip=arc(keys.hip,t),chest=arc(keys.chest,t);
- const feet=actor(r,curveV(keys.body,t),hip,chest,[vec(keys.feetL,t),vec(keys.feetR,t)],arc(keys.yaws,t));
+ const effort=t>=1.54&&t<=WITHDRAW?Math.sin(Math.PI*clamp((t-1.54)/(WITHDRAW-1.54),0,1))**2:0;
+ const feet=actor(r,curveV(keys.body,t).add(V(0,-.012*effort,.018*effort)),hip,chest,[vec(keys.feetL,t),vec(keys.feetR,t)],arc(keys.yaws,t));
  const chestQ=spine.getWorldQuaternion(Q()),chestP=spine.getWorldPosition(V()),localH=curveV(keys.h,t),localDir=arc(keys.dir,t);
- const h=localH.clone().applyQuaternion(chestQ).add(chestP),q=chestQ.clone().multiply(weaponQ(...localDir)),axis=V(0,1,0).applyQuaternion(q);
+ const h=weapon?weapon.h:localH.clone().applyQuaternion(chestQ).add(chestP),q=weapon?weapon.q:chestQ.clone().multiply(weaponQ(...localDir)),axis=V(0,1,0).applyQuaternion(q);
  if(!solve)return {h,q,axis};
  setSword(c,h,q);
  const socket=arc(keys.socket,t)[0],blade=h.clone().addScaledVector(axis,socket),handle=h.clone().addScaledVector(axis,-.055);
  const rollQ=side=>q.clone().multiply(Q().setFromAxisAngle(V(0,1,0),arc(rolls[side],t)[0]));
- const poleR=V(.90,-.65,-.12).applyQuaternion(chestQ),poleL=V(-.85,-.65,-.22).applyQuaternion(chestQ);
+ const poleR=V(.90,-.65,-.12).applyQuaternion(chestQ),poleL=V(-.85,-.65,-.22).applyQuaternion(chestQ).lerp(V(0,-.6,0),ease((t-1.07)/.13)*(1-ease((t-2.5)/.6)));
  const errR=arm(r,"R",blade,axis,poleR,true,rollQ("R")),errL=arm(r,"L",handle,axis,poleL,true,rollQ("L"));
  r.bones.head.quaternion.copy(rot(-chest[0]*.45,-(hip[1]+chest[1])*.85,0));
  finish(r);
@@ -230,14 +232,14 @@ function plan(c,key,z){
 }
 function targetAt(c,p,age,mode){H.effects(c.target,p,{age:Math.max(0,age),mode,outcome:age<0?null:mode==="fatal"?"Fatal":"Wounded"});}
 
-function sweepHit(c,t,high=false){
- const {h,axis}=sweepRig(c,t,false),bone=high?"head":"spine",shape={bone,region:high?"lower helmet":"torso",center:high?V(0,-.07,0):V(0,.012,0),size:high?V(.13,.10,.15):V(.232,.222,.177),inv:c.target.rig.bones[bone].matrixWorld.clone().invert()};
+function sweepHit(c,t){
+ const {h,axis}=sweepRig(c,t,false),bone="spine",shape={bone,region:"torso",center:V(0,.012,0),size:V(.232,.222,.177),inv:c.target.rig.bones[bone].matrixWorld.clone().invert()};
  const blade=[...h.clone().addScaledVector(axis,.085).toArray(),...h.clone().addScaledVector(axis,.93).toArray()];
  return H.hitAt([shape],{blade:[blade,blade]},0);
 }
 function impactPlan(c,p,hit,direction){
  const b=c.target.rig.bones[hit.bone],local=b.worldToLocal(V(...hit.point));
- return {...p,bone:hit.bone,region:hit.region,local:local.toArray(),point:hit.point,normal:local.clone().sub(hit.bone==="head"?V(0,-.07,0):V(0,.012,0)).normalize().toArray(),direction};
+ return {...p,bone:hit.bone,region:hit.region,local:local.toArray(),point:hit.point,normal:local.clone().sub(V(0,.012,0)).normalize().toArray(),direction};
 }
 // Find actual transitions using the moving target pose, with pure seek evaluation.
 function transition(lo,hi,fn,want){
@@ -304,17 +306,12 @@ function targetFinish(c,p,t,first,entry){
   }
  }
 }
-function sweepEvents(c,p){
- if(p.events)return p.events;
+function sweepFirst(c,p){
+ if(p.first!==undefined)return p.first;
  const cut=t=>{targetAt(c,p,-1,"cut");return sweepHit(c,t)};
  const first=transition(.48,.92,cut,true);
  Object.assign(p,impactPlan(c,p,cut(first),[-1,0,0]));
- const high=t=>{sweepCut(c,p,t,first);return sweepHit(c,t,true)};
- const entry=transition(1.11,HELD,high,true);
- p.finish=impactPlan(c,{z:p.z,clip:{kind:"thrust"}},high(entry),[0,.30,1]);
- const held=t=>{targetFinish(c,p,t,first,entry);return sweepHit(c,t,true)};
- const exit=transition(WITHDRAW,RELEASED,held,false);
- return p.events={first,entry,exit};
+ return p.first=first;
 }
 function syncWound(target,p){
  const B=target.rig.bones,b=B[p.bone],n=V(...p.normal).applyQuaternion(b.getWorldQuaternion(Q()));
@@ -349,7 +346,7 @@ function groundTarget(target,weight){
 // onto planted feet, then hips and upper body rotate with distinct timing.
 function sweepFall(c,p,t,e){
  const target=c.target,r=target.rig,B=r.bones,a=t-e.exit;
- targetFinish(c,p,e.exit,e.first,e.entry);
+ targetFinish(c,p,Math.min(e.exit,WITHDRAW),e.first,e.entry);
  const start=B.pelvis.position.clone(),startQ=B.pelvis.quaternion.clone();
  const feet=["L","R"].map(side=>B["foot"+side].getWorldPosition(V()));
  const q0=S.names.map(n=>B[n].quaternion.clone());
@@ -392,14 +389,74 @@ function sweepFall(c,p,t,e){
  target.stain.visible=a>.38;target.stain.scale.setScalar(.15+.85*ease((a-.38)/.65));target.stain.position.set(B.pelvis.getWorldPosition(V()).x,.013,B.pelvis.getWorldPosition(V()).z);
  syncWound(target,p);
 }
-function sweepFinish(c,t,clock){
- const p=plan(c,"sweep",1.28),e=sweepEvents(c,p),pose=sweepRig(c,t);
- if(t<=e.exit){targetFinish(c,p,t,e.first,e.entry);syncWound(c.target,p);}
- else sweepFall(c,p,t,e);
+// Retime the accepted draw/sweep with distinct acceleration, a brief
+// loaded finish, fast lunge, short moving hold and sharp extraction.
+const polishClock=[[0,0],[.055,.18],[.20,.48],[.385,.76],[.51,1.01],[.57,1.11],[.68,1.30],[.83,1.54],[.90,1.60],[1.17,2.16],[1.40,2.44],[1.97,3.36],[2.65,3.75]];
+const visorLocal=V(0,.028,.138),withdrawEnd=2.44,entryTime=1.3645;
+function visorWeapon(c,depth){
+ const b=c.target.rig.bones.head,aim=b.localToWorld(visorLocal.clone());
+ const width=V(1,0,0).applyQuaternion(b.getWorldQuaternion(Q()));
+ const axis=V(.33,.34,.88).normalize();
+ width.addScaledVector(axis,-width.dot(axis)).normalize();
+ // Broad plane horizontal with the actual visor, not edge-up.
+ const q=basis(axis,width.clone().cross(axis));
+ return {h:aim.addScaledVector(axis,depth-.93),q,axis};
+}
+function mark(c){
+ if(c.sliceMark)return c.sliceMark;
+ const points=[],idx=[],n=40;
+ // Project the mark against the actual rigid spine armour triangles in
+ // bind space. Carry it on the spine bone throughout reaction and fall.
+ const g0=c.target.model.original,attr=g0.attributes.position,si=g0.attributes.skinIndex,sw=g0.attributes.skinWeight;
+ const k=S.names.indexOf("spine"),inv=c.target.rig.skeleton.boneInverses[k],tri=[],cache=new Map();
+ function vertex(i){if(!cache.has(i))cache.set(i,V().fromBufferAttribute(attr,i).applyMatrix4(inv));return cache.get(i);}
+ const ix=g0.index.array;
+ for(let j=0;j<ix.length;j+=3){const a=ix[j],b=ix[j+1],d=ix[j+2];if([a,b,d].every(i=>si.getX(i)===k&&sw.getX(i)>.999999))tri.push([vertex(a),vertex(b),vertex(d)]);}
+ const ray=new T.Ray(V(),V(0,0,-1)),hit=V();
+ function surface(x,y){let z=-Infinity;ray.origin.set(x,y,1);for(const a of tri){if(ray.intersectTriangle(...a,false,hit))z=Math.max(z,hit.z);}return Number.isFinite(z)?z+.006:.145*Math.sqrt(Math.max(0,1-(x/.197)**2))+.011;}
+ for(let i=0;i<=n;i++){
+  const u=i/n,x=lerp(-.17,.17,u),y=lerp(-.041,-.020,u),w=.006+.008*Math.sin(Math.PI*u);
+  points.push(x,y-w,surface(x,y-w),x,y+w,surface(x,y+w));
+  if(i<n)idx.push(i*2,i*2+1,i*2+2,i*2+1,i*2+3,i*2+2);
+ }
+ const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(points,3));g.setIndex(idx);g.computeVertexNormals();
+ const mesh=new T.Mesh(g,new T.MeshBasicMaterial({color:0x9e2228,side:T.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));mesh.visible=false;c.target.rig.bones.spine.add(mesh);
+ return c.sliceMark=mesh;
+}
+function sweepFinish(c,clock){
+ const t=arc(polishClock,clock)[0],p=plan(c,"sweep",1.28);
+ // Retain the actual cut transition from the approved trajectory. The
+ // reworked visor stage uses its own deterministic facial-slot anchor.
+ const first=sweepFirst(c,p),entry=entryTime,exit=withdrawEnd;
+ if(!p.polishedFinish){sweepCut(c,p,entry,first);const point=c.target.rig.bones.head.localToWorld(visorLocal.clone());p.finish={bone:"head",region:"visor",local:visorLocal.toArray(),point:point.toArray(),normal:[0,0,1],direction:[0,.29,1]};p.polishedFinish=true;}
+ // Cache the immutable extraction anchor even when seeking directly to
+ // recovery; evaluate each visible target pose only once per sample.
+ if(t>WITHDRAW&&!p.pull){
+  targetFinish(c,p,WITHDRAW,first,entry);
+  p.pull=visorWeapon(c,.21);
+ }
+ // Freeze the final held pose for the straight pull, then lose support.
+ if(t<=exit)targetFinish(c,p,Math.min(t,WITHDRAW),first,entry);
+ else sweepFall(c,p,t,{first,entry,exit});
+ let w=null;
+ if(t>1.11&&t<=WITHDRAW){
+  const raw=sweepRig(c,t,false),aligned=visorWeapon(c,lerp(-.045,.21,ease((t-1.30)/.24)));
+  const blend=ease((t-1.11)/.19);
+  w={h:raw.h.lerp(aligned.h,blend),q:raw.q.slerp(aligned.q,blend)};
+ } else if(t>WITHDRAW){
+  const f=ease((t-WITHDRAW)/(exit-WITHDRAW)),pull=p.pull.h.clone().addScaledVector(p.pull.axis,-.25*f);
+  w={h:pull,q:p.pull.q.clone()};
+  if(t>exit){
+   const raw=sweepRig(c,t,false),r=ease((t-exit)/.53);
+   w={h:pull.lerp(raw.h,r).addScaledVector(V(.009,0,-.023),Math.sin(Math.PI*r)),q:p.pull.q.clone().slerp(raw.q,r)};
+  }
+ }
+ const pose=sweepRig(c,t,true,w),slice=mark(c);
+ c.target.wound.visible=false;slice.visible=t>=first;
+ slice.geometry.setDrawRange(0,6*Math.floor(40*clamp((t-first)/(.79-first),0,1)));
  const holding=t>=HELD&&t<WITHDRAW;
- const contact=t>=e.first&&t<e.first+.065||t>=e.entry&&t<e.entry+.065||holding;
- const hit=t>=e.entry?p.finish:p;
- return {...pose,phase:t<.18?"Tucked right-side start":t<.48?"Draw across / hilt leads":t<e.first?"Torso-driven sweep":t<.92?"Sweeping contact":t<1.11?"Low left-side finish":t<e.entry?"Rising forward lunge":t<HELD?"Impact recoil":holding?"Held contact":t<e.exit?"Withdraw":"Collapse / return",owner:"hand",region:t>=e.entry?"lower helmet":t>=e.first?"torso":null,outcome:t>e.exit?"Fatal":t>=e.first?"Wounded":null,holding,contact,contactPoint:contact?c.target.rig.bones[hit.bone].localToWorld(V(...hit.local)).toArray():null,entryClock:e.entry,firstClock:e.first,exitClock:e.exit};
+ const contact=t>=first&&t<first+.065||t>=entry&&t<entry+.065||holding;
+ return {...pose,phase:t<.18?"Side carry":t<.48?"Hilt-led draw":t<first?"Accelerating sweep":t<.92?"Passing cut":t<1.11?"Loaded finish":t<entry?"Rising lunge":t<HELD?"Visor impact":holding?"Held contact":t<exit?"Straight extraction":"Recover / guard",owner:"hand",region:t>=entry?"visor":t>=first?"torso":null,outcome:t>exit?"Fatal":t>=first?"Wounded":null,holding,contact,contactPoint:contact?(t>=entry?c.target.rig.bones.head.localToWorld(visorLocal.clone()).toArray():c.target.rig.bones.spine.localToWorld(V(...p.local)).toArray()):null,firstClock:first,entryClock:entry,exitClock:exit,poseClock:t};
 }
 // A staged, fictional throw; the three attachment states are derived from
 // time rather than accumulated physics, so reverse seeking cannot strand it.
@@ -478,6 +535,7 @@ function sample(c,mode,u,debug=false){
  c.group.visible=true;c.sword.visible=true;c.rig.root.visible=true;c.rig.shadow.visible=true;
  const clock=clamp(u,0,1)*modes[mode];
  const t=mode==="swordThrow"?clock<=1.38?clock:clock<2.03?1.38:clock-.65:clock;
+ if(c.sliceMark&&mode!=="sweepFinish")c.sliceMark.visible=false;
  const f=mode==="rest"?rest(c,t):mode==="walkCapture"?captureWalk(c,t):mode==="sweepFinish"?sweepFinish(c,t,clock):swordThrow(c,t,clock);
  S.debug(c.rig,debug);S.debug(c.target.rig,debug&&mode!=="rest"&&mode!=="walkCapture");
  c.marker.visible=debug&&!!f.contact;if(c.marker.visible)c.marker.position.copy(f.contactPoint?V(...f.contactPoint):c.target.rig.bones.spine.localToWorld(V(0,-.045,.145)));
