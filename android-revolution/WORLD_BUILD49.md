@@ -1,0 +1,7 @@
+# Build 49 — approved side-carry sweep and rising lunge
+
+- DEV > Animation Lab > Sweep & thrust now uses the approved side-carry preview: low right hip, forward pommel and trailing blade, paired-grip draw, torso-led passing sweep, low left finish with the blade already forward, direct rising lunge. Attacker transforms through 2.16 s match the approved preview; the existing four accepted attacks, standalone rest, captured walk and sword throw are unchanged.
+- The short handle is retained; blade hand slides during draw and both socket positions are constrained to the same rigid sword. Separate authored recovery returns to the starting pose after the hold.
+- Moving-target rig proxies determine the passing torso contact and lower-helmet contact independently; the latter has a distinct reaction and the 0.56-second held window retains motion. Actual clearance starts the supported knee-first collapse. The original floor-support test is retained.
+- Deterministic seek, approved-pose parity, both socket constraints, contact transitions, target support, fixed weapon length, regression tests and unchanged protected assets are checked. This is an isolated cinematic fixture, not a campaign behavior change. Android visual/thermal acceptance is separate.
+- Same development application ID, stable signing identity, and no network permission. Throw/retrieve animation is deliberately unchanged for the next dedicated iteration.

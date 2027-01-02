@@ -10,7 +10,7 @@ const V=(...a)=>new T.Vector3(...a),Q=()=>new T.Quaternion(),clamp=T.MathUtils.c
 const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
 const rot=(x=0,y=0,z=0)=>Q().setFromEuler(new T.Euler(x,y,z,"YXZ"));
 const lerp=(a,b,t)=>a+(b-a)*t;
-const SWEEP_END=3.75,DRIVE=1.30,HELD=1.60,WITHDRAW=2.16,RELEASED=2.46;
+const SWEEP_END=3.75,HELD=1.60,WITHDRAW=2.16,RELEASED=2.64;
 const modes={rest:2.8,walkCapture:D.walk.duration,sweepFinish:SWEEP_END,swordThrow:6.50};
 const walkClip={...D.walk,beats:[[0,"Captured walk"]]};
 function captureAt(clip,u){
@@ -143,13 +143,6 @@ function create(stage){
  hide(c);return c;
 }
 function hide(c){c.group.visible=false;S.debug(c.rig,false);S.debug(c.target.rig,false)}
-function sweepHandle(c,on){
- if(c.longHandle===on)return;
- c.longHandle=on;
- const [handle,pommel]=c.sword.children;
- handle.scale.y=on?.31:.17;handle.position.y=on?-.115:-.045;
- pommel.position.y=on?-.285:-.15;
-}
 function setSword(c,h,q){c.sword.position.copy(h);c.sword.quaternion.copy(q);c.sword.updateMatrixWorld(true)}
 const restingH=V(.23,.82,.23),restingQ=weaponQ(1.37,-.31,.57);
 const idleFeet=[V(-.145,.075,.11),V(.145,.075,-.09)];
@@ -178,20 +171,56 @@ function arc(keys,t){
  });
 }
 const curveV=(keys,t)=>V(...arc(keys,t));
-// Whole weapon path in scene coordinates: the grip travels out and across,
-// with a broad continuous arc, a trailing blade, a fast reset, and a second drive.
-const sweep={
- body:[[0,0,.70,0],[.32,-.08,.69,-.04],[.51,-.06,.68,.03],[.72,-.015,.67,.09],[.86,.085,.67,.18],[.96,.12,.67,.19],[1.08,.13,.68,.17],[1.30,.035,.67,.13],[1.60,.02,.61,.37],[2.16,.02,.61,.37],[2.46,.04,.67,.20],[3.15,0,.70,0]],
- hip:[[0,0,-.08,0],[.32,-.035,-.64,-.055],[.51,.045,-.40,.045],[.72,.06,.24,.045],[.96,.03,.76,.035],[1.08,.025,.70,.01],[1.30,.0,.13,.01],[1.60,.15,.09,0],[2.16,.12,.09,0],[2.46,.045,.03,0],[3.15,0,-.08,0]],
- chest:[[0,.04,.02,0],[.32,-.08,-.35,.035],[.51,-.04,-.25,.025],[.72,.06,.28,.025],[.96,.04,.38,.01],[1.08,.03,.35,.01],[1.30,-.035,-.12,0],[1.60,.25,-.08,0],[2.16,.20,-.08,0],[2.46,.04,.0,0],[3.15,.04,.02,0]],
- h:[[0,-.08,.79,.24],[.32,-.36,.88,.19],[.48,-.32,.98,.38],[.62,-.17,1.015,.60],[.76,.09,1.015,.64],[.91,.35,1.00,.48],[1.04,.43,.96,.32],[1.12,.37,.93,.33],[1.30,.13,.90,.24],[1.60,.015,.91,.82],[1.77,.018,.90,.84],[2.16,.025,.89,.82],[2.46,.09,.86,.20],[2.66,.07,.86,.17],[3.15,-.08,.79,.24]],
- dir:[[0,-.38,.16,.35],[.32,-1.80,.16,.22],[.48,-1.46,.10,.18],[.62,-.55,.01,.17],[.76,.57,.015,.14],[.91,1.9,.02,.12],[1.04,2.85,.04,.12],[1.12,2.72,.10,.16],[1.30,.08,.06,.24],[1.60,0,0,.23],[2.16,0,.025,.23],[2.46,.08,.10,.25],[2.66,.1,.30,.32],[3.15,-.38,.16,.35]],
- feetL:[[0,-.155,.075,.12],[.38,-.155,.075,.12],[.54,-.20,.13,.25],[.72,-.21,.075,.36],[1.27,-.21,.075,.36],[1.43,-.20,.135,.50],[1.58,-.20,.075,.63],[2.40,-.20,.075,.63],[2.65,-.17,.13,.35],[2.88,-.155,.075,.12],[3.15,-.155,.075,.12]],
- feetR:[[0,.155,.075,-.12],[.50,.155,.075,-.12],[.70,.19,.115,.01],[.85,.21,.075,.04],[2.46,.21,.075,.04],[2.80,.155,.13,-.12],[3.15,.155,.075,-.12]]
+const driveRolls={"L":[[0,4.1887902047863905],[0.25833333333333336,4.1887902047863905],[0.26666666666666666,4.101523742186674],[0.275,4.101523742186674],[0.2833333333333333,4.014257279586958],[0.6416666666666667,4.014257279586958],[0.65,4.101523742186674],[0.7083333333333334,4.101523742186674],[0.7166666666666667,4.1887902047863905],[0.75,4.1887902047863905],[0.7583333333333333,4.276056667386107],[0.8916666666666667,4.276056667386107],[0.9,4.363323129985823],[0.95,4.363323129985823],[0.9583333333333334,4.4505895925855405],[1.15,4.4505895925855405],[1.1583333333333334,4.537856055185257],[1.1666666666666667,4.625122517784973],[1.175,4.71238898038469],[1.1833333333333333,4.799655442984406],[1.1916666666666667,4.886921905584122],[1.2,4.974188368183839],[1.2083333333333333,5.061454830783555],[1.2166666666666666,5.148721293383272],[1.225,5.235987755982989],[1.2333333333333334,5.323254218582705],[1.2416666666666667,5.410520681182422],[1.25,5.497787143782138],[1.2583333333333333,5.585053606381854],[1.2666666666666666,5.672320068981571],[1.275,5.759586531581287],[1.2833333333333334,5.8468529941810035],[1.2916666666666667,5.93411945678072],[1.3,6.021385919380437],[1.3083333333333333,6.1086523819801535],[1.3166666666666667,6.19591884457987],[1.325,6.283185307179586],[1.3333333333333333,6.370451769779303],[1.3416666666666666,6.457718232379019],[1.35,6.544984694978735],[1.3583333333333334,6.632251157578452],[1.3666666666666667,6.719517620178168],[1.375,6.806784082777885],[1.3833333333333333,6.894050545377602],[1.3916666666666666,6.894050545377602],[1.4,6.981317007977318],[1.4083333333333334,7.0685834705770345],[1.4166666666666667,7.155849933176751],[1.425,7.155849933176751],[1.4333333333333333,7.243116395776467],[1.4583333333333333,7.243116395776467],[1.4666666666666666,7.330382858376184],[2.16,7.330382858376184]],"R":[[0,5.93411945678072],[0.24166666666666667,5.93411945678072],[0.25,5.8468529941810035],[0.25833333333333336,5.759586531581287],[0.26666666666666666,5.672320068981571],[0.275,5.585053606381854],[0.2833333333333333,5.497787143782138],[0.2916666666666667,5.410520681182422],[0.3,5.323254218582705],[0.30833333333333335,5.235987755982989],[0.31666666666666665,5.148721293383272],[0.325,5.061454830783555],[0.3333333333333333,4.974188368183839],[0.3416666666666667,4.886921905584122],[0.35,4.799655442984406],[0.35833333333333334,4.71238898038469],[0.36666666666666664,4.625122517784973],[0.375,4.537856055185257],[0.38333333333333336,4.4505895925855405],[0.39166666666666666,4.363323129985823],[0.4,4.276056667386107],[0.7416666666666667,4.276056667386107],[0.75,4.363323129985823],[1.15,4.363323129985823],[1.1583333333333334,4.276056667386107],[1.1666666666666667,4.1887902047863905],[1.175,4.101523742186674],[1.1833333333333333,4.014257279586958],[1.1916666666666667,3.9269908169872414],[1.2,3.839724354387525],[1.2083333333333333,3.752457891787808],[1.2166666666666666,3.665191429188092],[2.16,3.665191429188092]]};
+const drivePreview={
+ body:[[0,.015,.716,-.025],[.18,.015,.716,-.025],[.34,.025,.704,-.005],[.48,.015,.697,.04],[.62,-.015,.69,.095],[.76,-.055,.695,.15],[.92,-.11,.695,.19],[1.01,-.12,.695,.20],[1.11,-.12,.69,.20],[1.24,-.035,.665,.29],[1.40,.045,.625,.46],[1.54,.065,.625,.49],[2.16,.065,.625,.49]],
+ hip:[[0,0,.22,-.02],[.18,0,.22,-.02],[.34,.01,.17,-.02],[.48,.02,.085,0],[.62,.015,-.15,.01],[.76,.02,-.34,.015],[.92,.03,-.47,.015],[1.01,.03,-.48,.015],[1.11,.03,-.46,.01],[1.24,.07,-.32,.015],[1.40,.12,-.17,.005],[1.54,.10,-.13,0],[2.16,.10,-.13,0]],
+ chest:[[0,.02,.44,.025],[.18,.02,.44,.025],[.34,.025,.31,.02],[.48,.02,.04,.01],[.62,-.01,-.42,.015],[.76,-.015,-.76,.015],[.92,.09,-.86,.09],[1.01,.11,-.86,.10],[1.11,.105,-.83,.09],[1.24,.07,-.62,.01],[1.40,.14,-.43,0],[1.54,.13,-.40,0],[2.16,.13,-.40,0]],
+ // Side carry: the sword guard sits near the right hip, pointing aft
+ // down the side with the pommel pointing toward the partner. Draw out
+ // only as the paired hands actually sweep across the body.
+ h:[[0,.105,-.205,.22],[.18,.105,-.205,.22],[.34,.04,-.09,.30],[.48,-.07,-.005,.405],[.62,-.035,-.055,.42],[.76,.02,-.09,.40],[.92,-.11,-.14,.40],[1.01,-.12,-.155,.40],[1.11,-.12,-.155,.40],[1.24,-.11,-.015,.30],[1.40,-.10,.205,.24],[1.54,-.10,.215,.24],[2.16,-.10,.215,.24]],
+ // Change the blade's chest-relative direction as it leaves the side.
+ // The blade's subsequent passing arc tracks the shoulders.
+ dir:[[0,2.35,-.35,.55],[.18,2.35,-.35,.55],[.34,1.88,-.16,.55],[.48,1.41,.005,.55],[.62,1.38,.025,.55],[.76,1.40,.045,.55],[.92,1.40,.02,.55],[1.01,1.40,.025,.55],[1.11,1.40,.03,.55],[1.24,1.17,.48,.55],[1.40,.88,.64,.55],[1.54,.83,.58,.55],[2.16,.83,.58,.55]],
+ socket:[[0,.155],[.18,.155],[.34,.28],[.48,.42],[2.16,.42]],
+ feetL:[[0,-.15,.075,.12],[.48,-.15,.075,.12],[.67,-.20,.12,.19],[.81,-.27,.075,.31],[1.11,-.27,.075,.31],[1.23,-.21,.12,.46],[1.39,-.17,.075,.65],[2.16,-.17,.075,.65]],
+ feetR:[[0,.15,.075,-.08],[.64,.15,.075,-.08],[.77,.18,.105,-.02],[.90,.18,.075,.055],[2.16,.18,.075,.055]],
+ yaws:[[0,-.04,.42],[.34,-.04,.42],[.48,-.08,.32],[.76,-.43,-.03],[.92,-.48,-.10],[1.11,-.48,-.10],[1.40,-.10,.12],[2.16,-.10,.12]]
 };
-function swordAt(t){
- const h=curveV(sweep.h,t),q=weaponQ(...arc(sweep.dir,t)),axis=V(0,1,0).applyQuaternion(q);
- return {h,q,axis};
+
+// Recovery begins after the exact approved hold. Separate keys avoid
+// changing the approved interpolation endpoint tangents.
+const sweepRecovery={
+ body:[[2.16,.065,.625,.49],[2.48,.04,.665,.22],[2.70,.025,.69,.045],[3.05,.015,.71,-.025],[3.36,.015,.716,-.025],[3.75,.015,.716,-.025]],
+ hip:[[2.16,.10,-.13,0],[2.48,.06,-.10,0],[2.70,.015,.04,0],[3.05,0,.17,-.02],[3.36,0,.22,-.02],[3.75,0,.22,-.02]],
+ chest:[[2.16,.13,-.40,0],[2.48,.065,-.28,0],[2.70,.025,.08,.015],[3.05,.02,.38,.02],[3.36,.02,.44,.025],[3.75,.02,.44,.025]],
+ h:[[2.16,-.10,.215,.24],[2.48,-.08,.14,.20],[2.70,-.06,.02,.30],[3.05,.08,-.15,.24],[3.36,.105,-.205,.22],[3.75,.105,-.205,.22]],
+ dir:[[2.16,.83,.58,.55],[2.48,.76,.48,.55],[2.70,1.31,.10,.55],[3.05,2.10,-.27,.55],[3.36,2.35,-.35,.55],[3.75,2.35,-.35,.55]],
+ socket:[[2.16,.42],[2.70,.42],[3.10,.22],[3.36,.155],[3.75,.155]],
+ feetL:[[2.16,-.17,.075,.65],[2.37,-.17,.075,.65],[2.58,-.18,.13,.40],[2.81,-.15,.075,.12],[3.75,-.15,.075,.12]],
+ feetR:[[2.16,.18,.075,.055],[2.70,.18,.075,.055],[2.86,.16,.12,-.03],[3.09,.15,.075,-.08],[3.75,.15,.075,-.08]],
+ yaws:[[2.16,-.10,.12],[2.48,-.10,.12],[2.81,-.04,.32],[3.36,-.04,.42],[3.75,-.04,.42]]
+};
+const recoveryRolls={"L":[[2.16,7.330382858376184],[2.2333333333333334,7.330382858376184],[2.2416666666666667,7.4176493209759],[2.308333333333333,7.4176493209759],[2.316666666666667,7.504915783575616],[2.375,7.504915783575616],[2.3833333333333333,7.592182246175334],[2.466666666666667,7.592182246175334],[2.475,7.67944870877505],[2.4833333333333334,7.766715171374766],[2.5166666666666666,7.766715171374766],[2.525,7.853981633974483],[2.533333333333333,7.941248096574199],[2.5416666666666665,8.028514559173916],[2.55,8.115781021773632],[2.558333333333333,8.203047484373348],[2.566666666666667,8.290313946973065],[2.575,8.377580409572781],[2.5833333333333335,8.464846872172497],[2.591666666666667,8.552113334772214],[2.6,8.63937979737193],[2.6083333333333334,8.726646259971647],[2.6166666666666667,8.813912722571365],[2.625,8.901179185171081],[2.6333333333333333,8.988445647770797],[2.6416666666666666,9.075712110370514],[2.65,9.16297857297023],[2.658333333333333,9.250245035569947],[2.6666666666666665,9.337511498169663],[2.675,9.42477796076938],[2.683333333333333,9.512044423369096],[2.691666666666667,9.599310885968812],[2.7,9.686577348568528],[2.7083333333333335,9.773843811168245],[2.716666666666667,9.861110273767961],[2.7416666666666667,9.861110273767961],[2.75,9.948376736367678],[2.775,9.948376736367678],[2.783333333333333,10.035643198967394],[2.825,10.035643198967394],[2.8333333333333335,10.12290966156711],[2.8833333333333333,10.12290966156711],[2.8916666666666666,10.210176124166827],[2.941666666666667,10.210176124166827],[2.95,10.297442586766543],[3.0083333333333333,10.297442586766543],[3.0166666666666666,10.384709049366261],[3.125,10.384709049366261],[3.1333333333333333,10.471975511965978],[3.75,10.471975511965978]],"R":[[2.16,3.665191429188092],[2.5416666666666665,3.665191429188092],[2.55,3.752457891787808],[2.6333333333333333,3.752457891787808],[2.6416666666666666,3.839724354387525],[2.675,3.839724354387525],[2.683333333333333,3.9269908169872414],[2.7416666666666667,3.9269908169872414],[2.75,4.014257279586958],[2.7666666666666666,4.014257279586958],[2.775,4.101523742186674],[2.783333333333333,4.101523742186674],[2.7916666666666665,4.1887902047863905],[2.8,4.1887902047863905],[2.808333333333333,4.276056667386107],[2.816666666666667,4.276056667386107],[2.825,4.363323129985823],[2.8333333333333335,4.4505895925855405],[2.841666666666667,4.4505895925855405],[2.85,4.537856055185257],[2.8583333333333334,4.625122517784973],[2.8666666666666667,4.71238898038469],[2.875,4.71238898038469],[2.8833333333333333,4.799655442984406],[2.8916666666666666,4.886921905584122],[2.9,4.974188368183839],[2.908333333333333,4.974188368183839],[2.9166666666666665,5.061454830783555],[2.925,5.148721293383272],[2.933333333333333,5.148721293383272],[2.941666666666667,5.235987755982989],[2.95,5.235987755982989],[2.9583333333333335,5.323254218582705],[2.966666666666667,5.323254218582705],[2.975,5.410520681182422],[2.9833333333333334,5.410520681182422],[2.9916666666666667,5.497787143782138],[3.0083333333333333,5.497787143782138],[3.0166666666666666,5.585053606381854],[3.058333333333333,5.585053606381854],[3.066666666666667,5.672320068981571],[3.091666666666667,5.672320068981571],[3.1,5.759586531581287],[3.1333333333333333,5.759586531581287],[3.1416666666666666,5.8468529941810035],[3.183333333333333,5.8468529941810035],[3.191666666666667,5.93411945678072],[3.75,5.93411945678072]]};
+
+// The weapon is attached to the chest-space choreography, not to either
+// hand. The two independent IK hands constrain to the same rigid transform.
+function sweepRig(c,t,solve=true){
+ const r=c.rig,spine=r.bones.spine,keys=t<=WITHDRAW?drivePreview:sweepRecovery,rolls=t<=WITHDRAW?driveRolls:recoveryRolls;
+ const hip=arc(keys.hip,t),chest=arc(keys.chest,t);
+ const feet=actor(r,curveV(keys.body,t),hip,chest,[vec(keys.feetL,t),vec(keys.feetR,t)],arc(keys.yaws,t));
+ const chestQ=spine.getWorldQuaternion(Q()),chestP=spine.getWorldPosition(V()),localH=curveV(keys.h,t),localDir=arc(keys.dir,t);
+ const h=localH.clone().applyQuaternion(chestQ).add(chestP),q=chestQ.clone().multiply(weaponQ(...localDir)),axis=V(0,1,0).applyQuaternion(q);
+ if(!solve)return {h,q,axis};
+ setSword(c,h,q);
+ const socket=arc(keys.socket,t)[0],blade=h.clone().addScaledVector(axis,socket),handle=h.clone().addScaledVector(axis,-.055);
+ const rollQ=side=>q.clone().multiply(Q().setFromAxisAngle(V(0,1,0),arc(rolls[side],t)[0]));
+ const poleR=V(.90,-.65,-.12).applyQuaternion(chestQ),poleL=V(-.85,-.65,-.22).applyQuaternion(chestQ);
+ const errR=arm(r,"R",blade,axis,poleR,true,rollQ("R")),errL=arm(r,"L",handle,axis,poleL,true,rollQ("L"));
+ r.bones.head.quaternion.copy(rot(-chest[0]*.45,-(hip[1]+chest[1])*.85,0));
+ finish(r);
+ return {gripError:Math.max(errL,errR),footError:feet,bladeGrip:socket,hiltGrip:-.055,torsoYaw:hip[1]+chest[1],hipYaw:hip[1],localYaw:localDir[0],poles:[poleL.toArray(),poleR.toArray()]};
 }
 function plan(c,key,z){
  if(c.plans[key])return c.plans[key];
@@ -201,10 +230,14 @@ function plan(c,key,z){
 }
 function targetAt(c,p,age,mode){H.effects(c.target,p,{age:Math.max(0,age),mode,outcome:age<0?null:mode==="fatal"?"Fatal":"Wounded"});}
 
-function sweepTorsoHit(c,t){
- const {h,axis}=swordAt(t),shape={bone:"spine",region:"torso",center:V(0,.012,0),size:V(.232,.222,.177),inv:c.target.rig.bones.spine.matrixWorld.clone().invert()};
+function sweepHit(c,t,high=false){
+ const {h,axis}=sweepRig(c,t,false),bone=high?"head":"spine",shape={bone,region:high?"lower helmet":"torso",center:high?V(0,-.07,0):V(0,.012,0),size:high?V(.13,.10,.15):V(.232,.222,.177),inv:c.target.rig.bones[bone].matrixWorld.clone().invert()};
  const blade=[...h.clone().addScaledVector(axis,.085).toArray(),...h.clone().addScaledVector(axis,.93).toArray()];
  return H.hitAt([shape],{blade:[blade,blade]},0);
+}
+function impactPlan(c,p,hit,direction){
+ const b=c.target.rig.bones[hit.bone],local=b.worldToLocal(V(...hit.point));
+ return {...p,bone:hit.bone,region:hit.region,local:local.toArray(),point:hit.point,normal:local.clone().sub(hit.bone==="head"?V(0,-.07,0):V(0,.012,0)).normalize().toArray(),direction};
 }
 // Find actual transitions using the moving target pose, with pure seek evaluation.
 function transition(lo,hi,fn,want){
@@ -225,36 +258,62 @@ function targetLeg(target,side,goal,reference=null){
  worldQ(upper,orient(p.joint.clone().sub(p.origin),ref.upper));
  worldQ(lower,orient(p.end.clone().sub(p.joint),ref.lower));worldQ(foot,ref.q);
 }
+// Scale the existing cut reaction so it remains a distinct flinch without
+// sending the practice opponent out of range of the exact approved motion.
+function sweepCut(c,p,t,first){
+ const target=c.target,B=target.rig.bones,a=t-first;
+ targetAt(c,p,a,"cut");
+ if(a<=0)return;
+ const feet=["L","R"].map(side=>target.feet[side].p.clone().add(V(0,0,p.z)).lerp(B["foot"+side].getWorldPosition(V()),.40));
+ B.pelvis.position.lerp(target.pelvis,.60);
+ for(const n of S.names)B[n].quaternion.slerp(target.rest[n],.60);
+ target.rig.root.updateMatrixWorld(true);
+ for(let i=0;i<2;i++)targetLeg(target,["L","R"][i],feet[i]);
+ target.rig.root.updateMatrixWorld(true);target.rig.skeleton.update();
+}
 function targetFinish(c,p,t,first,entry){
  const target=c.target,B=target.rig.bones;
- targetAt(c,p,Math.min(t,entry)-first,"cut");
+ sweepCut(c,p,Math.min(t,entry),first);
  if(t<=entry)return;
- const a=t-entry,flinch=ease(a/.09)*(1-ease((a-.12)/.30)),hurt=ease(a/.20),strain=hurt*(.7+.3*Math.sin(a*13));
+ const a=t-entry,flinch=ease(a/.085)*(1-ease((a-.11)/.23)),hurt=ease(a/.18),strain=hurt*(.7+.3*Math.sin(a*13));
  const feet=["L","R"].map(side=>B["foot"+side].getWorldPosition(V()));
- B.pelvis.position.y-=.065*hurt+.025*flinch;
- B.pelvis.position.z-=.025*flinch+.035*hurt;
- B.pelvis.quaternion.multiply(rot(-.12*flinch+.07*hurt,0,.09*strain));
- B.spine.quaternion.multiply(rot(-.32*flinch+.32*strain,.07*strain,-.12*strain));
- B.head.quaternion.multiply(rot(-.30*flinch+.18*strain,0,.13*strain));
+ B.pelvis.position.y-=.040*hurt+.016*flinch;
+ B.pelvis.position.z-=.015*flinch+.020*hurt;
+ B.pelvis.quaternion.multiply(rot(-.06*flinch+.04*hurt,0,.045*strain));
+ B.spine.quaternion.multiply(rot(-.16*flinch+.12*strain,.03*strain,-.06*strain));
+ B.head.quaternion.multiply(rot(-.26*flinch+.12*strain,0,.07*strain));
  for(const side of ["L","R"]){
   const sign=side==="L"?-1:1;
-  B["arm"+side].quaternion.multiply(rot(-.40*flinch-.35*strain,0,sign*(.34*flinch+.13*strain)));
-  B["elbow"+side].quaternion.multiply(rot(-.46*hurt-.28*flinch,0,0));
+  B["arm"+side].quaternion.multiply(rot(-.33*flinch-.25*strain,0,sign*(.23*flinch+.10*strain)));
+  B["elbow"+side].quaternion.multiply(rot(-.32*hurt-.18*flinch,0,0));
  }
  target.rig.root.updateMatrixWorld(true);
- // Feet stay underneath the stagger rather than translating the mannequin.
  for(let i=0;i<2;i++){
   const side=["L","R"][i],names=["thigh"+side,"knee"+side,"foot"+side],before=names.map(n=>B[n].quaternion.clone());
   targetLeg(target,side,feet[i]);
   names.forEach((n,j)=>B[n].quaternion.slerp(before[j],1-ease(a/.10)));
  }
  target.rig.root.updateMatrixWorld(true);target.rig.skeleton.update();
+ // Second impact gets its own short-lived visual cue at the measured contact.
+ if(p.finish)for(let i=0;i<target.particles.length;i++){
+  const part=target.particles[i];part.visible=a<.24;
+  if(part.visible){
+   const ang=i*2.39996;
+   part.position.copy(V(...p.finish.point)).addScaledVector(V(Math.cos(ang)*.37,.20+i*.03,Math.sin(ang)*.37+.15),a).add(V(0,-1.8*a*a,0));
+   part.material.color.setHex(0x9f2225);part.scale.setScalar((1-a/.24)*.85+.08);
+  }
+ }
 }
 function sweepEvents(c,p){
  if(p.events)return p.events;
- const first=transition(.30,.83,t=>{targetAt(c,p,-1,"cut");return sweepTorsoHit(c,t)},true);
- const entry=transition(DRIVE,HELD,t=>{targetAt(c,p,t-first,"cut");return sweepTorsoHit(c,t)},true);
- const exit=transition(WITHDRAW,RELEASED,t=>{targetFinish(c,p,t,first,entry);return sweepTorsoHit(c,t)},false);
+ const cut=t=>{targetAt(c,p,-1,"cut");return sweepHit(c,t)};
+ const first=transition(.48,.92,cut,true);
+ Object.assign(p,impactPlan(c,p,cut(first),[-1,0,0]));
+ const high=t=>{sweepCut(c,p,t,first);return sweepHit(c,t,true)};
+ const entry=transition(1.11,HELD,high,true);
+ p.finish=impactPlan(c,{z:p.z,clip:{kind:"thrust"}},high(entry),[0,.30,1]);
+ const held=t=>{targetFinish(c,p,t,first,entry);return sweepHit(c,t,true)};
+ const exit=transition(WITHDRAW,RELEASED,held,false);
  return p.events={first,entry,exit};
 }
 function syncWound(target,p){
@@ -334,16 +393,13 @@ function sweepFall(c,p,t,e){
  syncWound(target,p);
 }
 function sweepFinish(c,t,clock){
- const r=c.rig,feet=actor(r,curveV(sweep.body,t),arc(sweep.hip,t),arc(sweep.chest,t),[vec(sweep.feetL,t),vec(sweep.feetR,t)],[-.12,.25]);
- const {h,q,axis}=swordAt(t);setSword(c,h,q);
- const errL=arm(r,"L",h,axis,V(-.85,-.65,-.22),true,q);
- const errR=arm(r,"R",h.clone().addScaledVector(axis,-.17),axis,V(.85,-.70,-.10),true,q);
- const p=plan(c,"sweep",1.24),e=sweepEvents(c,p);
+ const p=plan(c,"sweep",1.28),e=sweepEvents(c,p),pose=sweepRig(c,t);
  if(t<=e.exit){targetFinish(c,p,t,e.first,e.entry);syncWound(c.target,p);}
  else sweepFall(c,p,t,e);
- finish(r);
  const holding=t>=HELD&&t<WITHDRAW;
- return {phase:t<.32?"Full-body load":t<e.first?"Outward sword arc":t<.94?"Sweeping contact":t<1.12?"Pommel-forward follow-through":t<DRIVE?"Snap back":t<e.entry?"Finisher drive":t<HELD?"Impact recoil":holding?"Held contact":t<e.exit?"Withdraw":"Collapse / return",owner:"hand",gripError:Math.max(errL,errR),footError:feet,region:t>=e.first?"torso":null,outcome:t>e.exit?"Fatal":t>=e.first?"Wounded":null,holding,contact:t>=e.first&&t<e.first+.065||t>=e.entry&&t<e.entry+.065||holding,entryClock:e.entry,firstClock:e.first,exitClock:e.exit};
+ const contact=t>=e.first&&t<e.first+.065||t>=e.entry&&t<e.entry+.065||holding;
+ const hit=t>=e.entry?p.finish:p;
+ return {...pose,phase:t<.18?"Tucked right-side start":t<.48?"Draw across / hilt leads":t<e.first?"Torso-driven sweep":t<.92?"Sweeping contact":t<1.11?"Low left-side finish":t<e.entry?"Rising forward lunge":t<HELD?"Impact recoil":holding?"Held contact":t<e.exit?"Withdraw":"Collapse / return",owner:"hand",region:t>=e.entry?"lower helmet":t>=e.first?"torso":null,outcome:t>e.exit?"Fatal":t>=e.first?"Wounded":null,holding,contact,contactPoint:contact?c.target.rig.bones[hit.bone].localToWorld(V(...hit.local)).toArray():null,entryClock:e.entry,firstClock:e.first,exitClock:e.exit};
 }
 // A staged, fictional throw; the three attachment states are derived from
 // time rather than accumulated physics, so reverse seeking cannot strand it.
@@ -419,12 +475,12 @@ function swordThrow(c,t,clock){
 }
 function sample(c,mode,u,debug=false){
  if(!has(mode))throw Error("Unknown cinematic mode");
- c.group.visible=true;c.sword.visible=true;sweepHandle(c,mode==="sweepFinish");c.rig.root.visible=true;c.rig.shadow.visible=true;
+ c.group.visible=true;c.sword.visible=true;c.rig.root.visible=true;c.rig.shadow.visible=true;
  const clock=clamp(u,0,1)*modes[mode];
  const t=mode==="swordThrow"?clock<=1.38?clock:clock<2.03?1.38:clock-.65:clock;
  const f=mode==="rest"?rest(c,t):mode==="walkCapture"?captureWalk(c,t):mode==="sweepFinish"?sweepFinish(c,t,clock):swordThrow(c,t,clock);
  S.debug(c.rig,debug);S.debug(c.target.rig,debug&&mode!=="rest"&&mode!=="walkCapture");
- c.marker.visible=debug&&!!f.contact;if(c.marker.visible)c.marker.position.copy(c.target.rig.bones.spine.localToWorld(V(0,-.045,.145)));
+ c.marker.visible=debug&&!!f.contact;if(c.marker.visible)c.marker.position.copy(f.contactPoint?V(...f.contactPoint):c.target.rig.bones.spine.localToWorld(V(0,-.045,.145)));
  return f;
 }
 return {has,duration,create,hide,sample};
